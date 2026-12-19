@@ -3,7 +3,7 @@
 //! Each helper in this module writes one tool's guidance text, which keeps the
 //! top-level renderer small and easy to follow.
 
-use super::{push_block, push_line, write_tool_list, ToolPrompt, ToolPromptFacts};
+use super::{push_line, write_tool_list, ToolPrompt, ToolPromptFacts};
 use crate::tool_metadata::{bash, edit, glob, grep, read, webfetch};
 use const_format::formatcp;
 
@@ -22,17 +22,11 @@ pub(super) fn render_tool(prompt: ToolPrompt, output: &mut String, facts: ToolPr
             network_disabled,
             sandboxed,
         } => write_bash_section(output, network_disabled, sandboxed),
-        ToolPrompt::Read {
-            path_mode: _,
-            line_numbers,
-        } => write_read_section(output, facts, line_numbers),
-        ToolPrompt::Write { path_mode: _ } => write_write_section(output, facts),
-        ToolPrompt::Edit { path_mode: _ } => write_edit_section(output, facts),
-        ToolPrompt::Glob { path_mode: _ } => write_glob_section(output, facts),
-        ToolPrompt::Grep {
-            path_mode: _,
-            line_numbers: _,
-        } => write_grep_section(output, facts),
+        ToolPrompt::Read { line_numbers, .. } => write_read_section(output, facts, line_numbers),
+        ToolPrompt::Write { .. } => write_write_section(output, facts),
+        ToolPrompt::Edit { .. } => write_edit_section(output, facts),
+        ToolPrompt::Glob { .. } => write_glob_section(output, facts),
+        ToolPrompt::Grep { .. } => write_grep_section(output, facts),
         ToolPrompt::WebFetch => write_webfetch_section(output),
         ToolPrompt::TodoRead => write_todo_read_section(output),
         ToolPrompt::TodoWrite => write_todo_write_section(output),
@@ -41,8 +35,7 @@ pub(super) fn render_tool(prompt: ToolPrompt, output: &mut String, facts: ToolPr
 }
 
 fn write_bash_section(output: &mut String, network_disabled: bool, sandboxed: bool) {
-    push_block(
-        output,
+    output.push_str(
         formatcp!(
             "- Use it for terminal work (git, package managers, test runners, docker) and shell-native search/filter jobs the specialized tools do not handle well.\n\
              - Output includes stdout, stderr under `[stderr]`, and non-zero exit codes as `[exit code: N]`.\n\
@@ -54,6 +47,7 @@ fn write_bash_section(output: &mut String, network_disabled: bool, sandboxed: bo
     if sandboxed {
         push_line(output, "- Commands run inside a Linux sandbox.");
     }
+
     if network_disabled {
         push_line(output, "- Network access is disabled in this sandbox.");
     }
@@ -103,8 +97,7 @@ fn write_read_section(output: &mut String, facts: ToolPromptFacts, line_numbers:
         (false, false) => push_line(output, "- Reads files, not directories."),
     }
 
-    push_block(
-        output,
+    output.push_str(
         "- Missing files return an error. Non-text files are returned as text bytes; there is no special image rendering.\n\
 - Read related files in parallel when useful.\n",
     );
@@ -130,47 +123,40 @@ fn write_edit_section(output: &mut String, facts: ToolPromptFacts) {
             ),
         );
     }
-    push_block(
-        output,
-        formatcp!(
-            "- Without `{}` the edit fails if `{}` is missing or appears more than once.\n\
+
+    output.push_str(formatcp!(
+        "- Without `{}` the edit fails if `{}` is missing or appears more than once.\n\
             - The edit also fails if `{}` is empty or equal to `{}`.\n",
-            edit::param::REPLACE_ALL.name,
-            edit::param::OLD_STRING.name,
-            edit::param::OLD_STRING.name,
-            edit::param::NEW_STRING.name,
-        ),
-    );
+        edit::param::REPLACE_ALL.name,
+        edit::param::OLD_STRING.name,
+        edit::param::OLD_STRING.name,
+        edit::param::NEW_STRING.name,
+    ));
 }
 
 fn write_glob_section(output: &mut String, facts: ToolPromptFacts) {
-    push_block(
-        output,
-        formatcp!(
-            "- Supports `*`, `**`, `?`, `[abc]`, and `{{a,b}}`.\n\
+    output.push_str(formatcp!(
+        "- Supports `*`, `**`, `?`, `[abc]`, and `{{a,b}}`.\n\
             - Returns matching file paths relative to `{}`.\n\
             - Results are capped at `{}`; large result sets are returned with `truncated: true`.\n",
-            glob::param::PATH_ABSOLUTE.name,
-            glob::MAX_RESULTS,
-        ),
-    );
+        glob::param::PATH_ABSOLUTE.name,
+        glob::MAX_RESULTS,
+    ));
     if !facts.has_grep {
         push_line(output, "- Use it for file-name search, not content search.");
     }
 }
 
 fn write_grep_section(output: &mut String, facts: ToolPromptFacts) {
-    push_block(
-        output,
-        formatcp!(
-            "- `{}` must not be empty. Search is single-line only; there is no multiline matching.\n\
+    output.push_str(formatcp!(
+        "- `{}` must not be empty. Search is single-line only; there is no multiline matching.\n\
             - Returns matches grouped by file.\n",
-            grep::param::PATTERN.name,
-        ),
-    );
+        grep::param::PATTERN.name,
+    ));
     if facts.has_bash {
         push_line(output, "- Use this instead of shell `grep`/`rg`.");
     }
+
     if !facts.has_glob && !facts.has_read {
         push_line(
             output,
@@ -180,8 +166,7 @@ fn write_grep_section(output: &mut String, facts: ToolPromptFacts) {
 }
 
 fn write_webfetch_section(output: &mut String) {
-    push_block(
-        output,
+    output.push_str(
         formatcp!(
             "- Output starts with `[content-type - bytes]`.\n\
             - Maximum response size is `{}` bytes.\n\
@@ -192,16 +177,14 @@ fn write_webfetch_section(output: &mut String) {
 }
 
 fn write_todo_read_section(output: &mut String) {
-    push_block(
-        output,
+    output.push_str(
         "- Output is plain text: either `No tasks.` or one line per task with status icon, priority, id, and content.\n\
 - Use it before starting or resuming complex work when you need the current task list.\n",
     );
 }
 
 fn write_todo_write_section(output: &mut String) {
-    push_block(
-        output,
+    output.push_str(
         formatcp!(
             "- Use it for multi-step or non-trivial work, or when the user asks for task tracking. Skip it for a single small task.\n\
             - Send the full desired list each time; this tool replaces the whole list.\n\
@@ -214,28 +197,26 @@ fn write_todo_write_section(output: &mut String) {
 }
 
 fn write_task_section(output: &mut String, facts: ToolPromptFacts) {
-    push_block(
-        output,
+    output.push_str(
         "- Use task for real delegation or parallel sub-work. Tasks are stateless - include full context; do not rely on prior state.\n",
     );
 
-    let mut tools = [""; 3];
-    let mut len = 0;
+    let mut tools = tinyvec::ArrayVec::<[&str; 3]>::new();
     if facts.has_read {
-        tools[len] = read::NAME;
-        len += 1;
+        tools.push(read::NAME);
     }
+
     if facts.has_glob {
-        tools[len] = glob::NAME;
-        len += 1;
+        tools.push(glob::NAME);
     }
+
     if facts.has_grep {
-        tools[len] = grep::NAME;
-        len += 1;
+        tools.push(grep::NAME);
     }
-    if len > 0 {
+
+    if !tools.is_empty() {
         output.push_str("- Do not use it when ");
-        write_tool_list(output, &tools[..len]);
+        write_tool_list(output, &tools);
         push_line(output, " on one or a few files is enough.");
     }
 

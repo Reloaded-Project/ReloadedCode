@@ -1,15 +1,9 @@
-//! Prompt helpers for built-in tools.
-//!
-//! This module defines the prompt variants used by built-in tools, tracks which
-//! tools are present, and hands off the actual text writing to smaller helper
-//! modules.
+//! Renders guidance for the tools available to an agent.
 //!
 //! # Public API
 //! - [`PathMode`] says whether a tool uses absolute paths or allowed
 //!   directories.
 //! - [`ToolPrompt`] says which built-in guidance block to render.
-
-use core::fmt::Write as _;
 
 mod common_rules;
 mod tool_sections;
@@ -176,11 +170,6 @@ impl ToolPromptFacts {
     }
 }
 
-/// Appends a text block to `output` without adding a trailing newline.
-pub(super) fn push_block(output: &mut String, block: &str) {
-    output.push_str(block);
-}
-
 /// Appends a text line followed by a trailing newline to `output`.
 pub(super) fn push_line(output: &mut String, line: &str) {
     output.push_str(line);
@@ -192,29 +181,16 @@ pub(super) fn push_line(output: &mut String, line: &str) {
 /// Renders zero, one, two, or many tools, joining items with commas and "and"
 /// as appropriate.
 pub(super) fn write_tool_list(output: &mut String, tools: &[&str]) {
-    match tools {
-        [] => {}
-        [one] => write_tool_name(output, one),
-        [left, right] => {
-            write_tool_name(output, left);
-            output.push_str(" and ");
-            write_tool_name(output, right);
+    for (index, tool) in tools.iter().enumerate() {
+        match index {
+            0 => {}
+            1 if tools.len() == 2 => output.push_str(" and "),
+            _ if index + 1 == tools.len() => output.push_str(", and "),
+            _ => output.push_str(", "),
         }
-        _ => {
-            for (index, tool) in tools.iter().enumerate() {
-                if index > 0 {
-                    if index + 1 == tools.len() {
-                        output.push_str(", and ");
-                    } else {
-                        output.push_str(", ");
-                    }
-                }
-                write_tool_name(output, tool);
-            }
-        }
-    }
-}
 
-fn write_tool_name(output: &mut String, tool: &str) {
-    let _ = write!(output, "`{tool}`");
+        output.push('`');
+        output.push_str(tool);
+        output.push('`');
+    }
 }

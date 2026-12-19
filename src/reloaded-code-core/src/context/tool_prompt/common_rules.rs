@@ -32,34 +32,33 @@ fn append_bash_rule(facts: ToolPromptFacts, output: &mut String) {
         return;
     }
 
-    let mut tools = [""; 5];
-    let mut len = 0;
+    let mut tools = tinyvec::ArrayVec::<[&str; 5]>::new();
     if facts.has_glob {
-        tools[len] = glob::NAME;
-        len += 1;
+        tools.push(glob::NAME);
     }
+
     if facts.has_grep {
-        tools[len] = grep::NAME;
-        len += 1;
+        tools.push(grep::NAME);
     }
+
     if facts.has_read {
-        tools[len] = read::NAME;
-        len += 1;
+        tools.push(read::NAME);
     }
+
     if facts.has_edit {
-        tools[len] = edit::NAME;
-        len += 1;
+        tools.push(edit::NAME);
     }
+
     if facts.has_write {
-        tools[len] = write::NAME;
-        len += 1;
+        tools.push(write::NAME);
     }
-    if len == 0 {
+
+    if tools.is_empty() {
         return;
     }
 
     output.push_str("- Prefer ");
-    write_tool_list(output, &tools[..len]);
+    write_tool_list(output, &tools);
     push_line(
         output,
         formatcp!(" over `{}` for ordinary file work.", bash::NAME),
@@ -162,43 +161,31 @@ mod tests {
     use crate::context::{COMMON_RULES_HEADER, COMMON_RULES_SECTION_MAX_SIZE};
 
     #[test]
-    fn common_rules_max_size_matches_all_rendered_variants() {
+    fn rules_should_fit_reserved_size() {
+        // Arrange
+        let mut rendered = String::with_capacity(COMMON_RULES_SECTION_MAX_SIZE);
         let mut max_len = 0;
 
-        for has_allowed_path_tool in [false, true] {
-            for has_bash in [false, true] {
-                for has_read in [false, true] {
-                    for read_line_numbers in [false, true] {
-                        for has_write in [false, true] {
-                            for has_edit in [false, true] {
-                                for has_glob in [false, true] {
-                                    for has_grep in [false, true] {
-                                        let facts = ToolPromptFacts {
-                                            has_allowed_path_tool,
-                                            has_bash,
-                                            has_read,
-                                            read_line_numbers,
-                                            has_write,
-                                            has_edit,
-                                            has_glob,
-                                            has_grep,
-                                        };
-                                        if !facts.has_common_rules() {
-                                            continue;
-                                        }
-
-                                        let mut rendered = String::from(COMMON_RULES_HEADER);
-                                        write_common_rules(facts, &mut rendered);
-                                        max_len = max_len.max(rendered.len());
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        // Act
+        // One bit per flag covers all 256 combinations.
+        for flags in 0..=u8::MAX {
+            let facts = ToolPromptFacts {
+                has_allowed_path_tool: flags & 1 != 0,
+                has_bash: flags & 2 != 0,
+                has_read: flags & 4 != 0,
+                read_line_numbers: flags & 8 != 0,
+                has_write: flags & 16 != 0,
+                has_edit: flags & 32 != 0,
+                has_glob: flags & 64 != 0,
+                has_grep: flags & 128 != 0,
+            };
+            rendered.clear();
+            write_common_rules(facts, &mut rendered);
+            assert_eq!(facts.has_common_rules(), !rendered.is_empty(), "{facts:?}");
+            max_len = max_len.max(COMMON_RULES_HEADER.len() + rendered.len());
         }
 
+        // Assert
         assert_eq!(max_len, COMMON_RULES_SECTION_MAX_SIZE);
     }
 }

@@ -24,7 +24,6 @@ pub use types::{GrepConfig, PromptArtifacts, PromptCase, ReadConfig, TaskTarget}
 
 mod build;
 mod definitions;
-mod mock_tools;
 mod report;
 mod types;
 

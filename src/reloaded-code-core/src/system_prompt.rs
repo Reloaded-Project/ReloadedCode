@@ -10,7 +10,7 @@ use crate::path::AllowedPathResolver;
 
 /// Builder that tracks tools and generates formatted system prompts.
 ///
-/// The environment section is always included and appears before tool listings.
+/// Every nonempty prompt includes the environment before the tool listings.
 ///
 /// # Example
 ///
@@ -47,11 +47,8 @@ use crate::path::AllowedPathResolver;
 ///
 /// ```text
 /// # Environment
-///
 /// Working directory: /home/user/project
-///
 /// # Tool Usage Guidelines
-///
 /// ## `Read` Tool
 /// Reads files from disk.
 /// ## `Bash` Tool
@@ -74,15 +71,23 @@ struct ContextEntry {
 
 impl SystemPromptBuilder {
     /// Creates a new system prompt builder.
+    ///
+    /// # Returns
+    /// An empty builder.
     #[inline]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Records context and returns tool unchanged.
+    /// Records a tool's guidance for the prompt.
     ///
-    /// Use this to wrap tools before registering them with your tool collection.
-    /// See [`SystemPromptBuilder`] for a full `track()` usage demonstration.
+    /// # Arguments
+    /// - `tool`: tool to register.
+    ///
+    /// # Returns
+    /// The original tool, unchanged.
+    ///
+    /// # Examples
     ///
     /// For example, if working with serdesAI:
     /// ```text
@@ -94,10 +99,7 @@ impl SystemPromptBuilder {
     ///     .build();
     /// ```
     pub fn track<T: ToolContext>(&mut self, tool: T) -> T {
-        self.entries.push(ContextEntry {
-            name: tool.name(),
-            prompt: tool.context(),
-        });
+        self.track_entry(tool.name(), tool.context());
         tool
     }
 
@@ -124,6 +126,9 @@ impl SystemPromptBuilder {
     ///
     /// * `name` - Section header (e.g., "Git Workflow", "GitHub CLI")
     /// * `context` - Context string content (e.g., [`GIT_WORKFLOW`])
+    ///
+    /// # Returns
+    /// The builder with the new section appended.
     ///
     /// # Examples
     ///
@@ -162,11 +167,13 @@ impl SystemPromptBuilder {
         self
     }
 
-    /// Sets a custom system prompt that appears first in the generated system prompt.
+    /// Prepends instructions before the environment section.
     ///
-    /// The provided prompt is prepended before all other sections (environment,
-    /// tools, supplemental context). User provides exactly what they want,
-    /// including any markdown headers - no auto-modification is applied.
+    /// # Arguments
+    /// - `prompt`: instructions, including any Markdown headings.
+    ///
+    /// # Returns
+    /// The builder with the new instructions.
     ///
     /// # Example
     ///
@@ -184,15 +191,14 @@ impl SystemPromptBuilder {
         self.system_prompt = Some(prompt.into());
         self
     }
-}
 
-impl SystemPromptBuilder {
     /// Sets the working directory to display in the environment section.
     ///
-    /// Accepts any type that can be converted to String, including:
-    /// - `&str`
-    /// - `String`
-    /// - `PathBuf` or `&Path` (via `.display().to_string()`)
+    /// # Arguments
+    /// - `path`: directory as shown to the model.
+    ///
+    /// # Returns
+    /// The builder with the new working directory.
     ///
     /// # Example
     ///
@@ -214,9 +220,11 @@ impl SystemPromptBuilder {
 
     /// Sets the allowed directories to display in the environment section.
     ///
-    /// Takes an [`AllowedPathResolver`] reference and extracts its allowed paths
-    /// for display. Paths are already canonicalized (absolute, symlinks resolved)
-    /// by the resolver during construction.
+    /// # Arguments
+    /// - `resolver`: source of canonical directory paths.
+    ///
+    /// # Returns
+    /// The builder with the resolver's allowed directories.
     ///
     /// # Example
     ///
@@ -242,65 +250,29 @@ impl SystemPromptBuilder {
         );
         self
     }
-}
 
-impl SystemPromptBuilder {
-    /// Generates the system prompt string with environment section.
+    /// Renders the system prompt.
+    ///
+    /// # Returns
+    /// Markdown with the configured sections, or an empty string for an empty builder.
     pub fn build(self) -> String {
-        // Environment section size: ~50 bytes header + path length
-        // "# Environment\nWorking directory: \n\n" = ~37 bytes
-        const ENV_HEADER_SIZE: usize = 50;
-        // "Allowed directories:\n- " per path + path length
-        const ALLOWED_DIR_PER_ITEM: usize = 25;
-
-        let system_prompt_size = self.system_prompt.as_ref().map_or(0, |p| p.len() + 2);
-
-        let env_size = if self.working_directory.is_some() || self.allowed_paths.is_some() {
-            ENV_HEADER_SIZE + self.working_directory.as_ref().map_or(0, |d| d.len())
-        } else if self.system_prompt.is_some()
-            || !self.entries.is_empty()
-            || !self.supplemental.is_empty()
+        if self.system_prompt.is_none()
+            && self.working_directory.is_none()
+            && self.allowed_paths.is_none()
+            && self.entries.is_empty()
+            && self.supplemental.is_empty()
         {
-            ENV_HEADER_SIZE
-        } else {
-            0
-        };
-
-        let allowed_size = self.allowed_paths.as_ref().map_or(0, |paths| {
-            paths.iter().map(|p| p.len() + ALLOWED_DIR_PER_ITEM).sum()
-        });
-
-        let facts = ToolPromptFacts::from_prompts(self.entries.iter().map(|entry| entry.prompt));
-        let common_rules_size = if facts.has_common_rules() {
-            COMMON_RULES_SECTION_MAX_SIZE
-        } else {
-            0
-        };
-        let tools_size = self.entries.len() * 320 + common_rules_size;
-
-        let supplemental_size: usize = self
-            .supplemental
-            .iter()
-            .map(|(n, c)| c.len() + n.len() + 20)
-            .sum();
-
-        let has_tools = !self.entries.is_empty();
-        let has_supplemental = !self.supplemental.is_empty();
-        let has_system_prompt = self.system_prompt.is_some();
-        let has_env_content = self.working_directory.is_some() || self.allowed_paths.is_some();
-
-        let total_size =
-            system_prompt_size + env_size + allowed_size + tools_size + supplemental_size + 90;
-        let mut output = String::with_capacity(total_size);
-
-        // Return empty if nothing to output
-        if !has_tools && !has_supplemental && !has_system_prompt && !has_env_content {
             return String::new();
         }
+
+        let facts = ToolPromptFacts::from_prompts(self.entries.iter().map(|entry| entry.prompt));
+        let has_rules = facts.has_common_rules();
+        let mut output = String::with_capacity(self.estimated_size(has_rules));
 
         // System prompt (first)
         if let Some(ref prompt) = self.system_prompt {
             output.push_str(prompt);
+
             // Ensure single newline before next section
             if !prompt.ends_with('\n') {
                 output.push('\n');
@@ -308,30 +280,27 @@ impl SystemPromptBuilder {
         }
 
         // Environment section
-        if has_env_content || has_system_prompt || has_tools || has_supplemental {
-            output.push_str("# Environment\n");
+        output.push_str("# Environment\n");
+        if let Some(ref dir) = self.working_directory {
+            output.push_str("Working directory: ");
+            output.push_str(dir);
+            output.push('\n');
+        }
 
-            if let Some(ref dir) = self.working_directory {
-                output.push_str("Working directory: ");
-                output.push_str(dir);
+        if let Some(ref paths) = self.allowed_paths {
+            output.push_str("Allowed directories:\n");
+            for path in paths {
+                output.push_str("- ");
+                output.push_str(path);
                 output.push('\n');
-            }
-
-            if let Some(ref paths) = self.allowed_paths {
-                output.push_str("Allowed directories:\n");
-                for path in paths {
-                    output.push_str("- ");
-                    output.push_str(path);
-                    output.push('\n');
-                }
             }
         }
 
         // Tool section
-        if has_tools {
+        if !self.entries.is_empty() {
             output.push_str("# Tool Usage Guidelines\n");
 
-            if facts.has_common_rules() {
+            if has_rules {
                 output.push_str(COMMON_RULES_HEADER);
                 facts.write_common_rules(&mut output);
             }
@@ -342,9 +311,8 @@ impl SystemPromptBuilder {
                 if let Some(first) = chars.next() {
                     output.push(first.to_ascii_uppercase());
                     output.push_str(chars.as_str());
-                } else {
-                    output.push_str(entry.name);
                 }
+
                 output.push_str("` Tool\n");
                 entry.prompt.render(&mut output, facts);
                 if !output.ends_with('\n') {
@@ -354,7 +322,7 @@ impl SystemPromptBuilder {
         }
 
         // Supplemental context section
-        if has_supplemental {
+        if !self.supplemental.is_empty() {
             output.push_str("# Supplemental Context\n");
 
             for (name, context) in self.supplemental {
@@ -371,14 +339,39 @@ impl SystemPromptBuilder {
         output.truncate(output.trim_end().len());
         output
     }
+
+    fn estimated_size(&self, has_rules: bool) -> usize {
+        // Estimated Markdown overhead for section headers and separators.
+        const SECTION_OVERHEAD: usize = 140;
+        const AVG_BYTES_PER_TOOL: usize = 320;
+
+        let mut size = SECTION_OVERHEAD + self.entries.len() * AVG_BYTES_PER_TOOL;
+        size += self.system_prompt.as_ref().map_or(0, String::len);
+        size += self.working_directory.as_ref().map_or(0, String::len);
+        if has_rules {
+            size += COMMON_RULES_SECTION_MAX_SIZE;
+        }
+
+        if let Some(paths) = &self.allowed_paths {
+            size += paths.iter().map(|path| path.len() + 3).sum::<usize>();
+        }
+
+        for (name, context) in &self.supplemental {
+            size += name.len() + context.len() + 5;
+        }
+
+        size
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::context::PathMode;
+    use crate::context::{PathMode, GITHUB_CLI, GIT_WORKFLOW};
     use crate::tool_metadata::{bash, edit, glob, grep, read, task, write};
     use indoc::indoc;
+    use std::path::Path;
+    use tempfile::TempDir;
 
     struct MockTool {
         id: u32,
@@ -403,84 +396,6 @@ mod tests {
             ToolPrompt::Static("Other context.")
         }
     }
-
-    const fn built_in_path_mode<const ALLOWED: bool>() -> PathMode {
-        if ALLOWED {
-            PathMode::Allowed
-        } else {
-            PathMode::Absolute
-        }
-    }
-
-    macro_rules! built_in_path_tool_with_line_numbers {
-        ($tool:ident, $name:expr, $variant:ident) => {
-            struct $tool<const ALLOWED: bool, const LINE_NUMBERS: bool>;
-
-            impl<const ALLOWED: bool, const LINE_NUMBERS: bool> ToolContext
-                for $tool<ALLOWED, LINE_NUMBERS>
-            {
-                fn name(&self) -> &'static str {
-                    $name
-                }
-
-                fn context(&self) -> ToolPrompt {
-                    ToolPrompt::$variant {
-                        path_mode: built_in_path_mode::<ALLOWED>(),
-                        line_numbers: LINE_NUMBERS,
-                    }
-                }
-            }
-        };
-    }
-
-    macro_rules! built_in_path_tool {
-        ($tool:ident, $name:expr, $variant:ident) => {
-            struct $tool<const ALLOWED: bool>;
-
-            impl<const ALLOWED: bool> ToolContext for $tool<ALLOWED> {
-                fn name(&self) -> &'static str {
-                    $name
-                }
-
-                fn context(&self) -> ToolPrompt {
-                    ToolPrompt::$variant {
-                        path_mode: built_in_path_mode::<ALLOWED>(),
-                    }
-                }
-            }
-        };
-    }
-
-    macro_rules! built_in_tool {
-        ($tool:ident, $name:expr, $prompt:expr) => {
-            struct $tool;
-
-            impl ToolContext for $tool {
-                fn name(&self) -> &'static str {
-                    $name
-                }
-
-                fn context(&self) -> ToolPrompt {
-                    $prompt
-                }
-            }
-        };
-    }
-
-    built_in_path_tool_with_line_numbers!(BuiltInReadTool, read::NAME, Read);
-    built_in_path_tool!(BuiltInWriteTool, write::NAME, Write);
-    built_in_path_tool!(BuiltInEditTool, edit::NAME, Edit);
-    built_in_path_tool!(BuiltInGlobTool, glob::NAME, Glob);
-    built_in_path_tool_with_line_numbers!(BuiltInGrepTool, grep::NAME, Grep);
-    built_in_tool!(
-        BuiltInBashTool,
-        bash::NAME,
-        ToolPrompt::Bash {
-            network_disabled: false,
-            sandboxed: false
-        }
-    );
-    built_in_tool!(BuiltInTaskTool, task::NAME, ToolPrompt::Task);
 
     fn assert_no_triple_newlines(preamble: &str) {
         assert!(
@@ -676,8 +591,6 @@ mod tests {
 
     #[test]
     fn builder_with_allowed_paths_shows_paths() {
-        use tempfile::TempDir;
-
         let dir = TempDir::new().unwrap();
         let resolver = AllowedPathResolver::new(vec![dir.path()]).unwrap();
 
@@ -695,8 +608,6 @@ mod tests {
 
     #[test]
     fn builder_with_only_allowed_paths_no_working_dir() {
-        use tempfile::TempDir;
-
         let dir = TempDir::new().unwrap();
         let resolver = AllowedPathResolver::new(vec![dir.path()]).unwrap();
 
@@ -710,9 +621,6 @@ mod tests {
 
     #[test]
     fn allowed_paths_format_is_bulleted_absolute_paths() {
-        use std::path::Path;
-        use tempfile::TempDir;
-
         let dir1 = TempDir::new().unwrap();
         let dir2 = TempDir::new().unwrap();
         let resolver = AllowedPathResolver::new(vec![dir1.path(), dir2.path()]).unwrap();
@@ -745,8 +653,6 @@ mod tests {
 
     #[test]
     fn allowed_paths_appears_after_working_directory() {
-        use tempfile::TempDir;
-
         let dir = TempDir::new().unwrap();
         let resolver = AllowedPathResolver::new(vec![dir.path()]).unwrap();
 
@@ -828,8 +734,6 @@ mod tests {
 
     #[test]
     fn add_context_with_actual_git_workflow_constant() {
-        use crate::context::GIT_WORKFLOW;
-
         let pb = SystemPromptBuilder::new()
             .working_directory("/home/user")
             .add_context("Git Workflow", GIT_WORKFLOW);
@@ -851,8 +755,6 @@ mod tests {
 
     #[test]
     fn add_context_with_actual_github_cli_constant() {
-        use crate::context::GITHUB_CLI;
-
         let pb = SystemPromptBuilder::new()
             .working_directory("/home/user")
             .add_context("GitHub CLI", GITHUB_CLI);
@@ -870,8 +772,6 @@ mod tests {
 
     #[test]
     fn add_context_selective_inclusion_git_only() {
-        use crate::context::{GITHUB_CLI, GIT_WORKFLOW};
-
         // Only include git workflow (not GitHub CLI)
         let pb = SystemPromptBuilder::new()
             .working_directory("/home/user")
@@ -886,8 +786,6 @@ mod tests {
 
     #[test]
     fn add_context_both_git_and_github() {
-        use crate::context::{GITHUB_CLI, GIT_WORKFLOW};
-
         let pb = SystemPromptBuilder::new()
             .working_directory("/home/user")
             .add_context("Git Workflow", GIT_WORKFLOW)
@@ -1145,18 +1043,42 @@ mod tests {
         assert!(preamble.contains("- /tmp"), "Missing tmp path");
     }
 
-    #[test]
-    fn built_in_tools_emit_common_rules_once() {
-        let mut pb = SystemPromptBuilder::new().working_directory("/home/user/project");
-        let _ = pb.track(BuiltInReadTool::<true, true>);
-        let _ = pb.track(BuiltInWriteTool::<true>);
-        let _ = pb.track(BuiltInEditTool::<true>);
-        let _ = pb.track(BuiltInBashTool);
-        let _ = pb.track(BuiltInGlobTool::<true>);
-        let _ = pb.track(BuiltInGrepTool::<true, true>);
+    // ── Built-in tools ─────────────────────────────────────────────────────────
 
+    #[test]
+    fn tools_should_share_common_rules() {
+        // Arrange
+        let mut pb = SystemPromptBuilder::new().working_directory("/home/user/project");
+        let path_mode = PathMode::Allowed;
+        pb.track_entry(
+            read::NAME,
+            ToolPrompt::Read {
+                path_mode,
+                line_numbers: true,
+            },
+        );
+        pb.track_entry(write::NAME, ToolPrompt::Write { path_mode });
+        pb.track_entry(edit::NAME, ToolPrompt::Edit { path_mode });
+        pb.track_entry(
+            bash::NAME,
+            ToolPrompt::Bash {
+                network_disabled: false,
+                sandboxed: false,
+            },
+        );
+        pb.track_entry(glob::NAME, ToolPrompt::Glob { path_mode });
+        pb.track_entry(
+            grep::NAME,
+            ToolPrompt::Grep {
+                path_mode,
+                line_numbers: true,
+            },
+        );
+
+        // Act
         let preamble = pb.build();
 
+        // Assert
         assert!(preamble.contains("## Common Rules"));
         assert_eq!(
             preamble
@@ -1172,13 +1094,23 @@ mod tests {
     }
 
     #[test]
-    fn built_in_tools_omit_unavailable_tool_references() {
+    fn tools_should_omit_unavailable_references() {
+        // Arrange
         let mut pb = SystemPromptBuilder::new().working_directory("/home/user/project");
-        let _ = pb.track(BuiltInReadTool::<false, false>);
-        let _ = pb.track(BuiltInEditTool::<false>);
+        let path_mode = PathMode::Absolute;
+        pb.track_entry(
+            read::NAME,
+            ToolPrompt::Read {
+                path_mode,
+                line_numbers: false,
+            },
+        );
+        pb.track_entry(edit::NAME, ToolPrompt::Edit { path_mode });
 
+        // Act
         let preamble = pb.build();
 
+        // Assert
         assert!(preamble.contains("## Common Rules"));
         assert!(preamble.contains("Read before `edit`, then copy exact text from `read`."));
         assert!(preamble.contains("- Returns raw text. Lines over `2000` chars are truncated."));
@@ -1190,66 +1122,54 @@ mod tests {
     }
 
     #[test]
-    fn task_rule_lists_only_available_local_tools() {
+    fn task_should_list_only_available_local_tools() {
+        // Arrange
         let mut pb = SystemPromptBuilder::new().working_directory("/home/user/project");
-        let _ = pb.track(BuiltInReadTool::<false, true>);
-        let _ = pb.track(BuiltInTaskTool);
+        pb.track_entry(
+            read::NAME,
+            ToolPrompt::Read {
+                path_mode: PathMode::Absolute,
+                line_numbers: true,
+            },
+        );
+        pb.track_entry(task::NAME, ToolPrompt::Task);
 
+        // Act
         let preamble = pb.build();
 
+        // Assert
         assert!(preamble.contains("Do not use it when `read` on one or a few files is enough."));
         assert!(!preamble.contains("`glob` on one or a few files is enough"));
         assert!(!preamble.contains("`grep` on one or a few files is enough"));
     }
 
-    #[test]
-    fn bash_section_conditional_lines() {
-        struct SandboxedBashTool;
+    #[rstest::rstest]
+    #[case::host(false, false)]
+    #[case::sandbox(true, false)]
+    #[case::offline_sandbox(true, true)]
+    fn bash_should_describe_sandbox(#[case] sandboxed: bool, #[case] network_disabled: bool) {
+        // Arrange
+        let mut pb = SystemPromptBuilder::new();
+        pb.track_entry(
+            bash::NAME,
+            ToolPrompt::Bash {
+                network_disabled,
+                sandboxed,
+            },
+        );
 
-        impl ToolContext for SandboxedBashTool {
-            fn name(&self) -> &'static str {
-                bash::NAME
-            }
-            fn context(&self) -> ToolPrompt {
-                ToolPrompt::Bash {
-                    network_disabled: true,
-                    sandboxed: true,
-                }
-            }
-        }
+        // Act
+        let prompt = pb.build();
 
-        struct HostBashTool;
-
-        impl ToolContext for HostBashTool {
-            fn name(&self) -> &'static str {
-                bash::NAME
-            }
-            fn context(&self) -> ToolPrompt {
-                ToolPrompt::Bash {
-                    network_disabled: false,
-                    sandboxed: false,
-                }
-            }
-        }
-
-        let mut pb = SystemPromptBuilder::new().working_directory("/home/user/project");
-        let _ = pb.track(SandboxedBashTool);
-        let sandboxed = pb.build();
-
-        let mut pb = SystemPromptBuilder::new().working_directory("/home/user/project");
-        let _ = pb.track(HostBashTool);
-        let host = pb.build();
-
-        // Sandboxed: both conditional lines present, network line exactly once.
-        let network_lines: Vec<_> = sandboxed
-            .lines()
-            .filter(|l| l.contains("Network access is disabled in this sandbox."))
-            .collect();
-        assert_eq!(network_lines.len(), 1);
-        assert!(sandboxed.contains("Commands run inside a Linux sandbox."));
-
-        // Host: neither conditional line present.
-        assert!(!host.contains("Network access is disabled"));
-        assert!(!host.contains("Commands run inside a Linux sandbox"));
+        // Assert
+        assert_eq!(
+            prompt.contains("Commands run inside a Linux sandbox."),
+            sandboxed
+        );
+        let notice = "Network access is disabled in this sandbox.";
+        assert_eq!(
+            prompt.matches(notice).count(),
+            usize::from(network_disabled)
+        );
     }
 }
