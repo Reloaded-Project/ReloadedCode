@@ -1,27 +1,14 @@
-//! Benchmarks for the `edit_file` tool.
+//! Benchmarks for `edit_file` on Rust source files.
 //!
-//! Tests exact string replacement performance across file sizes and scenarios
-//! using real Rust source files as test data.
+//! | Case               | Source   | Occurrences | replace_all |
+//! | ------------------ | -------- | ----------- | ----------- |
+//! | 1. rename_string   | corpus S | 1           | false       |
+//! | 2. change_type     | corpus M | 1           | false       |
+//! | 3. update_constant | corpus L | 1           | false       |
+//! | 4. replace_all     | corpus L | 61          | true        |
+//! | 5. not_found       | corpus M | 0           | false       |
 //!
-//! # Benchmark Groups
-//!
-//! - `edit_file`: Core edit performance across sizes and match counts
-//!
-//! # Test Cases
-//!
-//! ```text
-//! | Case            | Source   | Occurrences | replace_all | What it tests                       |
-//! | --------------- | -------- | ----------- | ----------- | ----------------------------------- |
-//! | rename_string   | corpus S | 1           | false       | Rename a string literal             |
-//! | change_type     | corpus M | 1           | false       | Change a type annotation            |
-//! | update_constant | corpus L | 1           | false       | Update a numeric constant           |
-//! | replace_all     | corpus L | many        | true        | Bulk rename across many occurrences |
-//! | not_found       | corpus M | 0           | false       | Error path: string not found        |
-//! ```
-//!
-//! # Running Benchmarks
-//!
-//! Quick run (1s per benchmark):
+//! Quick run (1s measurement per benchmark):
 //! ```sh
 //! cargo bench -p reloaded-code-core --no-default-features --features blocking --bench tools_edit -- --sample-size 10 --measurement-time 1 --warm-up-time 1
 //! ```
@@ -30,153 +17,80 @@ criterion_group!(benches, bench_edit_file);
 
 criterion_main!(benches);
 
-use common::corpus_content;
-use common::CorpusSize;
-use core::hint::black_box;
-use criterion::{criterion_group, criterion_main, BatchSize, Criterion, Throughput};
+use common::{corpus_content, CorpusSize};
+use criterion::{criterion_group, criterion_main, BatchSize, Criterion};
 use reloaded_code_core::path::AbsolutePathResolver;
-use reloaded_code_core::tools::{edit_file, EditRequest, EditSettings};
-use tempfile::TempDir;
+use reloaded_code_core::tools::{edit_file, EditError, EditRequest, EditSettings};
+use tempfile::NamedTempFile;
 
-#[path = "common/mod.rs"]
 mod common;
 
 fn bench_edit_file(c: &mut Criterion) {
     let mut group = c.benchmark_group("edit_file");
-
-    let resolver = AbsolutePathResolver;
     let settings = EditSettings::new();
+    let small = corpus_content(CorpusSize::Small);
+    let medium = corpus_content(CorpusSize::Medium);
+    let large = corpus_content(CorpusSize::Large);
 
-    let content_small = corpus_content(CorpusSize::Small);
-    let content_medium = corpus_content(CorpusSize::Medium);
-    let content_large = corpus_content(CorpusSize::Large);
-
-    // Case 1: rename_string - rename a string literal in a small file
-    {
-        let content = content_small;
-        group.throughput(Throughput::Elements(1));
-        group.bench_function("rename_string", |b| {
+    for (name, content, old, new, expected_count) in [
+        (
+            "rename_string",
+            small,
+            r#""update_plan""#,
+            r#""update_task_plan""#,
+            1,
+        ),
+        (
+            "change_type",
+            medium,
+            "mpsc::UnboundedSender<OutgoingMessage>,",
+            "mpsc::Sender<OutgoingMessage>,",
+            1,
+        ),
+        (
+            "update_constant",
+            large,
+            "Duration::from_millis(100)",
+            "Duration::from_millis(200)",
+            1,
+        ),
+        ("replace_all", large, "process_id", "session_id", 61),
+        (
+            "not_found",
+            medium,
+            "__NONEXISTENT_STRING_XYZ_12345__",
+            "replaced",
+            0,
+        ),
+    ] {
+        assert_eq!(content.matches(old).count(), expected_count, "{name}");
+        group.bench_function(name, |b| {
             b.iter_batched(
-                || create_temp_file(content),
-                |(_dir, path)| {
-                    black_box(edit_file(
-                        &resolver,
-                        EditRequest {
-                            file_path: path,
-                            old_string: "update_plan".to_owned(),
-                            new_string: "update_task_plan".to_owned(),
-                            replace_all: false,
-                        },
-                        &settings,
-                    ))
+                || {
+                    let file = NamedTempFile::new().unwrap();
+                    std::fs::write(file.path(), content).unwrap();
+                    let request = EditRequest {
+                        file_path: file.path().to_str().unwrap().to_owned(),
+                        old_string: old.to_owned(),
+                        new_string: new.to_owned(),
+                        replace_all: expected_count > 1,
+                    };
+                    (file, request)
                 },
-                BatchSize::SmallInput,
-            )
-        });
-    }
+                |(file, request)| {
+                    let result = edit_file(&AbsolutePathResolver, request, &settings);
+                    match expected_count {
+                        0 => assert!(matches!(result, Err(EditError::NotFound))),
+                        _ => assert!(result.is_ok(), "{name}: {result:?}"),
+                    }
 
-    // Case 2: change_type - change a type annotation in a medium file
-    {
-        let content = content_medium;
-        group.throughput(Throughput::Elements(1));
-        group.bench_function("change_type", |b| {
-            b.iter_batched(
-                || create_temp_file(content),
-                |(_dir, path)| {
-                    black_box(edit_file(
-                        &resolver,
-                        EditRequest {
-                            file_path: path,
-                            old_string: "mpsc::UnboundedSender<OutgoingMessage>".to_owned(),
-                            new_string: "mpsc::Sender<OutgoingMessage>".to_owned(),
-                            replace_all: false,
-                        },
-                        &settings,
-                    ))
+                    // Keep file cleanup outside the timed region.
+                    (file, result)
                 },
-                BatchSize::SmallInput,
-            )
-        });
-    }
-
-    // Case 3: update_constant - update a numeric constant in a large file
-    {
-        let content = content_large;
-        group.throughput(Throughput::Elements(1));
-        group.bench_function("update_constant", |b| {
-            b.iter_batched(
-                || create_temp_file(content),
-                |(_dir, path)| {
-                    black_box(edit_file(
-                        &resolver,
-                        EditRequest {
-                            file_path: path,
-                            old_string: "Duration::from_millis(100)".to_owned(),
-                            new_string: "Duration::from_millis(200)".to_owned(),
-                            replace_all: false,
-                        },
-                        &settings,
-                    ))
-                },
-                BatchSize::SmallInput,
-            )
-        });
-    }
-
-    // Case 4: replace_all - bulk rename in a large file
-    {
-        let content = content_large;
-        group.throughput(Throughput::Elements(1));
-        group.bench_function("replace_all", |b| {
-            b.iter_batched(
-                || create_temp_file(content),
-                |(_dir, path)| {
-                    black_box(edit_file(
-                        &resolver,
-                        EditRequest {
-                            file_path: path,
-                            old_string: "process_id".to_owned(),
-                            new_string: "session_id".to_owned(),
-                            replace_all: true,
-                        },
-                        &settings,
-                    ))
-                },
-                BatchSize::SmallInput,
-            )
-        });
-    }
-
-    // Case 5: not_found - old_string not in file (error path)
-    {
-        let content = content_medium;
-        group.throughput(Throughput::Elements(1));
-        group.bench_function("not_found", |b| {
-            b.iter_batched(
-                || create_temp_file(content),
-                |(_dir, path)| {
-                    black_box(edit_file(
-                        &resolver,
-                        EditRequest {
-                            file_path: path,
-                            old_string: "__NONEXISTENT_STRING_XYZ_12345__".to_owned(),
-                            new_string: "replaced".to_owned(),
-                            replace_all: false,
-                        },
-                        &settings,
-                    ))
-                },
-                BatchSize::SmallInput,
+                BatchSize::PerIteration,
             )
         });
     }
 
     group.finish();
-}
-
-fn create_temp_file(content: &str) -> (TempDir, String) {
-    let temp_dir = TempDir::new().unwrap();
-    let file_path = temp_dir.path().join("test_input.rs");
-    std::fs::write(&file_path, content).unwrap();
-    (temp_dir, file_path.to_str().unwrap().to_owned())
 }
