@@ -18,8 +18,15 @@ pub struct ModelConfigEntry {
 impl ModelConfigEntry {
     /// Creates a packed row from optional sampling values.
     ///
-    /// Returns an error if either `temperature` or `top_p` is `Some` with an
-    /// invalid value (negative or exceeds `Fixed4::MAX_ENCODED`).
+    /// # Arguments
+    /// - `temperature`: sampling temperature, if configured.
+    /// - `top_p`: nucleus sampling threshold, if configured.
+    ///
+    /// # Returns
+    /// A row that preserves missing values.
+    ///
+    /// # Errors
+    /// [`ModelCatalogBuildError::InvalidSamplingValue`] if a value cannot fit in [`Fixed4`].
     #[inline]
     pub fn from_sampling(
         temperature: Option<f32>,

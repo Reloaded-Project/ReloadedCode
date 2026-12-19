@@ -26,12 +26,6 @@ const CACHE_SUBDIR: &str = "reloaded-code";
 ///
 /// The full path to the cache file.
 ///
-/// # Errors
-/// - Returns [`CatalogError::Configuration`] when `RELOADED_CODE_MODELS_DEV_CACHE_PATH`
-///   is set but empty.
-/// - Returns [`CatalogError::CachePathNotFound`] when the environment variable is not set
-///   and the platform cache directory cannot be determined.
-///
 /// # Examples
 ///
 /// ```
@@ -43,6 +37,10 @@ const CACHE_SUBDIR: &str = "reloaded-code";
 /// # Ok(())
 /// # }
 /// ```
+///
+/// # Errors
+/// - [`CatalogError::CachePathNotFound`] if neither an override nor a platform cache directory exists.
+/// - [`CatalogError::Configuration`] if `RELOADED_CODE_MODELS_DEV_CACHE_PATH` is set but empty.
 pub fn shared_cache_path() -> CatalogResult<PathBuf> {
     // 1. Check env var first
     if let Some(os_str) = std::env::var_os(CACHE_PATH_ENV_VAR) {

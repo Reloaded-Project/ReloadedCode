@@ -116,6 +116,8 @@ fn build_definition(max_timeout_ms: u32) -> ToolDefinition {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
 
     fn mock_ctx() -> RunContext<()> {
         RunContext::minimal("test-model")
@@ -137,9 +139,6 @@ mod tests {
 
     #[tokio::test]
     async fn fetches_url_with_wiremock() {
-        use wiremock::matchers::{method, path};
-        use wiremock::{Mock, MockServer, ResponseTemplate};
-
         let mock_server = MockServer::start().await;
 
         Mock::given(method("GET"))

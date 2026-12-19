@@ -14,15 +14,11 @@ use std::path::PathBuf;
 ///
 /// Call once at construction time and cache the result. Do not call per-request.
 ///
-/// # Errors
-///
-/// Returns [`std::io::Error`] if the current working directory cannot be
-/// determined (e.g. it has been deleted or permissions prevent access).
-///
 /// # Returns
+/// The absolute path to the workspace root.
 ///
-/// `Ok(absolute_path)` on success - an absolute [`PathBuf`] pointing at the
-/// workspace root.
+/// # Errors
+/// [`std::io::Error`] if the current directory is inaccessible or no longer exists.
 pub fn resolve_workspace_root() -> Result<PathBuf, std::io::Error> {
     let cwd = std::env::current_dir()?;
     let mut candidate = cwd.as_path();

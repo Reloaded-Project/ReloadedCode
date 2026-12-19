@@ -13,11 +13,9 @@
 //!
 //! # Transcript distillation
 //!
-//! [`RunEvent::RunComplete`] carries a distilled transcript
-//! ([`RunMessage`]): each message records its role, text, and tool
-//! call/result summaries. The record serves display and audit;
-//! consumers needing model-replay detail must use the underlying
-//! agent directly.
+//! [`RunEvent::RunComplete`] carries a transcript for display and audit.
+//! Each [`RunMessage`] records a role, text and tool summaries.
+//! For replay, use the underlying agent directly.
 //!
 //! # Extensibility
 //!
@@ -51,10 +49,8 @@ pub type RunEventHookResult = Result<Option<RunEvent>, ToolError>;
 
 /// Framework-owned event yielded by a run stream.
 ///
-/// One variant per observable streaming milestone: run start, step
-/// boundaries, context telemetry, text and thinking deltas, tool
-/// activity (call start, argument deltas, call complete, executed),
-/// output-ready, run complete, error, and cancellation.
+/// Events cover run and step boundaries, context usage, text and thinking deltas,
+/// tool activity, output, errors and cancellation.
 ///
 /// The enum is `#[non_exhaustive]`: variants may be appended in a
 /// future release without a breaking change, so matches outside this

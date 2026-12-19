@@ -103,6 +103,7 @@ Transforms the framework-agnostic [`AgentConfig`] into a runnable [SerdesAI]
                          │
                          ▼
                     build_agent()
+             (checks delegation depth)
                          │
                          ▼
                     prepare_build()
@@ -111,12 +112,8 @@ Transforms the framework-agnostic [`AgentConfig`] into a runnable [SerdesAI]
             │ 2. resolve_model()      │
             │ 3. build_serdes_model() │
             │ 4. allowed_tools()      │
-            │ 5. Summarize targets    │
+            │ 5. Borrow targets       │
             └─────────────────────────┘
-                         │
-                         ▼
-               Depth guard check
-             (clears targets if at limit)
                          │
                          ▼
            attach_standard_tools()
@@ -137,14 +134,14 @@ Central helper that gathers all configuration from the runtime catalog
 ([`AgentConfig`]) to construct a runnable [SerdesAI] [`Agent`].
 
 ```text
-prepare_build(runtime, name, model_catalog, credentials)
+prepare_build(runtime, name, model_catalog, credentials, with_summaries)
     │
     ▼
 1. Load config    -> AgentConfig (by name)
 2. Resolve model  -> ResolvedModel
 3. Build model    -> BoxedModel
-4. Get tools      -> Vec<ToolCatalogEntry>
-5. Summarize      -> Vec<TaskTargetSummary>
+4. Borrow tools   -> &[ToolCatalogEntry]
+5. Borrow targets -> &[TaskTargetSummary] (empty at the depth limit)
     │
     ▼
 PreparedBuild {
@@ -267,18 +264,19 @@ With depth limits and validation.
 
 Two defenses:
 
-1. **Build time**: `build_agent()` clears `callable_target_summaries` when disabled,
-   so `attach_standard_tools()` skips TaskTool.
+1. **Build time**: At the depth limit, `prepare_build()` uses an empty slice
+   so `attach_standard_tools()` skips the Task tool.
 2. **Runtime**: `TaskHandle::execute()` re-checks depth (defense-in-depth).
 
 ## Reference
 
 ### Error Model
 
-Build-time: `AgentBuildError` - catalog issues (UnknownAgent), model resolution
-failures (ModelResolutionError), or model init errors (ModelInit).
-Runtime: `ToolError::ValidationFailed` (unknown/primary target, permission denied,
-max depth) or `ToolError::ExecutionFailed` (sub-agent build/run failure).
+- `AgentBuildError`: agent lookup, model setup or tool configuration failed.
+- `ToolError::ValidationFailed`: the target is unknown, primary or denied,
+  or the caller reached the depth limit.
+- `ToolError::ExecutionFailed`: the caller is missing or the delegated agent
+  failed to build or run.
 
 ### File Map
 

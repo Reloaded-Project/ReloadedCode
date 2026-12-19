@@ -1,1 +1,12 @@
-{}
+exclude:
+  - rules: [DOC009] # Module headers are optional.
+  - paths: [README.MD]
+    rules: [TEXT001, TEXT002, TEXT004, TEXT008]
+  - paths:
+      - src/reloaded-code-agents/src/types/tool_settings.rs
+      - src/reloaded-code-core/src/models/catalog/mod.rs
+      - src/reloaded-code-core/src/path/allowed.rs
+    rules: [TEXT001]
+
+exclude_files:
+  - src/reloaded-code-core/benches/common/corpus_*.rs # Benchmark input data.

@@ -232,6 +232,16 @@ mod tests {
         Box::pin(async move { Ok(output) })
     }
 
+    const ECHO_CONTEXT: ToolCallContext<'static> = ToolCallContext {
+        tool_name: "echo",
+        agent_name: "coder",
+        run_id: "r1",
+    };
+
+    fn echo<'a>(_: &'a ToolCallContext<'a>, request: ToolRequest) -> ToolHookFuture<'a> {
+        ready(request.args["value"].as_str().unwrap())
+    }
+
     /// Wraps a config mutation closure as a hook that always succeeds.
     fn mutate_hook<F>(mutate: F) -> impl RunConfigHook
     where
@@ -298,40 +308,29 @@ mod tests {
         assert_eq!(hooks.run_hooks().len(), 1);
     }
 
+    // ── Tool dispatch ──────────────────────────────────────────────────────────
+
     #[tokio::test]
-    async fn dispatch_tool_empty_calls_real_tool_directly() {
-        struct RealTool;
-
-        impl ToolExecutor for RealTool {
-            fn execute<'a>(
-                &'a self,
-                _ctx: &'a ToolCallContext<'a>,
-                req: ToolRequest,
-            ) -> ToolHookFuture<'a> {
-                let content = req.args["value"].as_str().unwrap().to_string();
-                Box::pin(async move { Ok(ToolOutput::new(content)) })
-            }
-        }
-
+    async fn dispatch_should_call_tool_when_no_hooks() {
+        // Arrange
         let hooks = HookSet::default();
-        let ctx = ToolCallContext {
-            tool_name: "echo",
-            agent_name: "coder",
-            run_id: "r1",
-        };
+        let request = ToolRequest::new(json!({"value": "ok"}));
+
+        // Act
         let output = hooks
-            .dispatch_tool(&ctx, ToolRequest::new(json!({"value": "ok"})), &RealTool)
+            .dispatch_tool(&ECHO_CONTEXT, request, &echo)
             .await
             .unwrap();
 
+        // Assert
         assert_eq!(output.content, "ok");
     }
 
     #[tokio::test]
-    async fn dispatch_tool_hooks_wrap_real_tool() {
+    async fn dispatch_should_nest_tool_hooks_in_registration_order() {
+        // Arrange
         struct Prefix;
         struct Suffix;
-        struct RealTool;
 
         impl ToolHook for Prefix {
             fn hook<'a>(
@@ -367,31 +366,19 @@ mod tests {
             }
         }
 
-        impl ToolExecutor for RealTool {
-            fn execute<'a>(
-                &'a self,
-                _ctx: &'a ToolCallContext<'a>,
-                req: ToolRequest,
-            ) -> ToolHookFuture<'a> {
-                let content = req.args["value"].as_str().unwrap().to_string();
-                Box::pin(async move { Ok(ToolOutput::new(content)) })
-            }
-        }
-
-        let hooks = crate::hooks::builder::HookSetBuilder::new()
+        let hooks = HookSet::builder()
             .tool_hook(Prefix)
             .tool_hook(Suffix)
             .build();
-        let ctx = ToolCallContext {
-            tool_name: "echo",
-            agent_name: "coder",
-            run_id: "r1",
-        };
+        let request = ToolRequest::new(json!({"value": "x"}));
+
+        // Act
         let output = hooks
-            .dispatch_tool(&ctx, ToolRequest::new(json!({"value": "x"})), &RealTool)
+            .dispatch_tool(&ECHO_CONTEXT, request, &echo)
             .await
             .unwrap();
 
+        // Assert
         assert_eq!(output.content, "pre-x-inner-innerpost-post");
     }
 

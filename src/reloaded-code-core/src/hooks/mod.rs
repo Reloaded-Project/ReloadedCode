@@ -43,11 +43,9 @@
 //!
 //! # Design
 //!
-//! Tool hooks and run hooks follow game-style hook semantics. Each hook
-//! receives an `original` handle. Calling it invokes the next hook in the
-//! chain, or the real implementation when the chain is exhausted. Not calling
-//! it blocks or replaces the call. Everything is built on top of the same
-//! hook chain.
+//! Tool and run hooks receive an `original` handle.
+//! Call it to invoke the next hook or, at the end of the chain, the real implementation.
+//! Skip it to block or replace the call.
 
 pub use self::builder::HookSetBuilder;
 pub use self::hook_set::HookSet;

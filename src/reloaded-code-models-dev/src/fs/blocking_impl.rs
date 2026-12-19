@@ -13,11 +13,8 @@ pub(crate) fn create_dir_all(path: impl AsRef<Path>) -> std::io::Result<()> {
 ///
 /// # Safety
 ///
-/// We snapshot file length then call `read_exact`, which would miss data appended after
-/// the metadata call if the file grew mid-read. However, within this codebase all
-/// writes go to a temp file first, then rename to target - so files are never
-/// appended to in place.
-/// Therefore this race cannot occur.
+/// `read_exact` uses the size at open time and misses later appends.
+/// Cache writers replace the file by renaming a temporary file, so they never append in place.
 #[inline]
 pub(crate) fn read(path: impl AsRef<Path>) -> std::io::Result<Box<[u8]>> {
     let mut file = std::fs::File::open(path)?;

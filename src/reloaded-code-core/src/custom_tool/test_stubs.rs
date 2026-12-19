@@ -31,6 +31,7 @@ impl EchoFactory {
 }
 
 impl TestFactory {
+    /// Creates a test factory with the given tool name and prompt.
     pub(crate) fn new(name: &'static str, prompt: &'static str) -> Self {
         Self {
             tool_name: name,

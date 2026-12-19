@@ -155,6 +155,7 @@ pub(crate) fn encode_cache_payload(payload: &CatalogCachePayload) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use reloaded_code_core::models::ModelCatalogBuildError;
     use rstest::rstest;
 
     fn sample_payload() -> CatalogCachePayload {
@@ -212,8 +213,6 @@ mod tests {
 
     #[test]
     fn catalog_from_payload_rejects_out_of_range_provider_idx() {
-        use reloaded_code_core::models::ModelCatalogBuildError;
-
         let payload = CatalogCachePayload {
             providers: vec![CachedProviderRow {
                 provider_key: "test".to_string(),

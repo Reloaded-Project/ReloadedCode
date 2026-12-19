@@ -1,9 +1,7 @@
 //! Model-facing tool metadata shared across integrations.
 //!
-//! This module contains provider-facing tool names, descriptions, and parameter
-//! metadata used when building tool/function schemas for APIs such as OpenAI or
-//! Anthropic. This is separate from [`crate::context`], which contains longer
-//! system-prompt guidance.
+//! Provider schemas use these names, descriptions and parameter definitions.
+//! See [`crate::context`] for longer guidance in the system prompt.
 
 pub mod bash;
 pub mod edit;

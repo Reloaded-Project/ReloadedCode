@@ -93,14 +93,16 @@ Examples:
 
 #### Permissions
 
-Map of tool names to `allow` or `deny`. Unlisted tools are denied.
+Map tool names to `allow` or `deny`.
+Unlisted tools are denied except for `task`.
+Omitting `task` allows delegation to non-primary agents, subject to the depth limit.
 
 ```yaml
 permission:
   read: allow
   write: deny
   bash: allow
-  task: allow  # Required to delegate to subagents
+  task: allow  # All non-primary agents
 ```
 
 Several tools support **pattern-based rules** instead of a simple `allow`/`deny`.
@@ -113,11 +115,12 @@ Evaluation uses **last-match-wins**: the final matching rule takes effect.
 | task                          | Target agent name                | yes                  |
 | webfetch, todoread, todowrite | -                                | no (allow/deny only) |
 
-**File tools** - patterns match against the path as given. Absolute paths
-start with `/` or a drive letter like `C:/`. Relative paths have no such
-prefix. `**` matches any file at any depth, relative to the workspace root (catch-all).
-`*` matches files in the workspace root only. `/**` matches any file on the
-system, including other drives on Windows.
+**File tools** match the supplied path.
+Absolute paths start with `/` or a drive letter like `C:/`.
+
+- `*` matches files in the workspace root.
+- `**` matches files at any depth in the workspace.
+- `/**` matches files across the system, including other drives on Windows.
 
 ```yaml
 permission:
@@ -274,10 +277,9 @@ let runtime = AgentRuntimeBuilder::new()
 
 ## Custom tools
 
-Embedders can register custom tools that integrate with the agent runtime,
-permission system, and system prompt builder. Custom tool primitives live in
-`reloaded-code-core`; implement [`ToolContext`] and [`ToolFactory`], then register
-the factory on the builder:
+Implement [`ToolContext`] and [`ToolFactory`] from `reloaded-code-core`.
+Register the factory on the runtime builder to use the same permissions and
+prompt builder as the built-in tools:
 
 ```rust,no_run
 use reloaded_code_agents::AgentRuntimeBuilder;
@@ -336,11 +338,9 @@ For default-allow behaviour, [open a PR].
 
 ### File path matching
 
-File tool patterns (`read`, `write`, `edit`, `glob`, `grep`) match against
-the path as given, supporting both absolute (`/home/user/...`, `C:/...`)
-and relative paths. OpenCode instead provides `external_directory` for
-granting access outside the workspace. This library omits that in favour
-of more granular pattern control.
+File tools accept both absolute and relative path patterns.
+Use absolute patterns for access outside the workspace instead of OpenCode's
+`external_directory` setting.
 
 ### Interactive settings
 

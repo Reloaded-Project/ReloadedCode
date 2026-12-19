@@ -1,15 +1,15 @@
 //! Shared test helpers for bubblewrap unit tests.
 //!
-//! Provides environment isolation ([`PathGuard`], `replace_path`, `prepend_path`),
-//! fake binary scaffolding (`create_fake_bwrap`, `create_fake_shell`), and
-//! reusable sandbox fixtures ([`SandboxDirs`], [`SandboxFixture`]) that set up
-//! temp directory layouts and managed `PATH` overrides.
+//! - [`PathGuard`] restores `PATH` after a test.
+//! - [`SandboxFixture`] sets up temporary directories and fake executables.
 
 use crate::probe::PROBE_ARG0;
 use crate::{LinuxBwrapError, Profile, TmpBacking};
 use std::env;
 use std::ffi::OsString;
 use std::fs;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
@@ -276,8 +276,6 @@ pub(crate) fn write_executable(path: &Path, contents: impl AsRef<[u8]>) {
     fs::write(path, contents).unwrap();
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-
         let mut perms = fs::metadata(path).unwrap().permissions();
         perms.set_mode(0o755);
         fs::set_permissions(path, perms).unwrap();

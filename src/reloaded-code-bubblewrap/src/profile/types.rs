@@ -7,6 +7,8 @@
 //! - [`crate::profile::Availability`] - whether `bwrap` can run
 
 use super::layout::{join_mapped_path, PathMapping, SandboxLayout};
+#[cfg(test)]
+use super::Builder;
 use crate::LinuxBwrapError;
 use std::borrow::Cow;
 use std::ffi::OsString;
@@ -17,10 +19,8 @@ use std::sync::Arc;
 ///
 /// Build this with [`crate::profile::Builder::build`].
 ///
-/// The build step validates profile-owned paths, resolves the `bwrap` binary,
-/// picks a visible host shell, and precomputes the static `bwrap` argv prefix.
-/// [`crate::wrap::wrap_command`] only needs to map the per-call working
-/// directory and append the shell command tail.
+/// Building validates paths, locates `bwrap` and the shell, and prepares the fixed arguments.
+/// [`crate::wrap::wrap_command`] maps the working directory and adds the command.
 ///
 /// [`crate::profile::Builder::build`]: crate::profile::Builder::build
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,10 +91,8 @@ pub struct FileMount {
 
 /// One read-only file overlay inside the sandbox.
 ///
-/// Replaces a file anywhere in the sandbox rootfs with content from a host
-/// file via a read-only bind-mount. Unlike [`FileMount`], the destination is
-/// not restricted to mounted prefixes - it can target any absolute path such
-/// as `/etc/shadow` or `/etc/hostname`.
+/// Mounts a host file read-only at any absolute sandbox path, such as `/etc/hostname`.
+/// Unlike [`FileMount`], the destination can lie outside mounted prefixes.
 ///
 /// # Validation
 /// - The source must be an absolute path that exists on the host.
@@ -168,7 +166,6 @@ impl Profile {
         cache_root: impl Into<Box<Path>>,
         tmp_backing: Option<TmpBacking>,
     ) -> Result<Self, LinuxBwrapError> {
-        use super::Builder;
         Builder::public_bot(workspace, synthetic_home, cache_root, tmp_backing).build()
     }
 
@@ -180,7 +177,6 @@ impl Profile {
         cache_root: impl Into<Box<Path>>,
         host_tmp: impl Into<Box<Path>>,
     ) -> Result<Self, LinuxBwrapError> {
-        use super::Builder;
         Builder::trusted_maintenance(workspace, synthetic_home, cache_root, host_tmp).build()
     }
 
@@ -291,14 +287,17 @@ impl Profile {
         &self.availability
     }
 
+    /// Path to the validated `bwrap` executable.
     pub(crate) fn bwrap_program(&self) -> &Path {
         self.bwrap_program.as_ref()
     }
 
+    /// Shell visible inside the sandbox.
     pub(crate) fn shell(&self) -> &Path {
         &self.shell
     }
 
+    /// Fixed arguments shared by every command in this profile.
     pub(crate) fn static_args(&self) -> &[OsString] {
         &self.static_args
     }

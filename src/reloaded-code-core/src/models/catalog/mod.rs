@@ -257,6 +257,7 @@ pub struct ModelCatalog {
 }
 
 impl ModelCatalog {
+    /// Assembles the catalog from validated lookup tables.
     #[inline]
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(

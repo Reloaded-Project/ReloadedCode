@@ -1,9 +1,6 @@
 //! Minimal models.dev API schema used by this crate.
 //!
-//! We deserialize only fields needed for catalog-source mapping:
-//! provider metadata (`npm`, `api`, `env`) and model token limits
-//! (`limit.context`, `limit.input`, `limit.output`) plus directional modalities
-//! (`modalities.input[]`, `modalities.output[]`).
+//! We read only the provider metadata, token limits and input/output formats used by the catalog.
 //!
 //! Representative payload shape from `https://models.dev/api.json`:
 //!

@@ -2,7 +2,7 @@
 //!
 //! # Public API
 //!
-//! - [`build_command_wrap`] — build the async wrapped command
+//! [`build_command_wrap`] builds the async command.
 
 use super::wrap_command;
 use crate::{LinuxBwrapError, Profile};

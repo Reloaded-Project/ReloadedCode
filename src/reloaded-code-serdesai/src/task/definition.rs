@@ -114,14 +114,22 @@ mod tests {
     }
 
     #[test]
-    fn task_tool_definition_uses_task_name_and_expected_parameters() {
-        let targets = vec![summary("test", "Test agent")];
+    fn definition_should_include_named_targets() {
+        // Arrange
+        let targets = [
+            summary("alpha", "Alpha agent"),
+            summary("beta", "Beta agent"),
+        ];
+
+        // Act
         let definition = task_tool_definition(&targets);
 
+        // Assert
         assert_eq!(definition.name(), task_meta::NAME);
-
-        // Verify description includes all expected parameters
-        let desc = definition.description();
-        assert!(!desc.is_empty());
+        assert!(
+            definition
+                .description()
+                .contains("- alpha: Alpha agent\n- beta: Beta agent")
+        );
     }
 }

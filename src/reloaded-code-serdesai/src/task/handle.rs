@@ -2,7 +2,7 @@
 //!
 //! [`TaskHandle`] checks that the caller is allowed to reach the target agent,
 //! then builds and runs that agent with the caller's prompt.
-//! Each call is independent — no session state is kept between runs.
+//! Calls do not share session state.
 
 use crate::agent_runtime::{TaskBuildContext, build_agent};
 use reloaded_code_agents::AgentMode;
@@ -34,9 +34,8 @@ where
     ///
     /// # Params
     ///
-    /// - `caller_name` — name of the initiating agent (must exist in the catalog).
-    /// - `input` — task payload including the [`subagent_type`]
-    ///   and prompt.
+    /// - `caller_name`: name of the initiating agent in the catalog.
+    /// - `input`: task payload including the [`subagent_type`] and prompt.
     ///
     /// # Returns
     ///

@@ -147,6 +147,7 @@ fn probe_backend_uncached(path: Option<&OsStr>) -> LinuxBwrapBackend {
     // Verify that bwrap can actually create namespaces by running a minimal
     // sandbox (host root read-only, no-op command). Finding the binary on PATH
     // is not enough; the process may lack user-namespace capabilities.
+    //
     // PROBE_ARG0 appears as $0 so the probe is identifiable in logs/audit.
     let probe = Command::new(bwrap.as_os_str())
         .args([

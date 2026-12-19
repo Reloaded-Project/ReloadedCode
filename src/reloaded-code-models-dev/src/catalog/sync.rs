@@ -242,52 +242,25 @@ mod tests {
     }
 
     #[maybe_async::test(feature = "blocking", async(feature = "tokio", tokio::test))]
-    async fn sync_returns_cached_on_304_with_if_none_match() {
+    async fn sync_should_reuse_cache_when_etag_matches() {
+        // Arrange
         let temp = TempDir::new().expect("tempdir");
         let cache_path = temp.path().join("test.cache");
 
         // Pre-seed cache with a valid catalog payload
-        let payload = CatalogCachePayload {
-            providers: vec![CachedProviderRow {
-                provider_key: "openai".to_string(),
-                api_url: "https://api.openai.com/v1".to_string(),
-                env_vars: vec!["OPENAI_API_KEY".to_string()],
-                api_type: ProviderType::OpenAiCompletions,
-            }],
-            models: vec![CachedModelRow {
-                provider_idx: ProviderIdx::new(0),
-                model_key: "gpt-4".to_string(),
-                modalities_bits: Modality::TEXT.bits(),
-                max_input: 8192,
-                max_output: 4096,
-                temperature: None,
-                top_p: None,
-            }],
-        };
-        let encoded = encode_cache_payload(&payload);
-        let compressed = zstd::bulk::compress(&encoded, 1).expect("compress");
-
-        // Write the seeded cache file with ETag
-        crate::cache::format::write_cache_file(
-            &cache_path,
-            &CacheWriteInput {
-                etag: Some(b"\"cached-etag-456\""),
-                payload_compressed: &compressed,
-                payload_len_decompressed: encoded.len(),
-            },
-        )
-        .await
-        .expect("seed cache");
+        seed_cache(&cache_path).await;
 
         // Server returns 304 Not Modified (ETag matches If-None-Match)
         let (_handle, url) = start_mock_server(MockResponse::NotModified {
             etag: "\"cached-etag-456\"",
         });
 
+        // Act
         let result = load_catalog_from_url(&cache_path, &url)
             .await
             .expect("sync should succeed");
 
+        // Assert
         // Verify source is NotModifiedCache (loaded from local file)
         assert_eq!(result.source, CatalogLoadSource::NotModifiedCache);
         let provider = result

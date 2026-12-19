@@ -9,6 +9,7 @@ use reloaded_code_core::{
     CustomToolDefinition, ToolError as CoreError, ToolOutput, ToolResult as CoreResult,
 };
 use serde_json::{Value as JsonValue, json};
+use serdes_ai::core::messages::ToolReturnContent;
 use serdes_ai::tools::{ToolDefinition, ToolError as SerdesError, ToolReturn};
 
 /// Placeholder shown to tool hooks when the real tool returned image
@@ -165,7 +166,6 @@ pub(crate) fn core_error_to_serdes(tool_name: &str, err: CoreError) -> SerdesErr
 /// [`ToolOutput`]: reloaded_code_core::ToolOutput
 /// [`ToolReturn`]: serdes_ai::tools::ToolReturn
 pub(crate) fn return_to_output(tool_return: &ToolReturn) -> ToolOutput {
-    use serdes_ai::core::messages::ToolReturnContent;
     match &tool_return.content {
         ToolReturnContent::Text { content } => ToolOutput::new(content.clone()),
         ToolReturnContent::Json { content } => {
@@ -186,11 +186,8 @@ pub(crate) fn return_to_output(tool_return: &ToolReturn) -> ToolOutput {
 
 /// Convert a SerdesAI [`ToolError`][serdes] to a core [`ToolError`][core].
 ///
-/// Inverse of [`core_error_to_serdes`], used by the tool-hook bridge so hook
-/// chains see structured validation failures instead of flattened strings.
-/// Round-trips exactly when the error is untouched; the bridge also restores
-/// the untouched original error itself, so fidelity here only matters for
-/// hook-modified errors.
+/// Converts structured validation errors for tool hooks.
+/// The bridge restores the original SerdesAI error if hooks leave it unchanged.
 ///
 /// [core]: reloaded_code_core::ToolError
 /// [serdes]: serdes_ai::tools::ToolError
@@ -274,7 +271,6 @@ mod tests {
 
     #[test]
     fn image_return_maps_to_placeholder_not_debug_dump() {
-        use serdes_ai::core::messages::ToolReturnContent;
         let ret = ToolReturn {
             content: ToolReturnContent::Image {
                 image: serdes_ai::core::messages::ImageContent::Url(
@@ -421,8 +417,6 @@ mod tests {
 
     #[test]
     fn custom_definition_to_serdes_maps_all_fields() {
-        use reloaded_code_core::CustomToolDefinition;
-
         let def = CustomToolDefinition::new("my_tool", "Does things")
             .with_parameters(json!({"type": "object", "properties": {"q": {"type": "string"}}}))
             .with_strict(true);
@@ -437,8 +431,6 @@ mod tests {
 
     #[test]
     fn custom_definition_to_serdes_defaults_strict_to_none() {
-        use reloaded_code_core::CustomToolDefinition;
-
         let def = CustomToolDefinition::new("basic", "no strict");
         let serdes_def = super::custom_definition_to_serdes(def);
         assert_eq!(serdes_def.strict, None);

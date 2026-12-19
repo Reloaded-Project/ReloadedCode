@@ -1,9 +1,7 @@
 //! Benchmarks for permission rule evaluation on the hot path.
 //!
-//! These benches focus on the checks that run on every gated tool call:
-//! [`Ruleset::evaluate`] and [`OptionRulesetExt::check`].
-//! Cases cover exact matches, wildcard permission keys, wildcard subject
-//! patterns, and longer rulesets where the winning rule is near the end.
+//! Measures [`Ruleset::evaluate`] and [`OptionRulesetExt::check`] on tool calls.
+//! Cases cover exact matches, wildcards and longer rulesets with a late match.
 
 criterion_group!(benches, bench_ruleset_evaluate, bench_check_permission);
 
@@ -68,10 +66,7 @@ fn bench_ruleset_evaluate(c: &mut Criterion) {
     group.finish();
 }
 
-/// Return the standard set of permission benchmark cases covering exact
-/// matches at three rule-set sizes (1, 32, and 128 rules), plus wildcard
-/// subject, wildcard permission key, and combined wildcard cases at
-/// 32 rules and a combined wildcard case at 128 rules.
+/// Builds exact and wildcard cases for rulesets of 1, 32 and 128 rules.
 fn benchmark_cases() -> Vec<PermissionCase> {
     vec![
         PermissionCase {

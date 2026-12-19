@@ -1,16 +1,13 @@
 //! Convenience constructors for sandbox profiles.
 //!
-//! Use [`create_sandbox`] for preset profiles or [`create_sandbox_with`] for
-//! custom builders, passing a [`SandboxDirs`] that specifies the host
-//! directory paths. Use [`create_temp_sandbox`] for the common case where
-//! all directories are auto-managed temporaries.
+//! - [`create_sandbox`] applies a preset to host directories.
+//! - [`create_sandbox_with`] accepts a custom builder.
+//! - [`create_temp_sandbox`] manages temporary directories.
 //!
 //! # Directory ownership
 //!
-//! [`SandboxDirs`] borrows its paths, so the backing storage must outlive
-//! the `create_sandbox` / `create_sandbox_with` call. When all directories
-//! are ephemeral, [`TempSandboxDirs`] owns the temp tree and
-//! [`TempSandboxDirs::as_dirs`] provides the borrowed view.
+//! [`SandboxDirs`] borrows host paths for the duration of the call.
+//! [`TempSandboxDirs`] owns the temporary tree and lends its paths through [`TempSandboxDirs::as_dirs`].
 
 use super::builder::Builder;
 use super::types::{Availability, Preset, Profile};
@@ -186,11 +183,8 @@ impl TempSandboxDirs {
 /// - `Ok(`[`Arc<Profile>`]`)`: A ready-to-use sandbox profile.
 ///
 /// # Errors
-/// - Returns [`CreateSandboxError::Unavailable`] when `bwrap` is not found on
-///   `PATH` or is otherwise unusable on the host (see [`Availability::detect`]).
-/// - Returns [`CreateSandboxError::Profile`] when [`Builder::build`] returns
-///   [`LinuxBwrapError`] (e.g., invalid paths, missing host shell inside the
-///   sandbox).
+/// - [`CreateSandboxError::Profile`] if [`Builder::build`] rejects the paths or shell.
+/// - [`CreateSandboxError::Unavailable`] if the host cannot find or run `bwrap`.
 pub fn create_sandbox(
     workspace: &Path,
     preset: Preset,
@@ -221,11 +215,8 @@ pub fn create_sandbox(
 /// - `Ok(`[`Arc<Profile>`]`)`: A ready-to-use sandbox profile.
 ///
 /// # Errors
-/// - Returns [`CreateSandboxError::Unavailable`] when `bwrap` is not found on
-///   `PATH` or is otherwise unusable on the host (see [`Availability::detect`]).
-/// - Returns [`CreateSandboxError::Profile`] when [`Builder::build`] returns
-///   [`LinuxBwrapError`] (e.g., invalid paths, missing host shell inside the
-///   sandbox).
+/// - [`CreateSandboxError::Profile`] if [`Builder::build`] rejects the paths or shell.
+/// - [`CreateSandboxError::Unavailable`] if the host cannot find or run `bwrap`.
 pub fn create_sandbox_with<F>(
     workspace: &Path,
     dirs: &SandboxDirs<'_>,
@@ -260,11 +251,8 @@ where
 /// # Errors
 /// - Returns [`CreateSandboxError::Dirs`] when the system temp directory or
 ///   any subdirectory cannot be created (see [`TempSandboxDirs::new`]).
-/// - Returns [`CreateSandboxError::Unavailable`] when `bwrap` is not found on
-///   `PATH` or is otherwise unusable on the host (see [`Availability::detect`]).
-/// - Returns [`CreateSandboxError::Profile`] when [`Builder::build`] returns
-///   [`LinuxBwrapError`] (e.g., invalid paths, missing host shell inside the
-///   sandbox).
+/// - [`CreateSandboxError::Profile`] if [`Builder::build`] rejects the paths or shell.
+/// - [`CreateSandboxError::Unavailable`] if the host cannot find or run `bwrap`.
 pub fn create_temp_sandbox(
     workspace: &Path,
     preset: Preset,

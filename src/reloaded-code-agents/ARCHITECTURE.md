@@ -256,7 +256,7 @@ Evaluation uses **last-match-wins** semantics.
 
 ### Allowed Tools
 
-`AgentRuntime::allowed_tools(caller_name)` filters the tool catalog:
+`AgentRuntime::allowed_tools(caller_name)` borrows the cached tool list:
 
 ```text
    runtime.tools()

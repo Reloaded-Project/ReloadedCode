@@ -63,11 +63,8 @@ pub(crate) struct HookedToolExecutor<Deps> {
 /// `agent::RunContext`).
 pub(crate) struct ToolAsExecutor<T>(T);
 
-/// Original tool result captured by [`CoreToolBridge`] while the hook chain
-/// runs. Lets [`HookedToolExecutor`] restore the untouched `ToolReturn` or
-/// `ToolError` after dispatch, so JSON shapes, truncated markers, image
-/// content, `tool_call_id`, and structured validation errors reach the model
-/// exactly as the no-hook path would deliver them.
+/// Keeps the original SerdesAI result when hooks leave it unchanged.
+/// This preserves structured errors, JSON, images, truncation markers and tool call IDs.
 #[derive(Default)]
 struct CapturedToolResult {
     return_value: std::sync::Mutex<Option<ToolReturn>>,
@@ -137,6 +134,7 @@ pub trait ToolResultExt<T> {
 }
 
 impl<Deps> HookedToolExecutor<Deps> {
+    /// Wraps a concrete tool with the agent's hooks.
     pub(crate) fn new<T: Tool<Deps> + 'static>(
         tool: T,
         hooks: &HookSet,
@@ -154,6 +152,7 @@ impl<Deps> HookedToolExecutor<Deps> {
         }
     }
 
+    /// Wraps a dynamically selected tool executor with the agent's hooks.
     pub(crate) fn from_dyn(
         executor: Box<dyn serdes_ai::agent::ToolExecutor<Deps> + Send + Sync>,
         hooks: &HookSet,
@@ -225,11 +224,7 @@ impl<Deps: Send + Sync + 'static> ToolExecutor<Deps> for DynToolAsExecutor<Deps>
 //  - [`HookSet::dispatch_tool`] needs a `dyn reloaded_code_core::hooks::ToolExecutor`,
 //    whose [`execute`](reloaded_code_core::hooks::ToolExecutor::execute) takes `(ctx: &ToolCallContext, req: ToolRequest)` and returns a pinned future.
 //
-// [`HookedToolExecutor`] wraps the stored serdes-ai executor. When hooks are present,
-// it adapts args to [`ToolRequest`], borrows the incoming [`AgentRunContext`] by reference,
-// and passes a [`CoreToolBridge`] as the core [`ToolExecutor`](reloaded_code_core::hooks::ToolExecutor). The bridge delegates back
-// to the original serdes-ai executor inside the hook chain, so hooks can intercept
-// or wrap the real tool call.
+// CoreToolBridge borrows the SerdesAI run context so hooks can call the original executor.
 //
 // When no hooks are registered, this passes through directly to `inner.execute(args, ctx)`
 // with no extra allocations.

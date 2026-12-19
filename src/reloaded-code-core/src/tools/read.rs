@@ -6,7 +6,8 @@ use crate::output::ToolOutput;
 use crate::path::PathResolver;
 use crate::tool_metadata::read as read_meta;
 use crate::util::{
-    push_padded_usize, truncate_line_with_ellipsis, ESTIMATED_CHARS_PER_LINE, TRUNCATION_ELLIPSIS,
+    push_padded_usize, truncate_line_with_ellipsis, ESTIMATED_CHARS_PER_LINE, MIN_LIMIT,
+    MIN_LINE_LENGTH, TRUNCATION_ELLIPSIS,
 };
 use memchr::{memchr, memchr_iter};
 use serde::Deserialize;
@@ -193,10 +194,8 @@ impl Default for ReadSettings {
 /// Reads a range of lines from a file using buffered, streaming I/O with
 /// SIMD-accelerated newline scanning.
 ///
-/// The function opens the file at the resolved path, skips to the requested
-/// 1-indexed `offset`, then streams lines into an output string. Each line
-/// can optionally carry a `{number}: ` prefix and is truncated to
-/// `max_line_length` when necessary.
+/// Reading starts at the one-based `offset`.
+/// Lines can include a `{number}: ` prefix and are truncated at `max_line_length`.
 ///
 /// # Arguments
 /// - `resolver`: [`PathResolver`] used to resolve `request.file_path` to a filesystem path.
@@ -429,7 +428,7 @@ pub(crate) async fn skip_to_line(reader: &mut BufFile, skip_target: usize) -> To
                 trailing_content = false;
                 last_pos + 1
             } else {
-                // Not enough newlines in this buffer — consume everything and
+                // Not enough newlines in this buffer: consume everything and
                 // note whether the buffer ends without a newline.
                 trailing_content = buf.last() != Some(&b'\n');
                 buf.len()
@@ -532,7 +531,6 @@ fn append_line_content(output: &mut String, content: &str, max_line_length: usiz
 }
 
 fn ensure_max_line_length(max_line_length: usize) -> ToolResult<()> {
-    use crate::util::MIN_LINE_LENGTH;
     if max_line_length < MIN_LINE_LENGTH {
         return Err(ToolError::validation_for(
             "max_line_length",
@@ -543,7 +541,6 @@ fn ensure_max_line_length(max_line_length: usize) -> ToolResult<()> {
 }
 
 fn ensure_read_limits(default_limit: usize, max_limit: usize) -> ToolResult<()> {
-    use crate::util::MIN_LIMIT;
     if default_limit < MIN_LIMIT {
         return Err(ToolError::validation_for(
             "default_limit",
@@ -736,10 +733,7 @@ mod tests {
         temp.write_all(b"line1\nline2\nline3\n").unwrap();
         let resolver = AbsolutePathResolver;
 
-        // Valid settings: default_limit (2) <= max_limit (3), but request limit (3)
-        // will be capped at max_limit (3), then min with requested gives 3.
-        // Actually, to test capping, we need max_limit to be lower than requested.
-        // So: default_limit=1, max_limit=1, and request with limit=3 should cap at 1.
+        // Request three lines with a hard limit of one.
         let settings = ReadSettings::new()
             .with_limits(1, 1)
             .unwrap()

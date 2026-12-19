@@ -42,14 +42,6 @@ impl ModelsDevCatalog {
     /// A [`CatalogLoadResult`] containing the loaded catalog and information
     /// about how it was loaded (downloaded fresh, from cache, or fallback).
     ///
-    /// # Errors
-    ///
-    /// Returns [`CatalogError`] when:
-    /// - The cache path cannot be determined and no cache exists
-    /// - An HTTP error occurs and no cache is available for fallback
-    /// - The cache is corrupted and cannot be decoded
-    /// - Catalog construction from mapped catalog sources fails
-    ///
     /// # Examples
     ///
     /// ```
@@ -78,16 +70,7 @@ impl ModelsDevCatalog {
     /// ```
     ///
     /// # Errors
-    /// - Returns [`CatalogError::CachePathNotFound`] when the environment variable is not set
-    ///   and the platform cache directory cannot be determined.
-    /// - Returns [`CatalogError::Configuration`] when the environment variable is set but empty.
-    /// - Returns [`CatalogError::Io`] when cache file I/O fails without a usable fallback.
-    /// - Returns [`CatalogError::Reqwest`] when the HTTP request fails and no valid cache
-    ///   is available for fallback.
-    /// - Returns [`CatalogError::CacheFormat`] when the cache file is truncated or corrupted.
-    /// - Returns [`CatalogError::Zstd`] when zstd decompression fails.
-    /// - Returns [`CatalogError::BitcodeDecode`] when the cached payload cannot be decoded.
-    /// - Returns [`CatalogError::ModelCatalogBuild`] when catalog reconstruction fails.
+    /// [`CatalogError`] if [`shared_cache_path`] cannot select a file or [`Self::load_at`] fails.
     #[maybe_async::maybe_async]
     pub async fn load() -> Result<CatalogLoadResult, CatalogError> {
         let path = shared_cache_path()?;
@@ -111,15 +94,6 @@ impl ModelsDevCatalog {
     ///
     /// A [`CatalogLoadResult`] containing the loaded catalog and source
     /// information.
-    ///
-    /// # Errors
-    /// - Returns [`CatalogError::Io`] when cache file I/O fails without a usable fallback.
-    /// - Returns [`CatalogError::Reqwest`] when the HTTP request fails and no valid cache
-    ///   is available for fallback.
-    /// - Returns [`CatalogError::CacheFormat`] when the cache file is truncated or corrupted.
-    /// - Returns [`CatalogError::Zstd`] when zstd decompression fails.
-    /// - Returns [`CatalogError::BitcodeDecode`] when the cached payload cannot be decoded.
-    /// - Returns [`CatalogError::ModelCatalogBuild`] when catalog reconstruction fails.
     ///
     /// # Examples
     ///
@@ -146,6 +120,11 @@ impl ModelsDevCatalog {
     /// # Ok(())
     /// # }
     /// ```
+    ///
+    /// # Errors
+    /// [`CatalogError`] if the cache cannot be read when needed, decoded or written.
+    /// Also fails on invalid downloads, unexpected HTTP status or catalog construction errors.
+    /// A failed request or transient status falls back to a usable cache.
     ///
     /// [`load`]: Self::load
     #[maybe_async::maybe_async]

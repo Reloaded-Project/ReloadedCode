@@ -42,17 +42,13 @@ impl OptionRulesetExt for Option<&Ruleset> {
     #[inline(always)]
     fn check(&self, tool_name: &'static str, subject: &str) -> ToolResult<()> {
         match self {
-            Some(ruleset) => {
-                if ruleset.evaluate(tool_name, subject) == PermissionAction::Deny {
-                    Err(ToolError::PermissionDenied {
-                        tool: tool_name,
-                        subject: subject.to_string(),
-                    })
-                } else {
-                    Ok(())
-                }
+            Some(ruleset) if ruleset.evaluate(tool_name, subject) == PermissionAction::Deny => {
+                Err(ToolError::PermissionDenied {
+                    tool: tool_name,
+                    subject: subject.to_string(),
+                })
             }
-            None => Ok(()),
+            _ => Ok(()),
         }
     }
 }

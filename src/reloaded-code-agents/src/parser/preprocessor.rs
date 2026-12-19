@@ -78,9 +78,11 @@ fn convert_block_scalars(input: &str) -> Option<String> {
     };
 
     // Second pass: copy prefix once, then rewrite from the first changed line onward.
+    //
     // Typical rewrite is:
     //    `model: synthetic/hf:moonshotai/Kimi-K2.5`
     // -> `model: |-\n  synthetic/hf:moonshotai/Kimi-K2.5`
+    //
     // Another multi-colon example:
     //    `api_url: http://localhost:8080`
     // -> `api_url: |-\n  http://localhost:8080`

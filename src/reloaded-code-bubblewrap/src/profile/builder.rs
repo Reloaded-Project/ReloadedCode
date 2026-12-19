@@ -1,9 +1,8 @@
 //! Builder for [`crate::profile::Profile`].
 //!
-//! Start with [`crate::profile::Builder::new`] for a blank builder, or use
-//! [`crate::profile::Builder::public_bot`] or
-//! [`crate::profile::Builder::trusted_maintenance`] for preset defaults.
-//! Call [`crate::profile::Builder::build`] when you are done.
+//! - [`Builder::new`] starts with a blank profile.
+//! - [`Builder::public_bot`] and [`Builder::trusted_maintenance`] supply presets.
+//! - [`Builder::build`] validates the settings.
 
 use super::layout::{join_mapped_path, PathMapping, SandboxLayout};
 use super::types::{
@@ -214,7 +213,7 @@ impl Builder {
     /// # Returns
     ///
     /// A [`Profile`] carrying the resolved `bwrap` path, shell path, and
-    /// prebuilt argument list — everything needed to launch the sandbox.
+    /// prebuilt argument list needed to launch the sandbox.
     ///
     /// # Errors
     ///

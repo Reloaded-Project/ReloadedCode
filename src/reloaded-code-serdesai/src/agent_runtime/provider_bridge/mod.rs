@@ -448,9 +448,8 @@ fn build_ollama(
 
 /// Build a Bedrock model.
 ///
-/// Bedrock resolves the standard AWS credential names through [`CredentialLookup`] and passes
-/// them into the SerdesAI model constructor. Region remains optional and falls back to the model
-/// default when neither `AWS_REGION` nor `AWS_DEFAULT_REGION` is provided.
+/// Bedrock reads AWS credentials through [`CredentialLookup`].
+/// The model uses its default region if neither `AWS_REGION` nor `AWS_DEFAULT_REGION` is set.
 fn build_bedrock(
     provider_key: &str,
     model_name: &str,
@@ -973,10 +972,8 @@ fn azure_endpoint_from_resource(resource_name: &str) -> String {
 
 /// Normalizes an Azure endpoint URL by removing common redundant path suffixes.
 ///
-/// Users may copy endpoints from the Azure portal that include `/openai` or `/openai/v1`
-/// suffixes, but the Azure SDK constructs the full path internally as
-/// `{endpoint}/openai/deployments/{deployment}`. This function strips those suffixes
-/// to prevent double paths like `/openai/openai/deployments/...`.
+/// The Azure SDK appends `/openai/deployments/{deployment}` to the endpoint.
+/// Strip `/openai` or `/openai/v1` from portal URLs to avoid repeating the path.
 fn normalize_azure_endpoint(endpoint: &str) -> String {
     let trimmed = endpoint.trim().trim_end_matches('/');
     if let Some(stripped) = trimmed.strip_suffix("/openai/v1") {

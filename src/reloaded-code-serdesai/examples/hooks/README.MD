@@ -66,6 +66,8 @@ Hooks let your code see or change what an agent does.
 
 ## Shared code
 
-`shared.rs` holds common setup: mock `ModelCatalog`, dummy credentials, `build_agent_context`, `mock_model`, and agent config fixtures. Each example pulls it in with `#[path = "../shared.rs"] mod shared;`. `shared.rs` is not a standalone example.
+`shared.rs` supplies a mock catalog, credentials, agents and models.
+Each example includes it with `#[path = "../shared.rs"] mod shared;`.
+Run the example binaries rather than `shared.rs` itself.
 
 Run examples build their agent with `agent_config`; tool examples use `agent_config_with_tools`, whose permission rules allow the named standard tools so the agent has real tools to intercept.

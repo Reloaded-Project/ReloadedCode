@@ -88,15 +88,14 @@ impl BashTool {
         &self.mode
     }
 
-    /// Sets both default and maximum timeout in a single, atomic operation.
+    /// Sets the default and maximum timeouts together.
     ///
-    /// This method validates that `1 <= default_timeout_ms <= max_timeout_ms` and sets
-    /// both values together. Use `None` to preserve the current value for either timeout.
+    /// # Arguments
+    /// - `default_timeout_ms`: timeout for commands without an override, or [`None`] to keep it.
+    /// - `max_timeout_ms`: upper limit for all commands, or [`None`] to keep it.
     ///
-    /// # Panics
-    ///
-    /// Panics if a non-None `default_timeout_ms` is 0, a non-None `max_timeout_ms` is 0,
-    /// or if the resulting `default_timeout_ms > max_timeout_ms`.
+    /// # Returns
+    /// The tool with the updated timeouts.
     ///
     /// # Examples
     ///
@@ -112,6 +111,9 @@ impl BashTool {
     /// // Change only the max, keep default at its current/default value
     /// let tool = BashTool::new().with_timeouts(None, Some(300_000));
     /// ```
+    ///
+    /// # Panics
+    /// If either timeout is zero or the default exceeds the maximum.
     pub fn with_timeouts(
         mut self,
         default_timeout_ms: Option<u32>,
@@ -166,10 +168,9 @@ impl BashTool {
     /// Accepts an owned [`Profile`] or `Arc<Profile>` to share one profile across
     /// multiple tool instances.
     ///
-    /// Build a profile with [`crate::profile::Builder::public_bot`] for untrusted input
-    /// or [`crate::profile::Builder::trusted_maintenance`] for build automation that
-    /// needs network access. Call [`crate::profile::Availability::detect`] at startup to
-    /// verify the sandbox is usable.
+    /// - [`crate::profile::Builder::public_bot`] handles untrusted input.
+    /// - [`crate::profile::Builder::trusted_maintenance`] enables network access for trusted jobs.
+    /// - [`crate::profile::Availability::detect`] checks sandbox support at startup.
     ///
     /// # Platform
     ///
@@ -177,11 +178,8 @@ impl BashTool {
     ///
     /// # Warnings
     ///
-    /// Trusted-maintenance profiles allow network access and are not safe against
-    /// hostile commands. Pass only short-lived tokens via `with_extra_env` and
-    /// job-scoped read-only files via `with_credential_file_mounts`. Do not forward
-    /// SSH agents or mount full host credential stores.
-    ///
+    /// Trusted maintenance permits network access and is unsafe for hostile commands.
+    /// Use short-lived tokens instead of forwarding the host's SSH agent.
     #[cfg(all(feature = "linux-bubblewrap", target_os = "linux"))]
     pub fn with_linux_bwrap(mut self, profile: impl Into<std::sync::Arc<Profile>>) -> Self {
         self.mode = BashExecutionMode::LinuxBwrap(profile.into());
@@ -431,8 +429,6 @@ mod tests {
     #[tokio::test]
     #[serial]
     async fn bash_context_reports_host_mode() {
-        use reloaded_code_core::context::ToolPrompt;
-
         let host_tool = BashTool::new();
         assert!(
             matches!(

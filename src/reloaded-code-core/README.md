@@ -48,12 +48,8 @@ reloaded-code-core = { version = "0.2", default-features = false, features = ["b
 
 ## Tools, context, and integration
 
-Canonical tool metadata lives in [`tool_metadata`].
-
-Each grouped module exposes the model-facing tool name plus the provider-facing
-metadata used by wrappers such as [SerdesAI]: [`read`], [`write`], [`edit`],
-[`glob`], [`grep`], [`bash`], [`webfetch`], [`todoread`], [`todowrite`],
-and [`task`].
+[`tool_metadata`] provides the tool names, descriptions and parameter schemas
+that adapters such as [SerdesAI] use.
 
 ### Standard tools
 

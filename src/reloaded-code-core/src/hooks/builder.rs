@@ -1,4 +1,4 @@
-//! HookSetBuilder — builder for constructing a [`HookSet`].
+//! Collects hooks in execution order for a [`HookSet`].
 
 use crate::hooks::{
     HookSet, RunConfigHook, RunEventHook, RunHook, SessionCompactFn, ToolHook, INLINE_CAP,
@@ -44,7 +44,7 @@ impl HookSetBuilder {
         self
     }
 
-    /// Registers a compact event. Name preserved — compact is its own concept, distinct from "run".
+    /// Registers a compaction event separately from run events.
     #[inline]
     #[must_use]
     pub fn on_session_compact(mut self, event: SessionCompactFn) -> Self {

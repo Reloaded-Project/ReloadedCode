@@ -112,17 +112,11 @@ impl From<EditError> for ToolError {
 /// - `_settings`: [`EditSettings`] (currently unused).
 ///
 /// # Errors
-/// - Returns [`EditError::EmptyOldString`] when `request.old_string` is empty.
-/// - Returns [`EditError::IdenticalStrings`] when `old_string` and `new_string`
-///   are identical.
-/// - Returns [`EditError::Tool`] wrapping [`ToolError::InvalidPath`] when path
-///   resolution fails.
-/// - Returns [`EditError::Tool`] wrapping [`ToolError::Io`] when reading the file fails.
-/// - Returns [`EditError::NotFound`] when `old_string` is not found in the file content.
-/// - Returns [`EditError::AmbiguousMatch`] when `replace_all=false` and multiple
-///   occurrences of `old_string` are found (requires more context to identify unique match).
-/// - Returns [`EditError::Tool`] wrapping [`ToolError::Io`] when writing the modified
-///   content back to the file fails.
+/// - [`EditError::AmbiguousMatch`] if multiple matches exist and `replace_all` is false.
+/// - [`EditError::EmptyOldString`] if `old_string` is empty.
+/// - [`EditError::IdenticalStrings`] if the replacement matches `old_string`.
+/// - [`EditError::NotFound`] if the file does not contain `old_string`.
+/// - [`EditError::Tool`] if path resolution, reading or writing fails.
 #[maybe_async::maybe_async]
 pub async fn edit_file<R: PathResolver>(
     resolver: &R,
@@ -162,7 +156,7 @@ pub async fn edit_file<R: PathResolver>(
         let Some(first_idx) = content.find(&request.old_string) else {
             return Err(EditError::NotFound);
         };
-        // E.g. "aa" in "aaa" — two overlapping occurrences starting at 0 and 1.
+        // E.g. "aa" in "aaa": two overlapping occurrences starting at 0 and 1.
         if content[first_idx + 1..].contains(&request.old_string) {
             return Err(EditError::AmbiguousMatch);
         }

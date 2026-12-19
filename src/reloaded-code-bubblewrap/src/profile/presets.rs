@@ -1,9 +1,9 @@
 //! Preset helpers for common sandbox setups.
 //!
-//! Use [`crate::profile::Builder::public_bot`] for untrusted input.
-//! Use [`crate::profile::Builder::trusted_maintenance`] for trusted jobs.
-//! Both return a [`crate::profile::Builder`], so you can still change settings
-//! before calling [`crate::profile::Builder::build`].
+//! - [`crate::profile::Builder::public_bot`] handles untrusted input.
+//! - [`crate::profile::Builder::trusted_maintenance`] supports trusted jobs.
+//!
+//! Both presets can be adjusted before [`crate::profile::Builder::build`].
 
 use super::builder::Builder;
 use super::types::{EnvVar, FileOverlay, NetworkPolicy, Preset, Symlink, TmpBacking};
@@ -206,10 +206,8 @@ fn path_entry_allowed(preset: Preset, entry: &Path) -> bool {
 
 /// Collects compatibility symlinks for [`Preset::PublicBot`].
 ///
-/// On systems without a merged `/usr` layout, `/bin`, `/lib`, and `/sbin` may
-/// not exist as symlinks to their `/usr` counterparts. This function checks
-/// each candidate and includes only those where the link path is absent and
-/// the target directory exists on the host.
+/// On hosts without a merged `/usr`, `/bin`, `/lib` and `/sbin` may need compatibility links.
+/// Add each link only if its path is absent and its target directory exists.
 fn public_bot_compat_symlinks() -> Arc<[Symlink]> {
     let mut symlinks = Vec::with_capacity(3);
     for (target, link_path, required_path) in [

@@ -134,10 +134,10 @@ and precomputes the reusable `bwrap` argv prefix.
 On [Nix] systems that is often under `/nix/store/...`. On FHS systems it is often
 under `/usr/bin` or `/bin`.
 
-[`Preset::PublicBot`] filters out user-home, temp, wrapper, and
-per-user profile directories from the inherited `PATH`.
-[`Preset::TrustedMaintenance`] keeps more host `PATH` entries, but
-still drops entries under directories hidden by the profile.
+- [`Preset::PublicBot`] removes home, temporary, wrapper and per-user profile
+  directories from `PATH`.
+- [`Preset::TrustedMaintenance`] keeps more host entries but drops directories
+  hidden by the profile.
 
 For more details on sandbox profiles and trade-offs, see
 [Extra Sandboxing Notes].

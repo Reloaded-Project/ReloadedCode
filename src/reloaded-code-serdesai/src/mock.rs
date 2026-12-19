@@ -199,11 +199,8 @@ pub fn tool_then_text(
     Streamed::new(model)
 }
 
-/// Scripts two tool calls followed by a text answer, generalising
-/// [`tool_then_text`] to two-step flows: the first turn calls `first`, the
-/// next turn calls `second`, and once both tool returns are in the
-/// conversation the model answers with `final_text` followed by the real
-/// tool returns, so callers can observe what the model received.
+/// Calls `first` and `second` on separate turns.
+/// The final answer includes `final_text` and both tool results so tests can inspect what the model received.
 ///
 /// # Arguments
 ///
@@ -269,10 +266,12 @@ pub fn two_tools_then_text(
 /// non-public `ToolReturnContent` enum variants directly.
 fn extract_tool_return_text(tr: &serdes_ai::core::ToolReturnPart) -> String {
     // Serialize the content field to JSON, then extract readable text.
+    //
     // ToolReturnContent variants produce:
     //   Text    -> {"type":"text","content":"..."}
     //   Json    -> {"type":"json","content":{...}}
     //   Error   -> {"type":"error","message":"..."}
+    //
     //   Multiple-> {"type":"multiple","items":[...]}
     //   Image   -> {"type":"image","image":{...}}
     let Ok(val) = serde_json::to_value(&tr.content) else {

@@ -91,39 +91,3 @@ where
         ToolPrompt::Task
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{task_meta, *};
-
-    fn summary(name: &str, description: &str) -> TaskTargetSummary {
-        TaskTargetSummary {
-            name: name.into(),
-            description: description.into(),
-        }
-    }
-
-    #[test]
-    fn task_tool_definition_matches_target_set() {
-        let targets = vec![
-            summary("alpha", "Alpha agent"),
-            summary("beta", "Beta agent"),
-        ];
-
-        let definition = task_tool_definition(&targets);
-        assert_eq!(definition.name(), task_meta::NAME);
-        assert!(!definition.description().is_empty());
-        assert!(definition.description().contains("alpha"));
-        assert!(definition.description().contains("beta"));
-    }
-
-    #[test]
-    fn task_tool_name_matches_metadata() {
-        let targets = vec![
-            summary("alpha", "Alpha agent"),
-            summary("beta", "Beta agent"),
-        ];
-        let definition = task_tool_definition(&targets);
-        assert_eq!(definition.name(), task_meta::NAME);
-    }
-}
