@@ -391,10 +391,11 @@ where
                     }
                 })?;
 
-                if tool.name() != entry.name {
+                let tool_name = tool.name();
+                if tool_name != entry.name {
                     return Err(AgentBuildError::CustomToolNameMismatch {
                         catalog_name: entry.name.into(),
-                        actual_name: tool.name().into(),
+                        actual_name: tool_name.into(),
                     });
                 }
 
@@ -409,20 +410,18 @@ where
                 // Use ToolContext to get name and prompt guidance consistently
                 // with built-in tools. ToolPrompt::Static("") means no guidance.
                 let tool_prompt = tool.context();
+
                 // ToolPrompt::Static("") means no guidance (equivalent to
                 // the old prompt() returning None).
                 if !matches!(tool_prompt, ToolPrompt::Static("")) {
-                    prompt_builder.track_entry(tool.name(), tool_prompt);
+                    prompt_builder.track_entry(tool_name, tool_prompt);
                 }
 
                 let serdes_definition = crate::convert::custom_definition_to_serdes(definition);
                 let tool_adapter = CustomToolAdapter::new(tool);
-                let tool_name = reloaded_code_core::ToolContext::name(&tool_adapter);
-                let executor =
-                    Box::new(crate::agent_ext::DynToolAsExecutor(Box::new(tool_adapter)));
                 builder = builder.tool_with_executor(
                     serdes_definition,
-                    HookedToolExecutor::from_dyn(executor, hooks, prepared.agent_name, tool_name),
+                    HookedToolExecutor::new(tool_adapter, hooks, prepared.agent_name, tool_name),
                 );
             }
             _ => {

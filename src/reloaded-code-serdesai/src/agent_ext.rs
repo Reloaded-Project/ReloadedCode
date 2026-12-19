@@ -44,7 +44,7 @@ struct CoreToolBridge<'a, Deps> {
 /// Adapter for boxed trait object tools, similar to [`ToolAsExecutor`] but
 /// for dynamically dispatched tools where the concrete type is not known
 /// at compile time.
-pub(crate) struct DynToolAsExecutor<Deps>(pub(crate) Box<dyn Tool<Deps> + Send + Sync>);
+struct DynToolAsExecutor<Deps>(Box<dyn Tool<Deps> + Send + Sync>);
 
 /// Wraps a SerdesAI [`ToolExecutor`] so that [`HookSet::dispatch_tool`] is called
 /// before the inner executor when tool hooks are registered. Pass-through when
@@ -146,21 +146,6 @@ impl<Deps> HookedToolExecutor<Deps> {
     {
         Self {
             inner: Arc::new(ToolAsExecutor(tool)),
-            hooks: hooks.clone(),
-            agent_name: agent_name.into(),
-            tool_name,
-        }
-    }
-
-    /// Wraps a dynamically selected tool executor with the agent's hooks.
-    pub(crate) fn from_dyn(
-        executor: Box<dyn serdes_ai::agent::ToolExecutor<Deps> + Send + Sync>,
-        hooks: &HookSet,
-        agent_name: &str,
-        tool_name: &'static str,
-    ) -> Self {
-        Self {
-            inner: Arc::from(executor),
             hooks: hooks.clone(),
             agent_name: agent_name.into(),
             tool_name,
