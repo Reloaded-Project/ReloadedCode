@@ -1,4 +1,4 @@
-//! HookSet — container and dispatch for all registered hooks and lifecycle events.
+//! HookSet - container and dispatch for all registered hooks and lifecycle events.
 
 use crate::hooks::{
     HookRunContext, RunConfig, RunConfigHook, RunEvent, RunEventContext, RunEventHook,
@@ -163,10 +163,12 @@ impl HookSet {
 
     /// Dispatches one streamed run event through the run-event hook chain.
     ///
-    /// Hooks apply in registration order; each hook receives the
-    /// previous hook's output event. A suppression from any hook ends
-    /// the chain for that event. If no run-event hooks are registered,
-    /// the event is returned unchanged without entering the chain.
+    /// Hooks apply in registration order; each hook receives the previous
+    /// hook's output event.
+    /// A suppression from any hook ends the chain for that event.
+    ///
+    /// If no run-event hooks are registered, the event is returned unchanged
+    /// without entering the chain.
     ///
     /// # Errors
     /// Returns [`ToolError`] if any hook in the chain returns an error;
@@ -191,7 +193,7 @@ impl HookSet {
         Ok(Some(event))
     }
 
-    /// Dispatches compact events. Name preserved — compact is its own concept, distinct from "run".
+    /// Dispatches compact events. Name preserved - compact is its own concept, distinct from "run".
     #[inline]
     pub fn dispatch_session_compact(&self, ctx: &HookRunContext<'_>) {
         for event in self.session_compact.iter().flatten() {
@@ -221,8 +223,9 @@ mod tests {
         RunConfigHookFuture, RunExecutor, RunHook, RunHookFuture, RunOriginal, RunOutput, RunUsage,
     };
     use crate::{ToolError, ToolOutput};
+    use core::sync::atomic::{AtomicUsize, Ordering};
     use serde_json::json;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex;
 
     fn ready(output: impl Into<ToolOutput>) -> ToolHookFuture<'static> {
         let output = output.into();
@@ -871,7 +874,6 @@ mod tests {
 
     #[tokio::test]
     async fn dispatch_run_two_hooks_unwind_order() {
-        use std::sync::Mutex;
         static LOG: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
         struct First;

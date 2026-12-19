@@ -29,8 +29,8 @@ run_cmd() {
 
 ORIGINAL_DIR="$(pwd)"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-cd "$PROJECT_ROOT"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)" || exit 1
+cd "$PROJECT_ROOT" || exit 1
 
 trap 'cd "$ORIGINAL_DIR"' EXIT
 
@@ -40,6 +40,16 @@ FAILED_COMMANDS=()
 IS_LINUX=false
 if [ "$(uname -s)" = "Linux" ]; then
   IS_LINUX=true
+fi
+
+echo "Formatting..."
+run_cmd cargo fmt --all --quiet
+
+echo "Tidy..."
+if command -v rust-llm-tidy >/dev/null 2>&1; then
+  run_cmd rust-llm-tidy
+else
+  echo "Skipping; rust-llm-tidy not installed. Install: cargo install rust-llm-tidy-cli"
 fi
 
 echo "Building (async features)..."
@@ -75,9 +85,6 @@ run_cmd cargo clippy -p reloaded-code-models-dev --no-default-features --feature
 echo "Docs..."
 DOC_ARGS=(--workspace --document-private-items --no-deps --quiet --exclude reloaded-code-bubblewrap)
 run_cmd env RUSTDOCFLAGS="-D warnings" cargo doc "${DOC_ARGS[@]}"
-
-echo "Formatting..."
-run_cmd cargo fmt --all --quiet
 
 echo "Publish dry-run..."
 run_cmd cargo publish --dry-run --allow-dirty --quiet --workspace

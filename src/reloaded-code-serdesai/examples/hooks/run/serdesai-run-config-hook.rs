@@ -60,7 +60,7 @@ impl RunConfigHook for PreambleInjector {
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> Result<(), Box<dyn core::error::Error>> {
     let hooks = HookSet::builder().run_config_hook(PreambleInjector).build();
 
     let catalog = AgentCatalog::from_entries([shared::agent_config(

@@ -17,11 +17,12 @@
 //! [`ToolOriginal::call`] sees the raw [`ToolRequest`]: inspect the
 //! JSON arguments or rewrite them.
 //!
-//! Code after [`ToolOriginal::call`] sees the result returned by the
-//! next hook in the chain, or the real tool if none remain: an inner
-//! hook may wrap or replace it. Skipping `original` blocks the call:
-//! the real tool never runs and the hook's return value becomes the
-//! result.
+//! Code after [`ToolOriginal::call`] sees the result returned by the next hook
+//! in the chain, or the real tool if none remain: an inner hook may wrap or
+//! replace it.
+//!
+//! Skipping `original` blocks the call: the real tool never runs and the hook's
+//! return value becomes the result.
 //!
 //! [`ToolOriginal`] is consumed by [`ToolOriginal::call`], so each hook
 //! can continue the chain at most once. There is no built-in retry: a
@@ -40,10 +41,10 @@
 //! [`RunHook`]: crate::hooks::RunHook
 
 use crate::{ToolOutput, ToolResult};
+use core::future::Future;
+use core::pin::Pin;
 use serde_json::Value;
 use std::fmt;
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::Arc;
 
 /// Context passed to each tool hook.
@@ -51,8 +52,10 @@ use std::sync::Arc;
 pub struct ToolCallContext<'a> {
     /// Name of the tool being called.
     pub tool_name: &'static str,
+
     /// Name of the agent making the call.
     pub agent_name: &'a str,
+
     /// Unique identifier for the current run.
     pub run_id: &'a str,
 }

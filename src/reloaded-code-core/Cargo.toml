@@ -12,6 +12,9 @@ keywords = ["coding-tools", "file-system", "permissions", "llm", "agent"]
 # categories (fixed list): https://crates.io/categories
 categories = ["development-tools", "filesystem"]
 
+[lints]
+workspace = true
+
 [features]
 default = ["tokio"]
 # Base async support (enabled by runtimes like tokio). PRs for other runtimes (smol, async-std) are welcome!

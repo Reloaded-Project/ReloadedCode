@@ -3,8 +3,8 @@
 use super::{CustomToolDefinition, ToolRunContext};
 use crate::context::ToolContext;
 use crate::{ToolOutput, ToolResult};
-use std::future::Future;
-use std::pin::Pin;
+use core::future::Future;
+use core::pin::Pin;
 
 /// Boxed future returned by [`CustomTool::call`].
 pub type CustomToolFuture<'a> = Pin<Box<dyn Future<Output = ToolResult<ToolOutput>> + Send + 'a>>;

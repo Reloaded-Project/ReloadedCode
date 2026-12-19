@@ -12,6 +12,9 @@ keywords = ["configuration", "providers", "yaml", "llm", "catalog"]
 # categories (fixed list): https://crates.io/categories
 categories = ["config", "development-tools"]
 
+[lints]
+workspace = true
+
 [dependencies]
 reloaded-code-core = { workspace = true, default-features = false, features = ["tokio"] }
 serde = { workspace = true }

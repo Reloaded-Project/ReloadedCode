@@ -122,7 +122,7 @@ impl CustomTool for ProjectInfoTool {
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> Result<(), Box<dyn core::error::Error>> {
     let agents_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("examples")
         .join("agents")

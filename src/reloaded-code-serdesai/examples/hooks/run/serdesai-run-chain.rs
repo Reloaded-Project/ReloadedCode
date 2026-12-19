@@ -56,7 +56,7 @@ impl RunHook for SecondHook {
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> Result<(), Box<dyn core::error::Error>> {
     let hooks = HookSet::builder()
         .run_hook(FirstHook)
         .run_hook(SecondHook)

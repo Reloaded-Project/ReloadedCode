@@ -56,6 +56,7 @@ mod policy;
 pub struct AllowedGlobResolver {
     /// Canonicalized workspace root directory.
     workspace_root: Arc<Path>,
+
     /// Optional glob policy matching against absolute paths.
     policy: Option<Arc<GlobPolicy>>,
 }
@@ -106,7 +107,7 @@ impl AllowedGlobResolver {
 
     /// Creates a resolver from an already-canonicalized workspace root.
     ///
-    /// Skips shell expansion and canonicalization — use only when the path
+    /// Skips shell expansion and canonicalization - use only when the path
     /// is already fully resolved.
     ///
     /// # Arguments
@@ -265,10 +266,12 @@ fn reject(path: &str) -> ToolError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::error::Error;
     use rstest::rstest;
     use soft_canonicalize::soft_canonicalize;
-    use std::error::Error;
     use std::fs;
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
     use tempfile::TempDir;
 
     fn setup_test_dir() -> Result<TempDir, Box<dyn Error>> {
@@ -411,8 +414,6 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn rejects_symlink_escape_attempt() -> Result<(), Box<dyn Error>> {
-        use std::os::unix::fs::symlink;
-
         // We don't allow escapes via symlinks.
         // The resolver should catch/reject the path.
         let dir = setup_test_dir()?;
@@ -436,8 +437,6 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn rejects_symlink_policy_bypass_attempt() -> Result<(), Box<dyn Error>> {
-        use std::os::unix::fs::symlink;
-
         let dir = setup_test_dir()?;
         fs::create_dir_all(dir.path().join("src"))?;
         fs::create_dir_all(dir.path().join("target"))?;

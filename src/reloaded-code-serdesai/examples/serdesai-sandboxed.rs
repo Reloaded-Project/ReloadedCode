@@ -9,6 +9,7 @@
 //!
 //! Run: cargo run --example serdesai-sandboxed -p reloaded-code-serdesai
 
+use core::fmt::Write;
 use futures::StreamExt;
 use reloaded_code_serdesai::AllowedPathResolver;
 use reloaded_code_serdesai::SystemPromptBuilder;
@@ -16,7 +17,6 @@ use reloaded_code_serdesai::agent_ext::AgentBuilderExt;
 use reloaded_code_serdesai::{EditTool, GlobTool, GrepTool, ReadTool, WriteTool};
 use serdes_ai::prelude::*;
 use serdes_ai_models::OpenAIChatModel;
-use std::fmt::Write;
 
 // Set your OpenAI API key here or via OPENAI_API_KEY environment variable.
 /// Fallback API key if env var is not set. Leave empty to require env var.
@@ -25,7 +25,7 @@ const OPENAI_BASE_URL: &str = "https://api.synthetic.new/openai/v1";
 const OPENAI_MODEL: &str = "hf:zai-org/GLM-4.7-Flash";
 
 #[tokio::main]
-async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
+async fn main() -> core::result::Result<(), Box<dyn core::error::Error>> {
     // === Define allowed directories ===
     //
     // Only these directories (and their subdirectories) will be accessible.

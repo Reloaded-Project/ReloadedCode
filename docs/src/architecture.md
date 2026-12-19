@@ -41,7 +41,7 @@ The foundation. Contains every tool implementation as a plain function
 - **Hook types** - `HookSet`, `HookSetBuilder`, tool hook types
   (`ToolHook`, `ToolOriginal`, `ToolHookFuture`, `ToolExecutor`,
   `ToolCallContext`, `ToolRequest`), and hook run event types
-  (`HookRunContext`, `EndReason`). See [Hooks](hooks).
+  (`HookRunContext`, `EndReason`). See [Hooks](hooks.md).
 
 Core is **framework-agnostic**: it has no dependencies on any specific LLM
 framework. Your integration layer wraps these functions into framework-specific
@@ -105,10 +105,11 @@ There are two integration paths:
 **Path A: Use [SerdesAI]** - Add `reloaded-code-serdesai`, attach tools to an
 `AgentBuilder`, and run. This is the fastest path to a working agent.
 
-**Path B: Bring your own framework** - Depend on `reloaded-code-core`,
-implement your framework's tool trait by calling the core functions, and use
-`SystemPromptBuilder` to generate the system prompt. See
-[Custom Framework] for a walkthrough.
+**Path B: Bring your own framework** - Depend on `reloaded-code-core`, implement
+your framework's tool trait by calling the core functions, and use
+`SystemPromptBuilder` to generate the system prompt.
+
+See [Custom Framework] for a walkthrough.
 
 ```mermaid
 graph LR

@@ -96,16 +96,22 @@ pub struct Ruleset {
 pub struct Rule {
     /// The permission key pattern (e.g., "bash", "*", "task-*")
     permission: Box<str>,
+
     /// The subject pattern (e.g., "*", "orchestrator-*")
     pattern: Box<str>,
+
     /// Pre-computed hash of `permission` for fast exact-match comparison
     permission_hash: Hash64,
+
     /// Pre-computed hash of `pattern` for fast exact-match comparison
     pattern_hash: Hash64,
+
     /// Whether `permission` uses `*` (any number of chars) or `?` (one char).
     permission_is_wildcard: bool,
+
     /// Whether `pattern` uses `*` (any number of chars) or `?` (one char).
     pattern_is_wildcard: bool,
+
     /// The action (Allow/Deny)
     action: PermissionAction,
 }
@@ -118,6 +124,7 @@ pub enum PermissionAction {
     /// Tool is denied.
     #[default]
     Deny = 0,
+
     /// Tool is allowed.
     Allow = 1,
 }
@@ -265,6 +272,11 @@ impl Rule {
     /// // Wildcard permission key matches any tool
     /// let wildcard = Rule::new("*", "*", PermissionAction::Allow).unwrap();
     /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`ExpandError`] if shell expansion fails, for example when `pattern`
+    /// references an unset variable without a default.
     pub fn new(
         permission: impl Into<Box<str>>,
         pattern: impl Into<Box<str>>,
@@ -358,32 +370,6 @@ pub(crate) fn wildcard_match(input: &str, pattern: &str) -> bool {
     wildcard_match_impl(input.as_bytes(), pattern.as_bytes())
 }
 
-#[inline(always)]
-fn evaluate_single_rule(rule: &Rule, permission: &str, subject: &str) -> PermissionAction {
-    let permission_hash = hash_u64(permission);
-    if !rule_matches(
-        permission,
-        permission_hash,
-        &rule.permission,
-        rule.permission_hash,
-        rule.permission_is_wildcard,
-    ) {
-        return PermissionAction::Deny;
-    }
-
-    let pattern_matches = if rule.pattern_is_wildcard {
-        wildcard_match(subject, &rule.pattern)
-    } else {
-        rule.pattern_hash == hash_u64(subject) && &*rule.pattern == subject
-    };
-
-    if pattern_matches {
-        rule.action
-    } else {
-        PermissionAction::Deny
-    }
-}
-
 /// Recursive wildcard matching implementation.
 ///
 /// Uses byte slices for efficiency. Handles `*` and `?` wildcards.
@@ -421,6 +407,32 @@ fn wildcard_match_impl(input: &[u8], pattern: &[u8]) -> bool {
     }
 
     p == pattern.len()
+}
+
+#[inline(always)]
+fn evaluate_single_rule(rule: &Rule, permission: &str, subject: &str) -> PermissionAction {
+    let permission_hash = hash_u64(permission);
+    if !rule_matches(
+        permission,
+        permission_hash,
+        &rule.permission,
+        rule.permission_hash,
+        rule.permission_is_wildcard,
+    ) {
+        return PermissionAction::Deny;
+    }
+
+    let pattern_matches = if rule.pattern_is_wildcard {
+        wildcard_match(subject, &rule.pattern)
+    } else {
+        rule.pattern_hash == hash_u64(subject) && &*rule.pattern == subject
+    };
+
+    if pattern_matches {
+        rule.action
+    } else {
+        PermissionAction::Deny
+    }
 }
 
 /// Matches an input against a rule value using hash+string or wildcard matching.
@@ -595,7 +607,7 @@ mod tests {
 
     #[test]
     fn rule_should_be_56_byte_clone() {
-        assert_eq!(std::mem::size_of::<Rule>(), 56);
+        assert_eq!(core::mem::size_of::<Rule>(), 56);
         fn assert_clone<T: Clone>() {}
         assert_clone::<Rule>();
     }

@@ -35,7 +35,7 @@ impl RunHook for RunLogger {
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> Result<(), Box<dyn core::error::Error>> {
     let hooks = HookSet::builder().run_hook(RunLogger).build();
 
     let catalog = AgentCatalog::from_entries([shared::agent_config(

@@ -46,11 +46,13 @@ pub enum ModelResolutionError {
         /// The malformed model string.
         model: Box<str>,
     },
+
     /// Neither the agent nor the runtime default specifies a model.
     MissingEffectiveModel {
         /// Agent name for error context.
         agent: Box<str>,
     },
+
     /// The provider isn't in the catalog.
     UnknownProvider {
         /// Agent name for error context.
@@ -60,6 +62,7 @@ pub enum ModelResolutionError {
         /// The unknown provider.
         provider: Box<str>,
     },
+
     /// The model isn't in the catalog for this provider.
     UnknownModel {
         /// Agent name for error context.
@@ -141,7 +144,7 @@ impl core::fmt::Display for ModelResolutionError {
     }
 }
 
-impl std::error::Error for ModelResolutionError {}
+impl core::error::Error for ModelResolutionError {}
 
 /// Picks which model an agent will use.
 ///
@@ -160,12 +163,13 @@ impl std::error::Error for ModelResolutionError {}
 ///
 /// # Errors
 ///
-/// Returns [`ModelResolutionError::MalformedModelIdentifier`] when the agent or
-/// runtime default model is not in `provider/model-id` form,
-/// [`ModelResolutionError::MissingEffectiveModel`] when neither source sets a
-/// model, [`ModelResolutionError::UnknownProvider`] when the provider is not in
-/// the catalog, or [`ModelResolutionError::UnknownModel`] when the model is not
-/// in the catalog for that provider.
+/// - [`ModelResolutionError::MalformedModelIdentifier`]: the model is not in
+///   `provider/model-id` form.
+/// - [`ModelResolutionError::MissingEffectiveModel`]: neither the agent nor
+///   the runtime sets a model.
+/// - [`ModelResolutionError::UnknownModel`]: the catalog does not list this
+///   model for the provider.
+/// - [`ModelResolutionError::UnknownProvider`]: the provider is not in the catalog.
 pub fn resolve_model_with_catalog(
     catalog: &ModelCatalog,
     defaults: &super::state::AgentDefaults,

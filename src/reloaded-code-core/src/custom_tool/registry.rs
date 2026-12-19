@@ -1,8 +1,8 @@
 //! Registries for storing and looking up custom tool factories.
 
 use super::factory::ToolFactory;
+use core::ops::Deref;
 use std::collections::HashMap;
-use std::ops::Deref;
 use std::sync::Arc;
 
 /// Shared wrapper around a [`CustomToolRegistry`], cheaply cloneable via [`Arc`].
@@ -94,8 +94,8 @@ impl Default for SharedToolRegistry {
     }
 }
 
-impl std::fmt::Debug for CustomToolRegistry {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Debug for CustomToolRegistry {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("CustomToolRegistry")
             .field("factories", &self.factories.keys().collect::<Vec<_>>())
             .finish()

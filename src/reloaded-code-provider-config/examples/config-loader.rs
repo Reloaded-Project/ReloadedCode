@@ -6,7 +6,7 @@
 
 use reloaded_code_provider_config::{ModelConfig, ProviderConfig, ProviderConfigLoader};
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> Result<(), Box<dyn core::error::Error>> {
     // Pre-load conventional config paths (user-global then project-local).
     // Only files that exist on disk are included.
     let mut loader = ProviderConfigLoader::with_default_paths()?;

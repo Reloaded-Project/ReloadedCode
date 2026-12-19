@@ -34,8 +34,10 @@ use std::path::{Path, PathBuf};
 pub enum FileToolResolver {
     /// Unrestricted: any absolute path is allowed.
     Absolute(AbsolutePathResolver),
+
     /// Prefix-check: paths must start with one of the allowed directories.
     Allowed(AllowedPathResolver),
+
     /// Glob-filtered: paths must match configured glob patterns.
     Glob(AllowedGlobResolver),
 }
@@ -133,20 +135,19 @@ pub fn build_resolver_for_tool(
     }
 }
 
-/// Builds a `GlobPolicy` from a pattern map.
-fn build_glob_policy(
+/// Checks if any pattern is `/**` (unrestricted access to all absolute paths).
+///
+/// Returns `Some(AbsolutePathResolver)` if found, `None` otherwise.
+fn try_globstar_optimisation(
     patterns: &IndexMap<String, PermissionAction>,
-    workspace_root: &Path,
-) -> Result<GlobPolicy, ToolError> {
-    let mut builder = GlobPolicy::builder_with_base(workspace_root)?;
-    for (pattern, action) in patterns {
-        let rule_action = match action {
-            PermissionAction::Allow => RuleAction::Allow,
-            PermissionAction::Deny => RuleAction::Deny,
-        };
-        builder = builder.add(pattern, rule_action)?;
+) -> Result<Option<AbsolutePathResolver>, ToolError> {
+    for pattern in patterns.keys() {
+        let expanded = expand_shell(pattern)?;
+        if expanded.to_string_lossy() == "/**" {
+            return Ok(Some(AbsolutePathResolver));
+        }
     }
-    builder.build()
+    Ok(None)
 }
 
 /// Checks if the pattern map contains exactly one pattern "**" (bare globstar).
@@ -164,19 +165,20 @@ fn is_bare_globstar(patterns: &IndexMap<String, PermissionAction>) -> bool {
     false
 }
 
-/// Checks if any pattern is `/**` (unrestricted access to all absolute paths).
-///
-/// Returns `Some(AbsolutePathResolver)` if found, `None` otherwise.
-fn try_globstar_optimisation(
+/// Builds a `GlobPolicy` from a pattern map.
+fn build_glob_policy(
     patterns: &IndexMap<String, PermissionAction>,
-) -> Result<Option<AbsolutePathResolver>, ToolError> {
-    for pattern in patterns.keys() {
-        let expanded = expand_shell(pattern)?;
-        if expanded.to_string_lossy() == "/**" {
-            return Ok(Some(AbsolutePathResolver));
-        }
+    workspace_root: &Path,
+) -> Result<GlobPolicy, ToolError> {
+    let mut builder = GlobPolicy::builder_with_base(workspace_root)?;
+    for (pattern, action) in patterns {
+        let rule_action = match action {
+            PermissionAction::Allow => RuleAction::Allow,
+            PermissionAction::Deny => RuleAction::Deny,
+        };
+        builder = builder.add(pattern, rule_action)?;
     }
-    Ok(None)
+    builder.build()
 }
 
 #[cfg(test)]
@@ -286,7 +288,7 @@ mod tests {
 
         // Bare "**" -> workspace root (same as Action(Allow)).
         let expected = soft_canonicalize(temp.path())?;
-        assert_eq!(inner.allowed_paths(), std::slice::from_ref(&expected));
+        assert_eq!(inner.allowed_paths(), core::slice::from_ref(&expected));
 
         // Any path within workspace should be allowed.
         assert!(
@@ -503,9 +505,11 @@ mod tests {
     // workspace-relative resolution for non-traversal tools.
     //
     // Pattern "src/**" creates an AllowedPathResolver whose only
-    // allowed base is workspace_root/src.  When resolve() is called
+    // allowed base is workspace_root/src.
+    //
+    // When resolve() is called
     // with "src/lib.rs" the resolver does base.join("src/lib.rs")
-    // which yields workspace_root/src/src/lib.rs — a doubled "src".
+    // which yields workspace_root/src/src/lib.rs - a doubled "src".
     // ---------------------------------------------------------------
 
     #[test]

@@ -1,25 +1,28 @@
 //! Vendor stream events mapped to framework-owned run events.
 //!
 //! [`RunEventStream`] wraps the vendor [`AgentStream`] and lazily maps each
-//! [`AgentStreamEvent`] to a [`RunEvent`] as the consumer polls it. SerdesAI
-//! event types stay inside this module; consumers of
+//! [`AgentStreamEvent`] to a [`RunEvent`] as the consumer polls it.
+//!
+//! SerdesAI event types stay inside this module; consumers of
 //! [`HookedAgent::run_stream`][task] only ever see [`RunEvent`] items.
 //!
 //! # Hooks
 //!
 //! With run-event hooks registered, each mapped event passes the
-//! [`RunEventHook`] chain before being yielded; a hook may rewrite the
-//! event, suppress it by returning `None`, or fail and end the stream
-//! with one [`AgentRunError`][error] item. Without hooks, polling maps
-//! and yields directly.
+//! [`RunEventHook`] chain before being yielded; a hook may rewrite the event,
+//! suppress it by returning `None`, or fail and end the stream with one
+//! [`AgentRunError`][error] item.
+//!
+//! Without hooks, polling maps and yields directly.
 //!
 //! # Optional events
 //!
-//! Step boundaries, context telemetry, and streamed tool-call
-//! arguments map through when the vendor reports them. The vendor
-//! delivers whole tool-call arguments as a single delta when the
-//! model does not stream fragments, so [`RunEvent::ToolCallDelta`]
-//! items arrive for every tool call with non-empty arguments.
+//! Step boundaries, context telemetry, and streamed tool-call arguments map
+//! through when the vendor reports them.
+//!
+//! The vendor delivers whole tool-call arguments as a single delta when the
+//! model does not stream fragments, so [`RunEvent::ToolCallDelta`] items arrive
+//! for every tool call with non-empty arguments.
 //!
 //! Ordering caveat: the vendor emits `ResponseComplete` before
 //! executing a step's tool calls, so [`RunEvent::StepEnd`] closes the
@@ -33,6 +36,8 @@
 //! [error]: serdes_ai::agent::AgentRunError
 //! [task]: super::task::HookedAgent::run_stream
 
+use core::pin::Pin;
+use core::task::{Context, Poll};
 use futures::{Stream, StreamExt};
 use reloaded_code_core::hooks::{
     HookSet, RunEvent, RunEventContext, RunMessage, RunMessageRole, RunToolCallSummary,
@@ -46,8 +51,6 @@ use serdes_ai::core::{
     ModelRequest, ModelRequestPart, ModelResponse, ModelResponsePart, UserContent, UserContentPart,
 };
 use serdes_ai::{AgentStream, AgentStreamEvent};
-use std::pin::Pin;
-use std::task::{Context, Poll};
 
 /// Lazy caller-driven [`Stream`] mapping a vendor [`AgentStream`] to
 /// framework-owned [`RunEvent`] items.
@@ -66,10 +69,12 @@ use std::task::{Context, Poll};
 pub(super) struct RunEventStream {
     /// Owned vendor stream, driven by the vendor's own background task.
     inner: AgentStream,
+
     /// Run-event hook chain plus the names each hook call receives.
     /// `None` when no run-event hooks are registered, so polling maps
     /// and yields directly without hook work.
     dispatch: Option<RunEventDispatch>,
+
     /// Set once a run-event hook failure was yielded; every later poll
     /// ends the stream.
     terminated: bool,
@@ -79,8 +84,10 @@ pub(super) struct RunEventStream {
 struct RunEventDispatch {
     /// Registered hooks; only the run-event chain is consulted here.
     hooks: HookSet,
+
     /// Static agent and model names each hook context carries.
     agent_name: String,
+
     model_name: String,
 }
 
@@ -252,12 +259,15 @@ fn map_vendor_event(event: AgentStreamEvent) -> RunEvent {
 
 /// Distills the vendor run transcript into framework-owned records.
 ///
-/// One [`RunMessage`] per vendor part: system prompts, user prompts, and
-/// retry feedback map to their authoring roles; tool returns map to
-/// [`RunMessageRole::Tool`] with a [`RunToolResultSummary`]; model
-/// responses map to [`RunMessageRole::Assistant`] with joined text plus
-/// [`RunToolCallSummary`] entries. Thinking and file parts carry no
-/// distilled representation and are skipped.
+/// One [`RunMessage`] per vendor part.
+/// System prompts, user prompts, and retry feedback map to their authoring
+/// roles.
+/// Tool returns map to [`RunMessageRole::Tool`] with a
+/// [`RunToolResultSummary`].
+///
+/// Model responses map to [`RunMessageRole::Assistant`] with joined text plus
+/// [`RunToolCallSummary`] entries.
+/// Thinking and file parts carry no distilled representation and are skipped.
 fn distill_messages(messages: Vec<ModelRequest>) -> Vec<RunMessage> {
     // Upper bound: one distilled message per part across all requests.
     let part_count = messages.iter().map(|message| message.parts.len()).sum();
@@ -320,6 +330,37 @@ fn authored_message(role: RunMessageRole, text: String) -> RunMessage {
         text: Some(text),
         tool_calls: Vec::new(),
         tool_result: None,
+    }
+}
+
+/// Renders user prompt content as audit text.
+///
+/// Plain text passes through; multi-part prompts are serialized so
+/// image and mixed content stay observable in the transcript. Inline
+/// binary parts collapse to a media type plus byte length placeholder
+/// so payloads never bloat the transcript.
+fn user_content_text(content: UserContent) -> String {
+    match content {
+        UserContent::Text(text) => text,
+        UserContent::Parts(parts) => {
+            // After the map: binary parts are placeholders; text and
+            // URL parts serialize exactly as before.
+            let redacted: Vec<_> = parts.iter().map(redact_binary_part).collect();
+            serde_json::to_string(&redacted).unwrap_or_else(|_| format!("{redacted:?}"))
+        }
+    }
+}
+
+/// Builds a [`RunMessageRole::Tool`] record answering a tool call.
+fn tool_result_message(tool_call_id: Option<String>, output: String) -> RunMessage {
+    RunMessage {
+        role: RunMessageRole::Tool,
+        text: None,
+        tool_calls: Vec::new(),
+        tool_result: Some(RunToolResultSummary {
+            tool_call_id,
+            output,
+        }),
     }
 }
 
@@ -386,37 +427,6 @@ fn distill_model_response(response: ModelResponse) -> Option<RunMessage> {
     })
 }
 
-/// Builds a [`RunMessageRole::Tool`] record answering a tool call.
-fn tool_result_message(tool_call_id: Option<String>, output: String) -> RunMessage {
-    RunMessage {
-        role: RunMessageRole::Tool,
-        text: None,
-        tool_calls: Vec::new(),
-        tool_result: Some(RunToolResultSummary {
-            tool_call_id,
-            output,
-        }),
-    }
-}
-
-/// Renders user prompt content as audit text.
-///
-/// Plain text passes through; multi-part prompts are serialized so
-/// image and mixed content stay observable in the transcript. Inline
-/// binary parts collapse to a media type plus byte length placeholder
-/// so payloads never bloat the transcript.
-fn user_content_text(content: UserContent) -> String {
-    match content {
-        UserContent::Text(text) => text,
-        UserContent::Parts(parts) => {
-            // After the map: binary parts are placeholders; text and
-            // URL parts serialize exactly as before.
-            let redacted: Vec<_> = parts.iter().map(redact_binary_part).collect();
-            serde_json::to_string(&redacted).unwrap_or_else(|_| format!("{redacted:?}"))
-        }
-    }
-}
-
 /// Serializes one prompt part for the audit trail.
 ///
 /// Text and URL parts keep their JSON shape; binary parts become a
@@ -463,6 +473,7 @@ mod tests {
     use rstest::rstest;
     use serde_json::json;
     use serdes_ai::core::ModelSettings;
+    use serdes_ai::core::messages::ImageMediaType;
     use serdes_ai::core::messages::request::RetryPromptPart;
     use serdes_ai::core::{
         BuiltinToolReturnContent, BuiltinToolReturnPart, SystemPromptPart, ToolReturnPart,
@@ -727,8 +738,6 @@ mod tests {
 
     #[test]
     fn user_content_text_redacts_binary_but_keeps_text_and_urls() {
-        use serdes_ai::core::messages::ImageMediaType;
-
         // Base64 of the binary bytes must never reach the audit text.
         let content = UserContent::parts(vec![
             UserContentPart::text("look at this"),
@@ -1260,11 +1269,12 @@ mod tests {
     // Run-config hook pre-pass
     // ========================================================================
 
-    /// Section head [`SectionInjectingConfigHook`] produces: system
-    /// prompt, then preamble messages in configured order with their
-    /// role prefixes. Byte-identical to the prepended sections the
-    /// `run()` path produces from the same config; stream assertions
-    /// append the blank-line separator the head part carries.
+    /// Section head [`SectionInjectingConfigHook`] produces: system prompt,
+    /// then preamble messages in configured order with their role prefixes.
+    ///
+    /// Byte-identical to the prepended sections the `run()` path produces from
+    /// the same config; stream assertions append the blank-line separator the
+    /// head part carries.
     const SECTION_HEAD: &str = "agent system override\n\n[System] sys note\n\n[User] user note";
 
     /// Run-config hook that records its dispatch on a shared timeline
@@ -1949,9 +1959,9 @@ mod tests {
     /// Replaces run ids with a placeholder so event sequences from
     /// separate streams compare equal; run ids are random per run.
     ///
-    /// `ContextInfo` telemetry is zeroed too: the estimate serializes
+    /// Zero `ContextInfo` too. The estimate serializes
     /// wall-clock part timestamps, whose RFC 3339 fractional-second
-    /// width (0/3/6/9 digits) can differ between the two streams, so
+    /// width (0/3/6/9 digits) can differ across streams, so
     /// byte counts drift by a few bytes between otherwise identical
     /// requests.
     fn normalized_events(events: &[RunEvent]) -> Vec<RunEvent> {

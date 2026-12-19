@@ -23,8 +23,9 @@
 //! ## Performance
 //!
 //! models.dev changes infrequently, so cache hits are expected to be common.
-//! [`crate::cache::payload`] documents typical compressed payload sizes of about
-//! 23-32 kB, which keeps the whole container small enough that a single
+//!
+//! [`crate::cache::payload`] documents typical compressed payload sizes of
+//! about 23-32 kB, which keeps the whole container small enough that a single
 //! sequential read is generally the faster, simpler hot path on modern
 //! NVMe-backed systems.
 //!
@@ -38,11 +39,12 @@ use crate::{
     error::{CatalogError, CatalogResult},
     fs,
 };
+use core::mem::size_of;
+use core::ptr::copy_nonoverlapping;
 use endian_writer::{EndianReader, EndianWriter, HasSize, LittleEndianReader, LittleEndianWriter};
 use endian_writer_derive::EndianWritable;
-use std::mem::size_of;
+use std::io::Write as _;
 use std::path::Path;
-use std::ptr::copy_nonoverlapping;
 
 /// Fixed prelude size for v1.
 const CACHE_HEADER_LEN: usize = <CachePreludeV1 as HasSize>::SIZE;
@@ -55,10 +57,13 @@ const _: () = assert!(size_of::<usize>() >= size_of::<u32>());
 pub(crate) struct CacheFileData {
     /// Prefix length of ETag bytes after the fixed prelude.
     etag_len: u32,
+
     /// Length in bytes of compressed payload from prelude.
     payload_len_compressed: u32,
+
     /// Size hint for the eventual decompressed payload allocation.
     payload_len_decompressed: u32,
+
     /// Full file bytes laid out as `prelude || etag || payload_compressed`.
     file_bytes: Box<[u8]>,
 }
@@ -69,8 +74,10 @@ pub(crate) struct CacheFileData {
 struct CachePreludeV1 {
     /// Length in bytes of the optional ETag block.
     etag_len: u32,
+
     /// Length in bytes of compressed payload as written to disk.
     payload_len_compressed: u32,
+
     /// Length in bytes after decompression.
     payload_len_decompressed: u32,
 }
@@ -80,8 +87,10 @@ struct CachePreludeV1 {
 pub(crate) struct CacheWriteInput<'a> {
     /// Optional ETag bytes (e.g., HTTP ETag value).
     pub(crate) etag: Option<&'a [u8]>,
+
     /// Compressed payload bytes.
     pub(crate) payload_compressed: &'a [u8],
+
     /// Expected decompressed payload length in bytes.
     pub(crate) payload_len_decompressed: usize,
 }
@@ -125,6 +134,7 @@ impl CacheFileData {
 ///
 /// This reads the entire cache file into memory in one shot, then parses only
 /// the prelude + raw blocks and does not decompress payload.
+///
 /// Compressed payload length is validated against prelude metadata to catch
 /// unexpected truncation or trailing bytes before decode.
 ///
@@ -132,9 +142,11 @@ impl CacheFileData {
 ///
 /// This intentionally performs one whole-file read. models.dev changes
 /// infrequently, so cache hits are expected to be common, and
-/// [`crate::cache::payload`] documents typical compressed payload sizes of about
-/// 23-32 kB. That is generally faster in practice than a streaming path while
-/// remaining effectively negligible on modern NVMe-backed systems.
+/// [`crate::cache::payload`] documents typical compressed payload sizes of
+/// about 23-32 kB.
+///
+/// That is generally faster in practice than a streaming path while remaining
+/// effectively negligible on modern NVMe-backed systems.
 ///
 /// # Errors
 ///
@@ -234,7 +246,6 @@ pub(crate) async fn write_cache_file(
 
     #[cfg(feature = "blocking")]
     {
-        use std::io::Write as _;
         let mut temp = tempfile::NamedTempFile::new_in(parent)?;
         temp.write_all(&file_bytes)?;
         temp.persist(path).map_err(|e| e.error)?;
@@ -246,7 +257,6 @@ pub(crate) async fn write_cache_file(
         let path = path.to_path_buf();
         let parent = parent.to_path_buf();
         tokio::task::spawn_blocking(move || {
-            use std::io::Write as _;
             let mut temp = tempfile::NamedTempFile::new_in(&parent)?;
             temp.write_all(&file_bytes)?;
             temp.persist(&path).map_err(|e| e.error)
@@ -267,6 +277,11 @@ fn decode_prelude(bytes: &[u8]) -> CachePreludeV1 {
     }
 }
 
+#[inline]
+fn to_u32_limit(value: usize, msg: &'static str) -> CatalogResult<u32> {
+    u32::try_from(value).map_err(|_| CatalogError::CacheFormat(msg))
+}
+
 /// Encodes prelude into little-endian bytes.
 #[inline]
 fn encode_prelude(prelude: CachePreludeV1) -> [u8; CACHE_HEADER_LEN] {
@@ -277,11 +292,6 @@ fn encode_prelude(prelude: CachePreludeV1) -> [u8; CACHE_HEADER_LEN] {
         writer.write(&prelude);
     }
     bytes
-}
-
-#[inline]
-fn to_u32_limit(value: usize, msg: &'static str) -> CatalogResult<u32> {
-    u32::try_from(value).map_err(|_| CatalogError::CacheFormat(msg))
 }
 
 #[cfg(test)]

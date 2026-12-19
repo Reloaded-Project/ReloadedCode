@@ -38,15 +38,15 @@ use crate::ToolOutput;
 #[cfg(all(feature = "blocking", not(feature = "tokio")))]
 pub use blocking_impl::{execute_command, execute_command_with_mode};
 use core::fmt::Write;
+use core::time::Duration;
 #[cfg(all(feature = "linux-bubblewrap", target_os = "linux"))]
 pub use reloaded_code_bubblewrap::profile as linux_bwrap_profile;
 #[cfg(all(feature = "linux-bubblewrap", target_os = "linux"))]
-use reloaded_code_bubblewrap::profile::Profile;
+use reloaded_code_bubblewrap::{profile::Profile, LinuxBwrapError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::borrow::Cow;
 use std::path::Path;
-use std::time::Duration;
 #[cfg(feature = "tokio")]
 pub use tokio_impl::{execute_command, execute_command_with_mode};
 
@@ -81,6 +81,7 @@ const PIPE_BUFFER_CAPACITY: usize = 32 * 1024;
 pub enum BashExecutionMode {
     #[default]
     Host,
+
     #[cfg(all(feature = "linux-bubblewrap", target_os = "linux"))]
     LinuxBwrap(std::sync::Arc<Profile>),
 }
@@ -90,8 +91,10 @@ pub enum BashExecutionMode {
 pub struct BashOutput {
     /// Exit code from the command (None if killed by timeout).
     pub exit_code: Option<i32>,
+
     /// Standard output from the command.
     pub stdout: String,
+
     /// Standard error output from the command.
     pub stderr: String,
 }
@@ -101,8 +104,10 @@ pub struct BashOutput {
 pub struct BashRequest {
     /// The shell command to execute.
     pub command: String,
+
     /// Optional working directory.
     pub workdir: Option<String>,
+
     /// Timeout in milliseconds. If omitted, uses the tool's default timeout.
     pub timeout_ms: Option<u32>,
 }
@@ -115,10 +120,13 @@ pub struct BashRequest {
 pub struct BashSettings<'a> {
     /// Default timeout when omitted from the request.
     pub default_timeout_ms: u32,
+
     /// Maximum allowed timeout.
     pub max_timeout_ms: u32,
+
     /// Default working directory when omitted from the request.
     pub default_workdir: Option<&'a Path>,
+
     /// Optional permission ruleset applied to command strings.
     ///
     /// When set, blocked commands return [`ToolError::PermissionDenied`].
@@ -176,7 +184,6 @@ impl BashRequest {
 #[cfg(all(feature = "linux-bubblewrap", target_os = "linux"))]
 #[inline]
 fn map_linux_bwrap_error(error: reloaded_code_bubblewrap::LinuxBwrapError) -> ToolError {
-    use reloaded_code_bubblewrap::LinuxBwrapError;
     match error {
         LinuxBwrapError::InvalidPath(message) => ToolError::InvalidPath(message),
         LinuxBwrapError::Execution(message) => ToolError::Execution(message),

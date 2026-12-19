@@ -6,8 +6,10 @@
 //!
 //! When built via [`GlobPolicy::builder_with_base`], patterns may be relative
 //! (joined with the base path), absolute (used as-is), or contain shell
-//! variables (`~`, `$HOME`). When built via [`GlobPolicy::builder`], patterns
-//! are used verbatim. Pattern syntax supports:
+//! variables (`~`, `$HOME`).
+//!
+//! When built via [`GlobPolicy::builder`], patterns are used verbatim.
+//! Pattern syntax supports:
 //! - `*` to match any number of characters within a path component
 //! - `?` to match a single character
 //! - `**` to match any number of path components (including `/`)
@@ -50,6 +52,7 @@ use std::path::{Path, PathBuf};
 pub struct GlobPolicy {
     /// Pre-compiled glob matchers with their associated actions
     rules: Vec<(GlobMatcher, RuleAction)>,
+
     /// Compiled set for fast path rejection
     glob_set: GlobSet,
 }
@@ -60,6 +63,7 @@ pub struct GlobPolicyBuilder {
     /// Optional workspace root. When set, relative patterns are joined with
     /// this path before compilation.
     base_path: Option<PathBuf>,
+
     rules: Vec<(Glob, RuleAction)>,
 }
 
@@ -68,6 +72,7 @@ pub struct GlobPolicyBuilder {
 pub enum RuleAction {
     /// Allow access to the matched path.
     Allow,
+
     /// Deny access to the matched path.
     Deny,
 }
@@ -195,9 +200,12 @@ impl GlobPolicyBuilder {
     /// Adds a pattern with the specified action.
     ///
     /// Patterns are evaluated in the order they are added with last-match-wins
-    /// semantics. When the builder was created via [`GlobPolicy::builder_with_base()`],
-    /// the pattern is shell-expanded (`~`, `$HOME`, `$VAR`) and, if relative, joined
-    /// with the base path before compilation. Absolute patterns are used as-is.
+    /// semantics.
+    ///
+    /// When the builder was created via [`GlobPolicy::builder_with_base()`],
+    /// the pattern is shell-expanded (`~`, `$HOME`, `$VAR`) and, if relative,
+    /// joined with the base path before compilation.
+    /// Absolute patterns are used as-is.
     ///
     /// Pattern syntax:
     /// - `*` matches any number of characters
@@ -308,8 +316,8 @@ impl GlobPolicyBuilder {
     }
 }
 
-impl std::fmt::Debug for GlobPolicy {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Debug for GlobPolicy {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("GlobPolicy")
             .field("rules_count", &self.rules.len())
             .field("glob_set", &self.glob_set)
@@ -330,8 +338,8 @@ impl Default for GlobPolicyBuilder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::error::Error;
     use rstest::rstest;
-    use std::error::Error;
     use std::fs;
     use temp_env;
     use tempfile::TempDir;

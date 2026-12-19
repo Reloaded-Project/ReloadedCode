@@ -70,7 +70,7 @@ impl ToolHook for SecretRedactor {
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> Result<(), Box<dyn core::error::Error>> {
     let workspace = shared::temp_workspace();
     let hooks = HookSet::builder().tool_hook(SecretRedactor).build();
 

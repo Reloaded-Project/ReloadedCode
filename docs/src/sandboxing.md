@@ -275,7 +275,7 @@ full mount table, environment variables, and design rationale.
 
 The sandbox starts from an empty filesystem view. Nothing from the host is
 visible unless explicitly mounted in. The kernel enforces filesystem, network,
-and process isolation — this is not a userspace restriction.
+and process isolation - this is not a userspace restriction.
 
 For the full mount-type reference, per-profile mount and environment tables,
 and design rationale, see [Profile Reference](extra-sandboxing-notes.md).

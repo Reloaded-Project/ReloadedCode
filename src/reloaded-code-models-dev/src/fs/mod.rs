@@ -13,7 +13,7 @@ compile_error!("Either `tokio` or `blocking` feature must be enabled for the fs 
 
 #[cfg(feature = "blocking")]
 pub(crate) use blocking_impl::*;
-use std::mem::MaybeUninit;
+use core::mem::MaybeUninit;
 #[cfg(feature = "tokio")]
 pub(crate) use tokio_impl::*;
 
@@ -40,5 +40,5 @@ pub(crate) fn assume_init_u8_slice(bytes: Box<[MaybeUninit<u8>]>) -> Box<[u8]> {
 pub(crate) fn uninit_u8_slice_as_mut_bytes(bytes: &mut [MaybeUninit<u8>]) -> &mut [u8] {
     // SAFETY: `MaybeUninit<u8>` has identical layout to `u8`; caller only uses
     // returned slice for writes before reading.
-    unsafe { std::slice::from_raw_parts_mut(bytes.as_mut_ptr().cast::<u8>(), bytes.len()) }
+    unsafe { core::slice::from_raw_parts_mut(bytes.as_mut_ptr().cast::<u8>(), bytes.len()) }
 }

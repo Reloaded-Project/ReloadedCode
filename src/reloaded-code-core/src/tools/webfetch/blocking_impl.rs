@@ -2,8 +2,8 @@
 
 use super::{categorize_reqwest_error, check_size, process_content, WebFetchOutput};
 use crate::error::{ToolError, ToolResult};
+use core::time::Duration;
 use std::io::{BufRead, BufReader};
-use std::time::Duration;
 
 /// Fetches content from a URL and returns processed content.
 ///
@@ -170,7 +170,7 @@ mod tests {
         setup: impl for<'a> FnOnce(
                 &'a MockServer,
             )
-                -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>>
+                -> core::pin::Pin<Box<dyn core::future::Future<Output = ()> + Send + 'a>>
             + Send
             + 'static,
     ) -> MockServerHandle {

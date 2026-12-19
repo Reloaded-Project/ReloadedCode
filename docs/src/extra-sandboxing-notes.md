@@ -120,10 +120,11 @@ Enabled by default.
 
 ### Environment isolation
 
-The sandbox clears all inherited environment variables with `--clearenv`,
-then rebuilds the environment using only explicitly allowed variables via
-`--setenv`. This prevents secrets that might be in the parent process from
-leaking into the sandbox.
+The sandbox clears all inherited environment variables with `--clearenv`, then
+rebuilds the environment using only explicitly allowed variables via `--setenv`.
+
+This prevents secrets that might be in the parent process from leaking into the
+sandbox.
 
 ### Network isolation
 

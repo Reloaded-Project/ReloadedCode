@@ -2,8 +2,10 @@
 //!
 //! This module owns the online-first load path used by
 //! [`ModelsDevCatalog`]. It reads any cached
-//! container in one shot, sends a conditional request with the cached ETag when
-//! available, refreshes the cache on `200 OK`, reuses it on `304 Not Modified`,
+//! container in one shot and sends a conditional request with the cached ETag
+//! when available.
+//!
+//! It refreshes the cache on `200 OK`, reuses it on `304 Not Modified`,
 //! and falls back to cached data when the request fails.
 //!
 //! [`ModelsDevCatalog`]: crate::catalog::ModelsDevCatalog
@@ -47,12 +49,6 @@ pub(crate) async fn load_catalog_at_path(path: &Path) -> CatalogResult<CatalogLo
     load_catalog_from_url(path, url.as_ref()).await
 }
 
-#[cfg(test)]
-/// Overrides the remote catalog URL for sync tests.
-pub(crate) fn set_test_models_dev_api_url(url: Option<String>) {
-    *TEST_MODELS_DEV_API_URL.lock().unwrap() = url;
-}
-
 #[maybe_async::maybe_async]
 /// Synchronizes the cache at `path` against `url` and returns a catalog.
 ///
@@ -65,11 +61,12 @@ pub(crate) fn set_test_models_dev_api_url(url: Option<String>) {
 ///
 /// # Performance
 ///
-/// Cache probing performs one up-front whole-file read through
-/// [`read_cache_file`]. models.dev changes infrequently, so cache hits are
-/// expected to be common, and [`crate::cache::payload`] documents typical
-/// compressed payload sizes of about 23-32 kB. That makes a single sequential
-/// read generally the faster hot path on modern NVMe-backed systems.
+/// [`read_cache_file`] reads the entire cache once.
+/// We expect frequent cache hits because models.dev changes infrequently.
+/// Compressed payloads typically take [23-32 kB][crate::cache::payload].
+///
+/// That makes a single sequential read generally the faster hot path on modern
+/// NVMe-backed systems.
 ///
 /// # Errors
 /// - Returns [`CatalogError::Io`] when cache file read fails without a usable fallback.
@@ -100,14 +97,14 @@ pub(crate) async fn load_catalog_from_url(
 
     #[cfg(feature = "tokio")]
     let client = reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(REQUEST_TIMEOUT_SECS))
-        .timeout(std::time::Duration::from_secs(REQUEST_TIMEOUT_SECS))
+        .connect_timeout(core::time::Duration::from_secs(REQUEST_TIMEOUT_SECS))
+        .timeout(core::time::Duration::from_secs(REQUEST_TIMEOUT_SECS))
         .build()
         .expect("client builder should not fail with valid config");
     #[cfg(feature = "blocking")]
     let client = reqwest::blocking::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(REQUEST_TIMEOUT_SECS))
-        .timeout(std::time::Duration::from_secs(REQUEST_TIMEOUT_SECS))
+        .connect_timeout(core::time::Duration::from_secs(REQUEST_TIMEOUT_SECS))
+        .timeout(core::time::Duration::from_secs(REQUEST_TIMEOUT_SECS))
         .build()
         .expect("client builder should not fail with valid config");
 
@@ -183,9 +180,20 @@ pub(crate) async fn load_catalog_from_url(
     }
 }
 
-#[inline]
-fn is_transient_status(status: StatusCode) -> bool {
-    status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error()
+#[cfg(test)]
+/// Overrides the remote catalog URL for sync tests.
+pub(crate) fn set_test_models_dev_api_url(url: Option<String>) {
+    *TEST_MODELS_DEV_API_URL.lock().unwrap() = url;
+}
+
+/// Returns the active catalog endpoint, including the test override when set.
+fn models_dev_api_url() -> Cow<'static, str> {
+    #[cfg(test)]
+    if let Some(url) = TEST_MODELS_DEV_API_URL.lock().unwrap().clone() {
+        return Cow::Owned(url);
+    }
+
+    Cow::Borrowed(MODELS_DEV_API_URL)
 }
 
 /// Resolves the result to return after a transient request failure.
@@ -208,14 +216,9 @@ fn load_after_request_failure(
     Err(CatalogError::Reqwest(request_error))
 }
 
-/// Returns the active catalog endpoint, including the test override when set.
-fn models_dev_api_url() -> Cow<'static, str> {
-    #[cfg(test)]
-    if let Some(url) = TEST_MODELS_DEV_API_URL.lock().unwrap().clone() {
-        return Cow::Owned(url);
-    }
-
-    Cow::Borrowed(MODELS_DEV_API_URL)
+#[inline]
+fn is_transient_status(status: StatusCode) -> bool {
+    status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error()
 }
 
 #[cfg(test)]

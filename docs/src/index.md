@@ -16,6 +16,7 @@ hide:
 <div class="landing-badges">
   <img alt="CI" src="https://github.com/Reloaded-Project/ReloadedCode/actions/workflows/rust.yml/badge.svg">
   <img alt="crates.io" src="https://img.shields.io/crates/v/reloaded-code-core.svg">
+
   <img alt="docs.rs" src="https://img.shields.io/docsrs/reloaded-code-core">
   <img alt="License" src="https://img.shields.io/crates/l/reloaded-code-core">
 
@@ -24,6 +25,7 @@ hide:
 <div class="landing-cta">
   <a href="getting-started" class="md-button md-button--primary">Get Started</a>
   <a href="https://github.com/Reloaded-Project/ReloadedCode" class="md-button">View on GitHub</a>
+
   <a href="https://docs.rs/reloaded-code-core/latest/reloaded_code_core/" class="md-button">API Reference</a>
   <a href="examples.md" class="md-button">Examples</a>
 </div>
@@ -35,8 +37,11 @@ hide:
 reloaded-code started as "an OpenCode for servers." Headless,
 sandboxed, and cheap to host for non-commercial use.
 
-[OpenCode] is a great interactive coding agent, but it's a **TypeScript
-application** that uses <abbr title="opencode v1.14.21&#10;serve: 305 MiB RSS&#10;TUI: 525 MiB RSS&#10;&#10;v1.4.2&#10;serve: 392 MiB RSS&#10;TUI: 679 MiB RSS">~305 MiB</abbr> of RAM and runs as a separate process.
+[OpenCode] is a **TypeScript application** in its own process.
+It uses <abbr title="opencode v1.14.21&#10;serve: 305 MiB RSS&#10;TUI: 525 MiB
+RSS&#10;&#10;v1.4.2&#10;serve: 392 MiB RSS&#10;TUI: 679 MiB RSS">~305 MiB</abbr>
+of RAM.
+
 What if you need those same tools for a server? A Discord bot?
 A CI pipeline? A custom product?
 
@@ -233,7 +238,9 @@ TUI: 525 MiB RSS
 
 v1.4.2
 serve: 392 MiB RSS
-TUI: 679 MiB RSS">~305 MiB</abbr></td><td><abbr title="~13 MiB RSS on release build, all providers enabled.&#10;  • Code &amp; read-only data: ~6.5 MiB&#10;  • Heap (runtime state): ~2.5 MiB&#10;  • Shared libraries (glibc, libm): ~2.3 MiB&#10;  • Thread stacks: ~0.1 MiB (34 threads)&#10;  Private ~2.5 MiB · PSS ~10 MiB.">~13 MiB</abbr></td></tr>
+TUI: 679 MiB RSS">~305 MiB</abbr></td>
+
+      <td><abbr title="Release, all providers: ~13 MiB RSS&#10;Code &amp; data: ~6.5 MiB&#10;Heap: ~2.5 MiB&#10;Libraries: ~2.3 MiB&#10;Stacks: ~0.1 MiB (34 threads)&#10;Private ~2.5 MiB · PSS ~10 MiB.">~13 MiB</abbr></td></tr>
     <tr><td>Interface</td><td>TUI / Desktop / IDE</td><td>Library (headless, no UI)</td></tr>
     <tr><td>Agent format</td><td>Markdown + YAML</td><td>Similar format</td></tr>
     <tr><td>Permissions</td><td>Default-allow + interactive ask</td><td>Default-deny</td></tr>

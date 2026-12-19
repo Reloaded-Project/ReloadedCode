@@ -3,7 +3,9 @@
 use crate::error::{ToolError, ToolResult};
 use crate::path::PathResolver;
 use crate::tool_metadata::grep as grep_meta;
-use crate::util::{push_padded_usize, truncate_line_with_ellipsis, TRUNCATION_ELLIPSIS};
+use crate::util::{
+    push_padded_usize, truncate_line_with_ellipsis, MIN_LIMIT, MIN_LINE_LENGTH, TRUNCATION_ELLIPSIS,
+};
 use globset::Glob;
 use grep_regex::RegexMatcher;
 use grep_searcher::sinks::UTF8;
@@ -39,16 +41,21 @@ pub struct GrepFormattingSettings {
 pub struct GrepOutput {
     /// Files with matches, sorted by modification time (newest first).
     pub files: Vec<GrepFileMatches>,
+
     /// Total match count across all files.
     pub match_count: usize,
+
     /// Whether results were truncated due to limit.
     pub truncated: bool,
+
     /// Whether one or more files could not be searched.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub partial: bool,
+
     /// Per-file traversal/search errors encountered while collecting matches.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub errors: Vec<String>,
+
     /// Effective match limit applied to the search.
     #[serde(skip)]
     pub effective_limit: usize,
@@ -59,8 +66,10 @@ pub struct GrepOutput {
 pub struct GrepRequest {
     pub pattern: String,
     pub path: String,
+
     #[serde(default)]
     pub include: Option<String>,
+
     #[serde(default)]
     pub limit: Option<usize>,
 }
@@ -79,8 +88,10 @@ pub struct GrepSettings {
 pub struct GrepFileMatches {
     /// File path.
     pub path: String,
+
     /// Matches in this file, in line order.
     pub matches: Vec<GrepLineMatch>,
+
     #[serde(skip)]
     pub(crate) mtime: SystemTime,
 }
@@ -90,6 +101,7 @@ pub struct GrepFileMatches {
 pub struct GrepLineMatch {
     /// 1-indexed line number.
     pub line_num: u64,
+
     /// Content of the matched line.
     pub line_text: String,
 }
@@ -112,7 +124,6 @@ impl GrepFormattingSettings {
     ///
     /// [`MIN_LINE_LENGTH`]: crate::util::MIN_LINE_LENGTH
     pub fn with_max_line_length(mut self, max_line_length: usize) -> ToolResult<Self> {
-        use crate::util::MIN_LINE_LENGTH;
         if max_line_length < MIN_LINE_LENGTH {
             return Err(ToolError::validation_for(
                 "max_line_length",
@@ -250,7 +261,6 @@ impl GrepSettings {
     ///
     /// [`MIN_LIMIT`]: crate::util::MIN_LIMIT
     pub fn with_max_limit(mut self, max_limit: usize) -> ToolResult<Self> {
-        use crate::util::MIN_LIMIT;
         if max_limit < MIN_LIMIT {
             return Err(ToolError::validation_for(
                 "max_limit",
@@ -404,7 +414,7 @@ pub fn grep_search<R: PathResolver>(
     }
 
     // Sort newest files first.
-    files.sort_by_key(|file| std::cmp::Reverse(file.mtime));
+    files.sort_by_key(|file| core::cmp::Reverse(file.mtime));
 
     let mut match_count = 0;
     let mut truncate_at = files.len();
@@ -472,7 +482,7 @@ mod tests {
     use std::fs;
     use tempfile::tempdir;
 
-    type TestResult = Result<(), Box<dyn std::error::Error>>;
+    type TestResult = Result<(), Box<dyn core::error::Error>>;
 
     // GrepSettings and GrepFormattingSettings tests
     #[test]

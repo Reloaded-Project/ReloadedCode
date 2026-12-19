@@ -21,7 +21,7 @@ const API_KEY_VALUE: &str = ""; // <-- Set your API key here
 const MODEL_ID: &str = "synthetic/hf:zai-org/GLM-4.7-Flash";
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> Result<(), Box<dyn core::error::Error>> {
     let examples_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples");
     let readme_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("README.md");
     let mut credentials = CredentialResolver::without_env();

@@ -11,10 +11,11 @@
 //!
 //! # The run boundary
 //!
-//! A run hook wraps that whole boundary. Code before `original` runs
-//! before the first step and observes the final config read-only;
-//! code after sees the finished [`RunOutput`]. Skipping `original`
-//! skips the run and returns a synthetic result instead.
+//! A run hook wraps that whole boundary.
+//! Code before `original` runs before the first step and observes the final
+//! config read-only; code after sees the finished [`RunOutput`].
+//!
+//! Skipping `original` skips the run and returns a synthetic result instead.
 //!
 //! # Hook ownership
 //!
@@ -33,9 +34,9 @@
 //! [`ToolHook`]: crate::hooks::ToolHook
 
 use crate::ToolError;
+use core::future::Future;
+use core::pin::Pin;
 use std::fmt;
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::Arc;
 
 /// Boxed future returned by [`RunConfigHook::configure`].
@@ -67,8 +68,10 @@ pub type SessionCompactFn = for<'a> fn(&'a HookRunContext<'a>);
 pub struct HookRunContext<'a> {
     /// Name of the agent running the hook.
     pub agent_name: &'a str,
+
     /// Unique identifier for the current run.
     pub run_id: &'a str,
+
     /// Name of the model being used for this run.
     pub model_name: &'a str,
 }
@@ -83,8 +86,10 @@ pub struct HookRunContext<'a> {
 pub struct RunConfig {
     /// Override the agent's default system prompt.
     pub system_prompt: Option<String>,
+
     /// Preamble messages injected before the user prompt.
     pub preamble_messages: Vec<PreambleMessage>,
+
     /// Model settings overrides (temperature, top_p, etc.).
     pub model_settings_overrides: Option<ModelSettingsOverrides>,
 }
@@ -94,8 +99,10 @@ pub struct RunConfig {
 pub struct RunOutput {
     /// The text output from the run.
     pub content: String,
+
     /// Why the run ended.
     pub reason: EndReason,
+
     /// Token usage consumed during the run.
     pub usage: RunUsage,
 }
@@ -108,8 +115,10 @@ pub type RunResult<T> = Result<T, ToolError>;
 pub enum EndReason {
     /// Run completed normally.
     Completed,
+
     /// Run was stopped externally.
     Stopped,
+
     /// Run failed (LLM error, length limit, content filter).
     Failed,
 }
@@ -121,6 +130,7 @@ pub enum EndReason {
 pub struct ModelSettingsOverrides {
     /// Temperature override.
     pub temperature: Option<f32>,
+
     /// Top-p override.
     pub top_p: Option<f32>,
 }
@@ -130,6 +140,7 @@ pub struct ModelSettingsOverrides {
 pub struct PreambleMessage {
     /// Role of the preamble message.
     pub role: PreambleRole,
+
     /// Content of the preamble message.
     pub content: String,
 }
@@ -139,6 +150,7 @@ pub struct PreambleMessage {
 pub struct RunUsage {
     /// Tokens consumed in the prompt.
     pub prompt_tokens: u64,
+
     /// Tokens consumed in the completion.
     pub completion_tokens: u64,
 }
@@ -148,6 +160,7 @@ pub struct RunUsage {
 pub enum PreambleRole {
     /// System-level instruction.
     System,
+
     /// User-level context.
     User,
 }

@@ -4,6 +4,7 @@ use crate::error::{ToolError, ToolResult};
 use crate::path::allowed_glob::normalize::normalize_path;
 use crate::path::PathResolver;
 use crate::tool_metadata::glob as glob_meta;
+use crate::util::MIN_LIMIT;
 use globset::Glob;
 use ignore::WalkBuilder;
 use serde::{Deserialize, Serialize};
@@ -15,12 +16,15 @@ use std::time::SystemTime;
 pub struct GlobOutput {
     /// Matched file paths relative to search directory, sorted by mtime (newest first).
     pub files: Vec<String>,
+
     /// Whether results were truncated due to limit.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub truncated: bool,
+
     /// Whether one or more paths could not be traversed or processed.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub partial: bool,
+
     /// Per-path traversal errors encountered while collecting matches.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub errors: Vec<String>,
@@ -31,6 +35,7 @@ pub struct GlobOutput {
 pub struct GlobRequest {
     /// Glob pattern to match against file paths (e.g. `"**/*.rs"`).
     pub pattern: String,
+
     /// Absolute or relative directory path to search.
     pub path: String,
 }
@@ -72,7 +77,6 @@ impl GlobSettings {
     ///
     /// [`MIN_LIMIT`]: crate::util::MIN_LIMIT
     pub fn with_limit(mut self, limit: usize) -> ToolResult<Self> {
-        use crate::util::MIN_LIMIT;
         if limit < MIN_LIMIT {
             return Err(ToolError::validation_for(
                 "limit",
@@ -159,7 +163,7 @@ pub fn glob_files<R: PathResolver>(
             }
         };
 
-        // Skip directories — we only want files.
+        // Skip directories - we only want files.
         if let Some(ft) = entry.file_type() {
             if ft.is_dir() {
                 continue;
@@ -244,15 +248,18 @@ mod tests {
     use crate::path::AbsolutePathResolver;
     use crate::path::AllowedGlobResolver;
     use crate::path::GlobPolicy;
+    use core::time::Duration;
     use rstest::rstest;
     use soft_canonicalize::soft_canonicalize;
     use std::fs::{self, File, FileTimes};
     use std::io::Write;
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
     use std::path::Path;
-    use std::time::{Duration, SystemTime};
+    use std::time::SystemTime;
     use tempfile::TempDir;
 
-    type TestResult = Result<(), Box<dyn std::error::Error>>;
+    type TestResult = Result<(), Box<dyn core::error::Error>>;
 
     fn test_settings() -> GlobSettings {
         GlobSettings::new().with_limit(1000).unwrap()
@@ -610,8 +617,6 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn glob_does_not_follow_symlinks_to_directories() {
-        use std::os::unix::fs::symlink;
-
         let dir = TempDir::new().unwrap();
         let base = dir.path();
 

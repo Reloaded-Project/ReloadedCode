@@ -11,13 +11,13 @@
 //! Please note; Sandboxing is not enabled here, the agents are not restricted.
 //! See `serdesai-sandbox` example for a more 'sandboxed' approach.
 
+use core::fmt::Write;
 use futures::StreamExt;
 use reloaded_code_serdesai::agent_ext::AgentBuilderExt;
 use reloaded_code_serdesai::{AbsolutePathResolver, GlobTool, GrepTool, ReadTool};
 use reloaded_code_serdesai::{BashTool, SystemPromptBuilder, WebFetchTool, create_todo_tools};
 use serdes_ai::prelude::*;
 use serdes_ai_models::OpenAIChatModel;
-use std::fmt::Write;
 
 // Set your OpenAI API key here or via OPENAI_API_KEY environment variable.
 /// Fallback API key if env var is not set. Leave empty to require env var.
@@ -26,7 +26,7 @@ const OPENAI_BASE_URL: &str = "https://api.synthetic.new/openai/v1";
 const OPENAI_MODEL: &str = "hf:zai-org/GLM-4.7-Flash";
 
 #[tokio::main]
-async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
+async fn main() -> core::result::Result<(), Box<dyn core::error::Error>> {
     // === Create system prompt builder to track tools ===
     let mut pb = SystemPromptBuilder::new()
         .working_directory(std::env::current_dir()?.display().to_string());

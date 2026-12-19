@@ -12,6 +12,9 @@ keywords = ["serdesai", "llm", "coding-tools", "agent", "tool-adapter"]
 categories = ["development-tools", "artificial-intelligence"]
 include = ["src/**/*", "examples/**/*", "README.md"]
 
+[lints]
+workspace = true
+
 [features]
 default = ["full"]
 full = [

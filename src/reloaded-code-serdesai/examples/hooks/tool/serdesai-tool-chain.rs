@@ -7,6 +7,8 @@
 //! - Permission rules allow/deny; only hooks can log or rewrite args.
 //!
 //! Expected output:
+//!
+//! ```text
 //!   Built agent with 1 tools.
 //!   [AuditHook] tool=bash agent=tool-chain-demo run_id=<unique per run> args={"command":"echo reloaded tool hooks"}
 //!   [HardeningHook] original args={"command":"echo reloaded tool hooks"}
@@ -14,6 +16,7 @@
 //!   Output: Tool call finished.
 //!
 //!   reloaded tool hooks
+//! ```
 //!
 //! Run with:
 //!   cargo run --example serdesai-tool-chain -p reloaded-code-serdesai --features mock
@@ -80,7 +83,7 @@ impl ToolHook for HardeningHook {
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> Result<(), Box<dyn core::error::Error>> {
     // Registration order is outer-to-inner: the audit hook sees the model's
     // original arguments, the hardening hook transforms them right before
     // the real bash tool.

@@ -11,6 +11,7 @@
 //! Run: Edit the API_KEY_NAME and API_KEY_VALUE constants below, then:
 //!      cargo run --example serdesai-task -p reloaded-code-serdesai
 
+use core::fmt::Write;
 use futures::StreamExt;
 use reloaded_code_agents::{AgentCatalog, AgentLoader, AgentRuntimeBuilder};
 use reloaded_code_core::{CredentialResolver, TaskInput, resolve_workspace_root};
@@ -18,7 +19,6 @@ use reloaded_code_models_dev::ModelsDevCatalog;
 use reloaded_code_serdesai::{AgentBuildContext, AgentDefaults, RunEvent};
 use serdes_ai::UserContent;
 use std::{
-    fmt::Write,
     io::{self, Write as IoWrite},
     path::PathBuf,
     sync::Arc,
@@ -42,7 +42,7 @@ struct PendingToolCall {
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> Result<(), Box<dyn core::error::Error>> {
     let agents_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("examples")
         .join("agents")
@@ -174,6 +174,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+fn render_user_content(content: &UserContent) -> String {
+    match content {
+        UserContent::Text(text) => text.clone(),
+        UserContent::Parts(_) => serde_json::to_string_pretty(content)
+            .expect("user content serialization should succeed"),
+    }
+}
+
 fn log_xml(message_id: u32, tag: &str, content: &str) {
     // Long or multiline content gets block-style tags; short content fits on one line.
     if content.contains('\n') || content.len() > 120 {
@@ -186,31 +194,6 @@ fn log_xml(message_id: u32, tag: &str, content: &str) {
     let mut line = String::with_capacity(content.len() + tag.len() * 2 + 18);
     let _ = write!(line, "<m{message_id}:{tag}>{content}</{tag}>");
     println!("{line}");
-}
-
-fn render_tool_input(tool_name: &str, args_text: &str) -> String {
-    match serde_json::from_str::<serde_json::Value>(args_text) {
-        Ok(args) if tool_name == "task" => render_task_input(&args),
-        Ok(args) => {
-            serde_json::to_string_pretty(&args).expect("tool args serialization should succeed")
-        }
-        Err(_) => args_text.to_string(),
-    }
-}
-
-fn render_user_content(content: &UserContent) -> String {
-    match content {
-        UserContent::Text(text) => text.clone(),
-        UserContent::Parts(_) => serde_json::to_string_pretty(content)
-            .expect("user content serialization should succeed"),
-    }
-}
-
-fn take_pending_tool_call(
-    pending: &mut Vec<PendingToolCall>,
-    tool_call_id: Option<&str>,
-) -> Option<PendingToolCall> {
-    pending_tool_call_index(pending, tool_call_id).map(|index| pending.remove(index))
 }
 
 fn write_stream_delta(
@@ -244,6 +227,13 @@ fn close_stream_xml(open_tag: &mut Option<OpenStreamTag>) {
     }
 }
 
+fn take_pending_tool_call(
+    pending: &mut Vec<PendingToolCall>,
+    tool_call_id: Option<&str>,
+) -> Option<PendingToolCall> {
+    pending_tool_call_index(pending, tool_call_id).map(|index| pending.remove(index))
+}
+
 /// Index of the pending call an event addresses: match the call id
 /// from the newest call, or the last pending call when ids are absent.
 fn pending_tool_call_index(
@@ -257,6 +247,16 @@ fn pending_tool_call_index(
             .iter()
             .rposition(|call| call.tool_call_id.as_deref() == Some(tool_call_id)),
         None => pending.len().checked_sub(1),
+    }
+}
+
+fn render_tool_input(tool_name: &str, args_text: &str) -> String {
+    match serde_json::from_str::<serde_json::Value>(args_text) {
+        Ok(args) if tool_name == "task" => render_task_input(&args),
+        Ok(args) => {
+            serde_json::to_string_pretty(&args).expect("tool args serialization should succeed")
+        }
+        Err(_) => args_text.to_string(),
     }
 }
 

@@ -15,10 +15,11 @@ This lets you run code before and after the tool call in the same method.
 A hook can modify the request before the tool sees it, or rewrite the
 result after the real tool runs.
 
-The full example takes the result path: a real `read` runs, and the
-hook scrubs the `API_KEY=` and `TOKEN=` values from the result before
-the model sees them. Permission rules can allow or deny the call; they
-cannot rewrite what the tool returns.
+The full example takes the result path: a real `read` runs, and the hook scrubs
+the `API_KEY=` and `TOKEN=` values from the result before the model sees them.
+
+Permission rules can allow or deny the call; they cannot rewrite what the tool
+returns.
 
 `$HOME` in string arguments expands to the user's home directory:
 
@@ -245,11 +246,12 @@ let hooks = HookSet::builder()
     .build();
 ```
 
-Code after `original` runs when the wrapped continuation finishes,
-including failure: a failed run reports `EndReason::Failed` and the
-error still propagates to the caller. An outer hook that skips
-`original` never reaches this hook, so do not rely on it for cleanup
-that must run on every path.
+Code after `original` runs when the wrapped continuation finishes, including
+failure: a failed run reports `EndReason::Failed` and the error still propagates
+to the caller.
+
+An outer hook that skips `original` never reaches this hook, so do not rely on
+it for cleanup that must run on every path.
 
 Full example: [serdesai-run-hook]
 (`cargo run --example serdesai-run-hook -p reloaded-code-serdesai --features mock`).

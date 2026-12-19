@@ -2,7 +2,7 @@
 
 use super::{categorize_reqwest_error, check_size, process_content, WebFetchOutput};
 use crate::error::{ToolError, ToolResult};
-use std::time::Duration;
+use core::time::Duration;
 
 /// Fetches content from a URL and returns processed content.
 ///

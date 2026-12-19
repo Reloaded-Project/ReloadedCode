@@ -62,7 +62,7 @@ impl RunEventHook for UppercaseDeltas {
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> Result<(), Box<dyn core::error::Error>> {
     let hooks = HookSet::builder()
         .run_event_hook(UppercaseDeltas)
         .run_event_hook(SuppressOutputReady)

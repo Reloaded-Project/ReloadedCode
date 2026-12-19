@@ -71,10 +71,12 @@ all tools support this:
 | task                          | Target agent name                | yes                  |
 | webfetch, todoread, todowrite | -                                | no (allow/deny only) |
 
-For file tools, patterns match against the path as given. Absolute paths
-start with `/` or a drive letter like `C:/`. Relative paths have no such
-prefix and are resolved against the **workspace root**: the git repository
-root if one is found, otherwise the current working directory.
+For file tools, patterns match against the path as given.
+Absolute paths start with `/` or a drive letter like `C:/`.
+
+Relative paths have no such prefix and are resolved against the **workspace
+root**: the git repository root if one is found, otherwise the current working
+directory.
 
 | Pattern | Matches                                                   |
 | ------- | --------------------------------------------------------- |
@@ -329,10 +331,12 @@ to markdown.
 Shared todo list state for tracking progress across tool calls. Useful for
 agents that plan their work in steps.
 
-**todoread** returns the current todo list. **todowrite** validates and
-replaces it. Both are stateless between agent runs. Create them with shared
-state via [`create_todo_tools`][create_todo_tools] so that reads and writes
-refer to the same list.
+**todoread** returns the current todo list. **todowrite** validates and replaces
+it.
+Both are stateless between agent runs.
+
+Create them with shared state via [`create_todo_tools`][create_todo_tools] so
+that reads and writes refer to the same list.
 
 **todoread parameters:**
 

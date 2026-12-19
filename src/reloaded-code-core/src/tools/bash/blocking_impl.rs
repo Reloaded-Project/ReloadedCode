@@ -8,6 +8,7 @@ use super::{
 use crate::error::{ToolError, ToolResult};
 use crate::permissions_ext::OptionRulesetExt;
 use crate::tool_metadata::bash as bash_meta;
+use core::time::Duration;
 use process_wrap::std::*;
 #[cfg(all(feature = "linux-bubblewrap", target_os = "linux"))]
 use reloaded_code_bubblewrap::wrap::blocking as linux_bwrap_wrap;
@@ -15,7 +16,7 @@ use std::io::Read;
 use std::path::Path;
 use std::process::Stdio;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// Initial sleep between non-blocking wait polls.
 const INITIAL_POLL_INTERVAL_MS: u64 = 1;
@@ -135,9 +136,11 @@ pub(in crate::tools::bash) fn run_wrapped_command(
 
     // Take stdout/stderr handles to drain them in separate threads.
     // If the child produces more output than the pipe buffer can hold (~64KB on
-    // Linux, ~4KB on Windows), it blocks waiting for the parent to read. Without
-    // concurrent draining, the child would never exit and we'd always hit the
-    // timeout. By draining pipes concurrently with polling try_wait(), the child
+    // Linux, ~4KB on Windows), it blocks waiting for the parent to read.
+    //
+    // Without concurrent draining, the child would never exit and we'd always hit the
+    // timeout.
+    // By draining pipes concurrently with polling try_wait(), the child
     // can always make progress.
     let mut stdout_handle = child.stdout().take().expect("stdout was piped");
     let mut stderr_handle = child.stderr().take().expect("stderr was piped");
@@ -241,6 +244,7 @@ mod tests {
     use crate::permissions::{ExpandError, PermissionAction, Rule, Ruleset};
     use crate::tool_metadata::bash as bash_meta;
     use crate::tools::{BashRequest, BashSettings};
+    use std::io::Write;
     use tempfile::TempDir;
 
     type TestResult = Result<(), ExpandError>;
@@ -411,8 +415,6 @@ mod tests {
     /// waited for process exit before reading pipes.
     #[test]
     fn large_output_does_not_deadlock() {
-        use std::io::Write;
-
         // Create a temp file with large content, then cat/type it
         // Use tempfile::Builder to create directory without dot prefix
         let temp_dir = tempfile::Builder::new()

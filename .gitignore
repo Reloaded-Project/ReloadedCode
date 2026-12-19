@@ -6,6 +6,19 @@ PROMPT-*.MD
 artifact/
 
 # Local Code Review
-.vscode/local-reviews
-src/.vscode/local-reviews
+.vscode/local-reviews/
+src/.vscode/local-reviews/
+
+# Build outputs (including pre-migration builds)
+/target
+/src/target
+
+# Profiling files
+perf.data.old
+perf.data
+flamegraph.svg
+
+# Code coverage
+cobertura.xml
+tarpaulin-report.html
 

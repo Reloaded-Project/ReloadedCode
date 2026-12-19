@@ -10,7 +10,7 @@
 
 $originalDir = Get-Location
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$projectRoot = Join-Path $scriptDir ".."
+$projectRoot = Join-Path $scriptDir "../.."
 $originalRustdocFlags = $env:RUSTDOCFLAGS
 Set-Location $projectRoot -ErrorAction Stop
 
@@ -65,6 +65,16 @@ function Invoke-LoggedCommand {
 $onLinux = $IsLinux -eq $true
 
 try {
+    Write-Host "Formatting..."
+    Invoke-LoggedCommand "cargo" @("fmt", "--all", "--quiet")
+
+    Write-Host "Tidy..."
+    if (Get-Command rust-llm-tidy -ErrorAction SilentlyContinue) {
+        Invoke-LoggedCommand "rust-llm-tidy" @()
+    } else {
+        Write-Host "Skipping; rust-llm-tidy not installed. Install: cargo install rust-llm-tidy-cli"
+    }
+
     Write-Host "Building (async features)..."
     Invoke-LoggedCommand "cargo" @("build", "-p", "reloaded-code-core", "--quiet")
     Invoke-LoggedCommand "cargo" @("build", "-p", "reloaded-code-agents", "--quiet")
@@ -103,9 +113,6 @@ try {
     } finally {
         $env:RUSTDOCFLAGS = $originalRustdocFlags
     }
-
-    Write-Host "Formatting..."
-    Invoke-LoggedCommand "cargo" @("fmt", "--all", "--quiet")
 
     Write-Host "Publish dry-run..."
     Invoke-LoggedCommand "cargo" @("publish", "--dry-run", "--allow-dirty", "--quiet", "--workspace")

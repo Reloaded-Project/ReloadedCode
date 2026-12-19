@@ -9,6 +9,8 @@
 //! - Permission rules cannot depend on earlier calls; stateful hooks can.
 //!
 //! Expected output:
+//!
+//! ```text
 //!   Built agent with 2 tools.
 //!   [ReadBeforeWrite] read recorded: service.env
 //!   [ReadBeforeWrite] denying write to never-read file: draft.md
@@ -21,6 +23,7 @@
 //!      3: TOKEN=tok-demo-6b83d15a92f0
 //!      4: LOG_LEVEL=debug
 //!   [blocked by hook] write to draft.md denied: no read of that file happened this run
+//! ```
 //!
 //! Run with:
 //!   cargo run --example serdesai-tool-block -p reloaded-code-serdesai --features mock
@@ -104,7 +107,7 @@ impl ToolHook for ReadBeforeWrite {
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> Result<(), Box<dyn core::error::Error>> {
     let workspace = shared::temp_workspace();
     let hook = ReadBeforeWrite {
         read_files: Mutex::new(HashSet::new()),

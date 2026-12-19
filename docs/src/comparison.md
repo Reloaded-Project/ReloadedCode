@@ -78,9 +78,10 @@ with no UI. You build the interface or API layer yourself.
 ### Framework
 
 [OpenCode] is built on the [Vercel AI SDK] (TypeScript). reloaded-code uses
-[SerdesAI] for the ready-to-use integration, but the core is
-framework-agnostic so you can bring your own LLM framework. See
-[Custom Framework Integration] for details.
+[SerdesAI] for the ready-to-use integration, but the core is framework-agnostic
+so you can bring your own LLM framework.
+
+See [Custom Framework Integration] for details.
 
 ### Sandboxing
 

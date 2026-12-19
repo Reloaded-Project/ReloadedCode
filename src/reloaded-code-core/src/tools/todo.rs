@@ -1,11 +1,11 @@
 //! Todo list management operation.
 
 use crate::error::{ToolError, ToolResult};
+use core::fmt::Write;
 use parking_lot::RwLock;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::fmt::Write;
 use std::sync::Arc;
 
 /// Serde-friendly request for reading the task list, owned by the core crate.
@@ -30,10 +30,13 @@ pub struct TodoWriteRequest {
 pub struct Todo {
     /// Unique identifier for the task.
     pub id: String,
+
     /// Task description.
     pub content: String,
+
     /// Current status.
     pub status: TodoStatus,
+
     /// Priority level.
     pub priority: TodoPriority,
 }
@@ -44,8 +47,10 @@ pub struct Todo {
 pub enum TodoPriority {
     /// Urgent, should be addressed first.
     High,
+
     /// Normal priority.
     Medium,
+
     /// Can be deferred.
     Low,
 }
@@ -56,10 +61,13 @@ pub enum TodoPriority {
 pub enum TodoStatus {
     /// Not yet started.
     Pending,
+
     /// Currently being worked on.
     InProgress,
+
     /// Successfully finished.
     Completed,
+
     /// Abandoned or no longer relevant.
     Cancelled,
 }

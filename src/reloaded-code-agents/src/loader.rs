@@ -260,7 +260,7 @@ impl AgentLoader {
         bytes: impl AsRef<[u8]>,
         default_name: impl Into<Box<str>>,
     ) -> AgentLoadResult<()> {
-        let content = std::str::from_utf8(bytes.as_ref()).map_err(|err| {
+        let content = core::str::from_utf8(bytes.as_ref()).map_err(|err| {
             AgentLoadError::schema_validation(None, format!("invalid UTF-8: {err}"))
         })?;
         let config = config_from_str_strict(content, default_name)?;
@@ -290,6 +290,28 @@ fn load_agent_file(path: &Path, name: impl Into<Box<str>>) -> AgentLoadResult<Ag
     let content =
         fs::read_to_string(path).map_err(|e| AgentLoadError::io(Some(path.to_path_buf()), e))?;
     parse_agent_config(content, name).map_err(|err| map_parse_error(Some(path.to_path_buf()), err))
+}
+
+/// Shared parse helper that reuses existing loader parsing.
+fn parse_agent_config(
+    content: String,
+    default_name: impl Into<Box<str>>,
+) -> Result<AgentConfig, AgentParseError> {
+    let result = parse_agent::<RawFrontmatter>(content)?;
+    Ok(AgentConfig::from_raw(
+        default_name,
+        result.data,
+        result.content,
+    ))
+}
+
+fn map_parse_error(path: Option<PathBuf>, err: AgentParseError) -> AgentLoadError {
+    match err {
+        AgentParseError::SchemaValidation { message } => {
+            AgentLoadError::schema_validation(path, message)
+        }
+        other => AgentLoadError::parse(path, other),
+    }
 }
 
 /// Shared directory scan helper used by catalog loading.
@@ -354,6 +376,13 @@ fn load_directory_with(
     Ok(())
 }
 
+/// Checks if a relative path matches `agent/**/*.md` or `agents/**/*.md`.
+fn matches_agent_pattern(rel_path: &str) -> bool {
+    let is_agent_dir = rel_path.starts_with("agent/") || rel_path.starts_with("agents/");
+    let is_md_file = rel_path.ends_with(".md");
+    is_agent_dir && is_md_file
+}
+
 /// Derives agent name from relative path.
 ///
 /// Strips leading `agent/` or `agents/` segment and `.md` extension.
@@ -378,35 +407,6 @@ fn derive_agent_name_from_rel(rel_path: &str) -> Option<String> {
     } else {
         Some(name)
     }
-}
-
-fn map_parse_error(path: Option<PathBuf>, err: AgentParseError) -> AgentLoadError {
-    match err {
-        AgentParseError::SchemaValidation { message } => {
-            AgentLoadError::schema_validation(path, message)
-        }
-        other => AgentLoadError::parse(path, other),
-    }
-}
-
-/// Checks if a relative path matches `agent/**/*.md` or `agents/**/*.md`.
-fn matches_agent_pattern(rel_path: &str) -> bool {
-    let is_agent_dir = rel_path.starts_with("agent/") || rel_path.starts_with("agents/");
-    let is_md_file = rel_path.ends_with(".md");
-    is_agent_dir && is_md_file
-}
-
-/// Shared parse helper that reuses existing loader parsing.
-fn parse_agent_config(
-    content: String,
-    default_name: impl Into<Box<str>>,
-) -> Result<AgentConfig, AgentParseError> {
-    let result = parse_agent::<RawFrontmatter>(content)?;
-    Ok(AgentConfig::from_raw(
-        default_name,
-        result.data,
-        result.content,
-    ))
 }
 
 #[cfg(test)]

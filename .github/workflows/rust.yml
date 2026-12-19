@@ -7,10 +7,15 @@ on:
       - "*"
     paths:
       - "src/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
   pull_request:
     branches: [main]
     paths:
+      - ".github/workflows/rust.yml"
       - "src/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
   workflow_dispatch:
 
 jobs:
@@ -36,7 +41,7 @@ jobs:
         if: matrix.mode == 'async'
         uses: Reloaded-Project/devops-rust-test-and-coverage@v1
         with:
-          rust-project-path: ./src
+          rust-project-path: .
           upload-coverage: true
           codecov-token: ${{ secrets.CODECOV_TOKEN }}
           codecov-flags: async
@@ -52,7 +57,7 @@ jobs:
         if: matrix.mode == 'blocking'
         uses: Reloaded-Project/devops-rust-test-and-coverage@v1
         with:
-          rust-project-path: ./src
+          rust-project-path: .
           upload-coverage: true
           codecov-token: ${{ secrets.CODECOV_TOKEN }}
           codecov-flags: blocking
@@ -66,7 +71,6 @@ jobs:
 
       - name: Run Linux-only async feature coverage
         if: matrix.mode == 'async' && matrix.linux_bwrap
-        working-directory: src
         shell: bash
         run: |
           cargo test -p reloaded-code-bubblewrap
@@ -75,14 +79,12 @@ jobs:
 
       - name: Run Linux-only blocking feature coverage
         if: matrix.mode == 'blocking' && matrix.linux_bwrap
-        working-directory: src
         shell: bash
         run: |
           cargo test -p reloaded-code-bubblewrap --no-default-features --features blocking
           cargo test -p reloaded-code-core --no-default-features --features blocking,linux-bubblewrap
 
       - name: Check documentation is valid
-        working-directory: src
         shell: bash
         env:
           RUSTDOCFLAGS: "-D warnings"
@@ -113,7 +115,6 @@ jobs:
           esac
 
       - name: Run linter
-        working-directory: src
         shell: bash
         run: |
           case "${{ matrix.mode }}:${{ matrix.linux_bwrap }}" in
@@ -150,7 +151,7 @@ jobs:
         if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/')
         uses: actions-rust-lang/rustfmt@v1
         with:
-          manifest-path: src/Cargo.toml
+          manifest-path: Cargo.toml
 
   semver-checks:
     name: Semver Checks (${{ matrix.label }})
@@ -189,7 +190,7 @@ jobs:
       - name: Run semver check surface
         uses: Reloaded-Project/devops-cargo-semver-checks-action@v1
         with:
-          manifest-path: src/Cargo.toml
+          manifest-path: Cargo.toml
           package: ${{ matrix.package }}
           feature-group: ${{ matrix.feature_group }}
           features: ${{ matrix.features }}

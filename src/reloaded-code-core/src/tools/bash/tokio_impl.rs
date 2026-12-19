@@ -8,15 +8,15 @@ use super::{
 use crate::error::{ToolError, ToolResult};
 use crate::permissions_ext::OptionRulesetExt;
 use crate::tool_metadata::bash as bash_meta;
+use core::pin::Pin;
+use core::time::Duration;
 use parking_lot::Mutex;
 use process_wrap::tokio::*;
 #[cfg(all(feature = "linux-bubblewrap", target_os = "linux"))]
 use reloaded_code_bubblewrap::wrap::tokio as linux_bwrap_wrap;
 use std::path::Path;
-use std::pin::Pin;
 use std::process::Stdio;
 use std::sync::Arc;
-use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::task::JoinHandle;
 
@@ -189,30 +189,6 @@ pub(in crate::tools::bash) async fn run_wrapped_command(
     }
 }
 
-#[inline]
-async fn await_pipe_drain_task(task: PipeDrainTask) -> Vec<u8> {
-    let PipeDrainTask { handle, buffer } = task;
-    let _ = handle.await;
-    take_pipe_buffer(buffer)
-}
-
-#[inline]
-async fn await_pipe_drain_task_with_grace(task: PipeDrainTask, grace: Duration) -> Vec<u8> {
-    let PipeDrainTask { mut handle, buffer } = task;
-
-    tokio::select! {
-        _ = &mut handle => {},
-        _ = tokio::time::sleep(grace) => {
-            // Preserve strict timeout semantics while retaining buffered bytes.
-            // Buffer state is shared outside the task so abort cannot discard it.
-            handle.abort();
-            let _ = handle.await;
-        }
-    }
-
-    take_pipe_buffer(buffer)
-}
-
 fn build_host_wrap(command: &str, workdir: Option<&Path>) -> ToolResult<CommandWrap> {
     validate_workdir(workdir)?;
 
@@ -269,6 +245,30 @@ where
 }
 
 #[inline]
+async fn await_pipe_drain_task(task: PipeDrainTask) -> Vec<u8> {
+    let PipeDrainTask { handle, buffer } = task;
+    let _ = handle.await;
+    take_pipe_buffer(buffer)
+}
+
+#[inline]
+async fn await_pipe_drain_task_with_grace(task: PipeDrainTask, grace: Duration) -> Vec<u8> {
+    let PipeDrainTask { mut handle, buffer } = task;
+
+    tokio::select! {
+        _ = &mut handle => {},
+        _ = tokio::time::sleep(grace) => {
+            // Preserve strict timeout semantics while retaining buffered bytes.
+            // Buffer state is shared outside the task so abort cannot discard it.
+            handle.abort();
+            let _ = handle.await;
+        }
+    }
+
+    take_pipe_buffer(buffer)
+}
+
+#[inline]
 fn take_pipe_buffer(buffer: SharedPipeBuffer) -> Vec<u8> {
     match Arc::try_unwrap(buffer) {
         Ok(mutex) => mutex.into_inner(),
@@ -282,7 +282,9 @@ mod tests {
     use crate::permissions::{ExpandError, PermissionAction, Rule, Ruleset};
     use crate::tool_metadata::bash as bash_meta;
     use crate::tools::{BashRequest, BashSettings};
+    use std::io::Write;
     use tempfile::TempDir;
+    use tokio::sync::oneshot;
 
     type TestResult = Result<(), ExpandError>;
 
@@ -438,8 +440,6 @@ mod tests {
 
     #[tokio::test]
     async fn grace_abort_retains_shared_pipe_buffer() {
-        use tokio::sync::oneshot;
-
         let buffer: SharedPipeBuffer = Arc::new(Mutex::new(Vec::with_capacity(32)));
         let task_buffer = Arc::clone(&buffer);
         let (written_tx, written_rx) = oneshot::channel();
@@ -517,8 +517,6 @@ mod tests {
     /// waited for process exit before reading pipes.
     #[tokio::test]
     async fn large_output_does_not_deadlock() {
-        use std::io::Write;
-
         // Create a temp file with large content, then cat/type it
         // Use tempfile::Builder to create directory without dot prefix
         let temp_dir = tempfile::Builder::new()

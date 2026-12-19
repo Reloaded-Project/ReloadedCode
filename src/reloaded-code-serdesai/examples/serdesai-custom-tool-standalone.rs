@@ -11,6 +11,7 @@
 //! environment variable, then:
 //!      cargo run --example serdesai-custom-tool-standalone -p reloaded-code-serdesai
 
+use core::fmt::Write;
 use futures::StreamExt;
 use reloaded_code_core::context::{ToolContext, ToolPrompt};
 use reloaded_code_core::{
@@ -22,7 +23,6 @@ use reloaded_code_serdesai::tools::CustomToolAdapter;
 use serde_json::json;
 use serdes_ai::prelude::*;
 use serdes_ai_models::OpenAIChatModel;
-use std::fmt::Write;
 use std::sync::Arc;
 
 /// Fallback API key if env var is not set. Leave empty to require env var.
@@ -99,7 +99,7 @@ impl CustomTool for ProjectInfoTool {
 // -- Main --
 
 #[tokio::main]
-async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
+async fn main() -> core::result::Result<(), Box<dyn core::error::Error>> {
     let model = OpenAIChatModel::new(MODEL_ID, get_api_key()).with_base_url(BASE_URL);
 
     let mut pb = SystemPromptBuilder::new()

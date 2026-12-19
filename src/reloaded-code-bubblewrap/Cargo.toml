@@ -12,6 +12,9 @@ keywords = ["bubblewrap", "sandbox", "linux", "container", "security"]
 # categories (fixed list): https://crates.io/categories
 categories = ["os", "virtualization", "security", "development-tools"]
 
+[lints]
+workspace = true
+
 [features]
 default = ["tokio"]
 tokio = ["dep:process-wrap", "process-wrap/tokio1", "process-wrap/process-group"]
