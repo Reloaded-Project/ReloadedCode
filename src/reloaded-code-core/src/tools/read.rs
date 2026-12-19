@@ -9,9 +9,16 @@ use crate::util::{
     push_padded_usize, truncate_line_with_ellipsis, ESTIMATED_CHARS_PER_LINE, MIN_LIMIT,
     MIN_LINE_LENGTH, TRUNCATION_ELLIPSIS,
 };
-use memchr::{memchr, memchr_iter};
+use memchr::memchr_iter;
 use serde::Deserialize;
 use serde_json::Value;
+#[cfg(feature = "blocking")]
+use std::io::BufRead as _;
+#[cfg(feature = "tokio")]
+use tokio::io::AsyncBufReadExt as _;
+
+const LINE_PREFIX: &str = ": ";
+const MAX_INITIAL_CAPACITY: usize = 1_048_576;
 
 #[cfg(feature = "blocking")]
 type BufFile = std::io::BufReader<std::fs::File>;
@@ -216,12 +223,6 @@ pub async fn read_file<R: PathResolver>(
     request: ReadRequest,
     settings: &ReadSettings,
 ) -> ToolResult<ToolOutput> {
-    // Conditional trait import for consume() method
-    #[cfg(feature = "blocking")]
-    use std::io::BufRead as _;
-    #[cfg(feature = "tokio")]
-    use tokio::io::AsyncBufReadExt as _;
-
     // Resolve the effective line limit: fall back to the configured default,
     // then clamp to the hard max so callers cannot exceed it.
     let limit = request
@@ -233,8 +234,6 @@ pub async fn read_file<R: PathResolver>(
     }
 
     let offset = request.offset;
-    let max_line_length = settings.max_line_length();
-    let line_numbers = settings.line_numbers();
 
     // Reject offset 0 early - the API is 1-indexed.
     if offset == 0 {
@@ -250,226 +249,158 @@ pub async fn read_file<R: PathResolver>(
     // expected output, capped at 1 MiB to avoid over-allocating on huge limits.
     let buf_capacity = limit
         .saturating_mul(ESTIMATED_CHARS_PER_LINE)
-        .min(1_048_576);
+        .min(MAX_INITIAL_CAPACITY);
     let mut reader = fs::open_buffered(&path, buf_capacity).await?;
 
-    // Compute the width of the line number and "{number}: " prefix so the
-    // output buffer can be pre-sized accurately. Derives digit count from
-    // the last line number.
-    let line_number_width = if line_numbers {
-        let last_line = offset.saturating_add(limit).saturating_sub(1);
-        last_line.checked_ilog10().unwrap_or(0) as usize + 1
+    if offset > 1 {
+        skip_to_line(&mut reader, offset).await?;
+    }
+
+    if settings.line_numbers() {
+        read_lines::<true>(&mut reader, offset, limit, settings.max_line_length()).await
+    } else {
+        read_lines::<false>(&mut reader, offset, limit, settings.max_line_length()).await
+    }
+}
+
+// Skip to the requested line without CR-stripping, UTF-8 validation or formatting.
+#[maybe_async::maybe_async]
+async fn skip_to_line(reader: &mut BufFile, offset: usize) -> ToolResult<()> {
+    let mut num_lines_skipped = 0;
+    let mut has_partial_line = false;
+
+    loop {
+        let buf = reader.fill_buf().await?;
+        if buf.is_empty() {
+            // No line terminator. Is a line but can't start another.
+            return Err(offset_error(
+                offset,
+                num_lines_skipped + usize::from(has_partial_line),
+            ));
+        }
+
+        // Go to next newline.
+        for pos in memchr_iter(b'\n', buf) {
+            num_lines_skipped += 1;
+
+            // If this is just before the line we want.
+            // Then we skip the reader there and bail out.
+            // User can then consume reader from right spot.
+            if num_lines_skipped == offset - 1 {
+                reader.consume(pos + 1);
+                return Ok(());
+            }
+        }
+
+        // Does the buffer end mid-line?
+        has_partial_line = !buf.ends_with(b"\n");
+
+        // Skip buffer size bytes on reader, advancing to next chunk.
+        let consumed = buf.len();
+        reader.consume(consumed);
+    }
+}
+
+// No lines means the offset was past EOF. A single empty line is valid output.
+#[maybe_async::maybe_async]
+async fn read_lines<const LINE_NUMBERS: bool>(
+    reader: &mut BufFile,
+    offset: usize,
+    limit: usize,
+    max_line_length: usize,
+) -> ToolResult<ToolOutput> {
+    // Width of line text.
+    // e.g. 100 - > 3
+    //      1000 -> 4
+    // Calculated via log10
+    let line_num_text_width = if LINE_NUMBERS {
+        let max_line = offset.saturating_add(limit - 1);
+        max_line.ilog10() as usize + 1
     } else {
         0
     };
-    let line_prefix_len = line_number_width + 2; // ": "
-    let estimated_capacity = limit.saturating_mul(ESTIMATED_CHARS_PER_LINE + line_prefix_len);
-    let mut output = String::with_capacity(estimated_capacity);
-    // Holds a partial line that spans multiple buffered chunks.
-    let mut overflow: Vec<u8> = Vec::new();
-    let mut line_number = 0usize;
-    let mut lines_output = 0usize;
 
-    if offset > 1 {
-        line_number = skip_to_line(&mut reader, offset - 1).await?;
-    }
+    // Length of each full line prefix
+    // e.g. `001: `
+    // We add the `: ` suffix here
+    let prefix_len: usize = if LINE_NUMBERS {
+        line_num_text_width + LINE_PREFIX.len()
+    } else {
+        0
+    };
 
-    // Stream buffered chunks, extracting and emitting lines within the
-    // [offset, offset+limit) window until the limit is satisfied or EOF.
+    // Preallocate the buffer.
+    let capacity = limit.saturating_mul(ESTIMATED_CHARS_PER_LINE + prefix_len);
+    let mut output = String::with_capacity(capacity.min(MAX_INITIAL_CAPACITY));
+    let mut overflow = Vec::new(); // when line end goes across buffers
+    let mut count = 0;
+
     loop {
+        // Fill buffer.
         let buf = reader.fill_buf().await?;
-        // Flush any trailing partial line at EOF.
         if buf.is_empty() {
-            if !overflow.is_empty() {
-                line_number += 1;
-                if line_number >= offset && lines_output < limit {
-                    emit_line(
-                        &overflow,
-                        line_number,
-                        line_number_width,
-                        &mut output,
-                        &mut lines_output,
-                        max_line_length,
-                        line_numbers,
-                    );
-                }
-            }
             break;
         }
 
         let mut pos = 0;
-        while pos < buf.len() {
-            // Find the next newline to delimit the current line.
-            if let Some(newline_offset) = memchr(b'\n', &buf[pos..]) {
-                let newline_pos = pos + newline_offset;
-                line_number += 1;
 
-                // Only format and append lines inside the requested window.
-                if line_number >= offset && lines_output < limit {
-                    if overflow.is_empty() {
-                        // Fast path: entire line lives in this buffer.
-                        emit_line(
-                            &buf[pos..newline_pos],
-                            line_number,
-                            line_number_width,
-                            &mut output,
-                            &mut lines_output,
-                            max_line_length,
-                            line_numbers,
-                        );
-                    } else {
-                        // Slow path: assemble the line from the overflow
-                        // fragment buffered across a prior chunk boundary.
-                        overflow.extend_from_slice(&buf[pos..newline_pos]);
-                        emit_line(
-                            &overflow,
-                            line_number,
-                            line_number_width,
-                            &mut output,
-                            &mut lines_output,
-                            max_line_length,
-                            line_numbers,
-                        );
-                        overflow.clear();
-                    }
-                } else if !overflow.is_empty() {
-                    // Discard overflow for lines we're skipping past.
-                    overflow.clear();
-                }
-
-                // Advance past the newline character.
-                pos = newline_pos + 1;
-
-                // Stop scanning this buffer once we've output enough lines.
-                if lines_output >= limit {
-                    break;
-                }
+        // Go to end of next line
+        for line_end_idx in memchr_iter(b'\n', buf) {
+            // Some lines cross buffer bounds.
+            // We'll need to copy these. (overflow == true)
+            let fragment = &buf[pos..line_end_idx];
+            let line = if overflow.is_empty() {
+                fragment
             } else {
-                // No newline in the remainder - buffer the partial line
-                // and wait for the next chunk to complete it.
-                overflow.extend_from_slice(&buf[pos..]);
-                pos = buf.len();
+                overflow.extend_from_slice(fragment);
+                &overflow
+            };
+
+            process_line::<LINE_NUMBERS>(
+                line,
+                offset + count,
+                line_num_text_width,
+                &mut output,
+                &mut count,
+                max_line_length,
+            );
+
+            overflow.clear();
+            if count == limit {
+                return Ok(ToolOutput::new(output));
             }
+
+            pos = line_end_idx + 1;
         }
 
-        // Tell the buffered reader how much of this chunk we consumed.
-        reader.consume(pos);
-
-        if lines_output >= limit {
-            break;
-        }
+        overflow.extend_from_slice(&buf[pos..]);
+        let consumed = buf.len();
+        reader.consume(consumed);
     }
 
-    // If the skip phase consumed the entire file, report the out-of-bounds
-    // offset with the actual line count for a useful error message.
-    if line_number < offset {
-        return Err(ToolError::OutOfBounds(format!(
-            "offset {} exceeds file length of {} lines",
-            offset, line_number
-        )));
+    // Flush any trailing partial line at EOF.
+    if !overflow.is_empty() {
+        process_line::<LINE_NUMBERS>(
+            &overflow,
+            offset + count,
+            line_num_text_width,
+            &mut output,
+            &mut count,
+            max_line_length,
+        );
+    }
+
+    if count == 0 {
+        return Err(offset_error(offset, offset - 1));
     }
 
     Ok(ToolOutput::new(output))
 }
 
-/// Advances a buffered reader by counting `skip_target` newline boundaries
-/// using SIMD-accelerated [`memchr_iter`] scanning, without processing line
-/// content.
-///
-/// This avoids the per-line overhead of CR-stripping, UTF-8 validation, and
-/// output formatting for skipped lines. The reader is left positioned at the
-/// start of the next line after the skip target.
-///
-/// # Returns
-/// The number of newline boundaries actually counted (may be less than
-/// `skip_target` if EOF is reached first).
-///
-/// # Errors
-/// Returns an I/O error if reading from the underlying reader fails.
-#[maybe_async::maybe_async]
-pub(crate) async fn skip_to_line(reader: &mut BufFile, skip_target: usize) -> ToolResult<usize> {
-    // Import the sync or async `fill_buf`/`consume` trait depending on feature flag.
-    #[cfg(feature = "blocking")]
-    use std::io::BufRead as _;
-    #[cfg(feature = "tokio")]
-    use tokio::io::AsyncBufReadExt as _;
-
-    let mut line_number = 0usize;
-    // Track whether the buffer ended with non-newline bytes so we can count the
-    // last unterminated line when EOF is reached.
-    let mut trailing_content = false;
-    while line_number < skip_target {
-        // Determine how many buffered bytes to consume in this iteration.
-        let consume = {
-            let buf = reader.fill_buf().await?;
-            if buf.is_empty() {
-                // EOF reached - if the file ended without a trailing newline,
-                // count the partial last line.
-                if trailing_content {
-                    line_number += 1;
-                }
-                break;
-            }
-            let remaining = skip_target - line_number;
-            // Scan for newlines in the current buffer using SIMD-accelerated memchr.
-            let mut count = 0usize;
-            let mut last_pos = 0usize;
-            for pos in memchr_iter(b'\n', buf) {
-                count += 1;
-                last_pos = pos;
-                if count >= remaining {
-                    break;
-                }
-            }
-            line_number += count;
-            if count >= remaining {
-                // Found enough newlines - consume up to (and including) the one
-                // that lands us on the target line.
-                trailing_content = false;
-                last_pos + 1
-            } else {
-                // Not enough newlines in this buffer: consume everything and
-                // note whether the buffer ends without a newline.
-                trailing_content = buf.last() != Some(&b'\n');
-                buf.len()
-            }
-        };
-        // Advance the reader past the consumed bytes.
-        reader.consume(consume);
-    }
-    Ok(line_number)
-}
-
-/// Dispatches to the correct const-generic `process_line` monomorphization.
-#[inline(always)]
-fn emit_line(
-    line_bytes: &[u8],
-    line_number: usize,
-    line_number_width: usize,
-    output: &mut String,
-    lines_output: &mut usize,
-    max_line_length: usize,
-    line_numbers: bool,
-) {
-    if line_numbers {
-        process_line::<true>(
-            line_bytes,
-            line_number,
-            line_number_width,
-            output,
-            lines_output,
-            max_line_length,
-        );
-    } else {
-        process_line::<false>(
-            line_bytes,
-            line_number,
-            line_number_width,
-            output,
-            lines_output,
-            max_line_length,
-        );
-    }
+fn offset_error(offset: usize, lines: usize) -> ToolError {
+    ToolError::OutOfBounds(format!(
+        "offset {offset} exceeds file length of {lines} lines"
+    ))
 }
 
 /// Processes a single line, appending it to output with optional line numbers.
@@ -485,7 +416,7 @@ fn process_line<const LINE_NUMBERS: bool>(
     lines_output: &mut usize,
     max_line_length: usize,
 ) {
-    let line_bytes = strip_cr(line_bytes);
+    let line_bytes = line_bytes.strip_suffix(b"\r").unwrap_or(line_bytes);
 
     if *lines_output > 0 {
         output.push('\n');
@@ -493,7 +424,7 @@ fn process_line<const LINE_NUMBERS: bool>(
 
     if LINE_NUMBERS {
         push_padded_usize(output, line_number, line_number_width);
-        output.push_str(": ");
+        output.push_str(LINE_PREFIX);
     }
 
     // ASCII fast path: SIMD-accelerated check avoids full UTF-8 validation.
@@ -509,16 +440,6 @@ fn process_line<const LINE_NUMBERS: bool>(
     }
 
     *lines_output += 1;
-}
-
-/// Strips trailing CR from a line (for CRLF handling).
-#[inline]
-fn strip_cr(line: &[u8]) -> &[u8] {
-    if line.last() == Some(&b'\r') {
-        &line[..line.len() - 1]
-    } else {
-        line
-    }
 }
 
 #[inline]
@@ -684,19 +605,26 @@ mod tests {
         assert!(matches!(err, ToolError::OutOfBounds(_)));
     }
 
-    #[maybe_async::test(feature = "blocking", async(feature = "tokio", tokio::test))]
-    async fn out_of_bounds_reports_correct_line_count_without_trailing_newline() {
-        let err = read_temp_file(b"line1\nline2\nline3", 5, 10, true)
-            .await
-            .unwrap_err();
-        let msg = match &err {
-            ToolError::OutOfBounds(msg) => msg.clone(),
-            other => panic!("expected OutOfBounds, got: {other:?}"),
-        };
-        assert!(
-            msg.contains("3 lines"),
-            "expected '3 lines' in error, got: {msg}"
-        );
+    #[maybe_async::maybe_async]
+    #[rstest]
+    #[case::short_file(b"a\n", 10, "1 lines")] // <-
+    #[case::unterminated_tail(b"a\nb\nc", 4, "3 lines")] // <-
+    #[cfg_attr(feature = "tokio", tokio::test)]
+    async fn skip_should_report_the_file_length_at_eof(
+        #[case] content: &[u8],
+        #[case] offset: usize,
+        #[case] lines: &str,
+    ) {
+        // Arrange
+        let mut file = NamedTempFile::new().unwrap();
+        file.write_all(content).unwrap(); // <-
+        let mut reader = fs::open_buffered(file.path(), 4).await.unwrap();
+
+        // Act
+        let err = skip_to_line(&mut reader, offset).await.unwrap_err(); // <-
+
+        // Assert
+        assert!(matches!(err, ToolError::OutOfBounds(s) if s.contains(lines))); // <-
     }
 
     #[maybe_async::test(feature = "blocking", async(feature = "tokio", tokio::test))]
