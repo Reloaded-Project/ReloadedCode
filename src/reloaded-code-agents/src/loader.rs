@@ -377,9 +377,8 @@ fn agent_name(rel_path: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_helpers::agent;
     use crate::types::AgentMode;
-    use crate::AgentToolSettings;
-    use ahash::AHashMap;
     use indexmap::IndexMap;
     use indoc::{formatdoc, indoc};
     use rstest::rstest;
@@ -645,19 +644,7 @@ mod tests {
     }
 
     fn make_agent(name: &str, description: &str) -> AgentConfig {
-        AgentConfig {
-            name: name.into(),
-            mode: AgentMode::Subagent,
-            description: description.into(),
-            model: None,
-            hidden: false,
-            temperature: None,
-            top_p: None,
-            permission: IndexMap::new(),
-            options: AHashMap::new(),
-            tool_settings: AgentToolSettings::default(),
-            prompt: Default::default(),
-        }
+        agent(name, AgentMode::Subagent, description, IndexMap::new())
     }
 
     #[test]
