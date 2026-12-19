@@ -11,6 +11,7 @@ use reloaded_code_core::{
 use serde_json::{Value as JsonValue, json};
 use serdes_ai::core::messages::ToolReturnContent;
 use serdes_ai::tools::{ToolDefinition, ToolError as SerdesError, ToolReturn};
+use std::borrow::Cow;
 
 /// Placeholder shown to tool hooks when the real tool returned image
 /// content, which the core [`ToolOutput`] text model cannot represent.
@@ -95,25 +96,6 @@ pub fn to_serdes_result(
         .map_err(|err| core_error_to_serdes(tool_name, err))
 }
 
-/// Convert [`ToolOutput`] to [`ToolReturn`] (serdesAI).
-///
-/// - Non-truncated output: `ToolReturn::text(content)`
-/// - Truncated output: `ToolReturn::json({ "content": ..., "truncated": true })`
-///
-/// [`ToolOutput`]: reloaded_code_core::ToolOutput
-/// [`ToolReturn`]: serdes_ai::tools::ToolReturn
-#[inline]
-pub(crate) fn output_to_return(output: ToolOutput) -> ToolReturn {
-    if output.truncated {
-        ToolReturn::json(json!({
-            "content": output.content,
-            "truncated": true
-        }))
-    } else {
-        ToolReturn::text(output.content)
-    }
-}
-
 /// Convert core [`ToolError`][core] to serdesAI [`ToolError`][serdes] with tool name context.
 ///
 /// [core]: reloaded_code_core::ToolError
@@ -150,37 +132,46 @@ pub(crate) fn core_error_to_serdes(tool_name: &str, err: CoreError) -> SerdesErr
     }
 }
 
-/// Convert a SerdesAI [`ToolReturn`] reference to a core [`ToolOutput`].
+/// Restores the original if hooks left its text and truncation flag unchanged.
+/// There is no original if a hook skipped the tool or recovered from an error.
+pub(crate) fn output_after_hooks(output: ToolOutput, original: Option<ToolReturn>) -> ToolReturn {
+    // Untouched pass-through: hand back the original `ToolReturn`
+    // so image content, `tool_call_id`, and exact JSON survive.
+    if let Some(original) = original {
+        let (content, truncated) = text_and_truncated(&original);
+        if output.truncated == truncated && output.content == content.as_ref() {
+            return original;
+        }
+    }
+
+    output_to_return(output)
+}
+
+/// Convert [`ToolOutput`] to [`ToolReturn`] (serdesAI).
 ///
-/// Used by the tool-hook bridge so the hook chain can consume the real tool
-/// result and transform it before it is converted back to SerdesAI types.
-///
-/// Variant handling:
-/// - Text: content maps directly.
-/// - JSON: `{"content": .., "truncated": true}` maps to a truncated output,
-///   mirroring [`output_to_return`]; any other JSON keeps its serialized form.
-/// - Image and multi-part returns map to placeholder text: the core output is
-///   text-only, and the bridge restores the untouched original afterward.
-/// - Error returns map to a text rendering of the error payload.
+/// - Non-truncated output: `ToolReturn::text(content)`
+/// - Truncated output: `ToolReturn::json({ "content": ..., "truncated": true })`
 ///
 /// [`ToolOutput`]: reloaded_code_core::ToolOutput
 /// [`ToolReturn`]: serdes_ai::tools::ToolReturn
+#[inline]
+pub(crate) fn output_to_return(output: ToolOutput) -> ToolReturn {
+    if output.truncated {
+        ToolReturn::json(json!({
+            "content": output.content,
+            "truncated": true
+        }))
+    } else {
+        ToolReturn::text(output.content)
+    }
+}
+
+/// Gives hooks an owned copy of the tool's text and truncation flag.
 pub(crate) fn return_to_output(tool_return: &ToolReturn) -> ToolOutput {
-    match &tool_return.content {
-        ToolReturnContent::Text { content } => ToolOutput::new(content.clone()),
-        ToolReturnContent::Json { content } => {
-            if let Some(output) = truncated_json_to_output(content) {
-                output
-            } else {
-                ToolOutput::new(content.to_string())
-            }
-        }
-        ToolReturnContent::Image { .. } => ToolOutput::new(IMAGE_RETURN_PLACEHOLDER),
-        ToolReturnContent::Error { error } => ToolOutput::new(format!(
-            "[tool error return] {}: {}",
-            error.kind, error.message
-        )),
-        ToolReturnContent::Multiple { .. } => ToolOutput::new(MULTIPLE_RETURN_PLACEHOLDER),
+    let (content, truncated) = text_and_truncated(tool_return);
+    ToolOutput {
+        content: content.into_owned(),
+        truncated,
     }
 }
 
@@ -225,11 +216,35 @@ fn field_for_out_of_bounds(msg: &str) -> Option<String> {
     }
 }
 
-/// Detects the truncated-marker convention written by [`output_to_return`].
-fn truncated_json_to_output(value: &JsonValue) -> Option<ToolOutput> {
-    let content = value.get("content")?.as_str()?;
-    let truncated = value.get("truncated")?.as_bool()?;
-    truncated.then(|| ToolOutput::truncated(content))
+/// Borrows text when possible so the post-hook comparison needs no copy.
+///
+/// Variant handling:
+/// - Text: content maps directly.
+/// - JSON: `{"content": .., "truncated": true}` maps to a truncated output,
+///   mirroring [`output_to_return`]; any other JSON keeps its serialized form.
+/// - Image and multi-part returns map to placeholder text: the core output is
+///   text-only, and the bridge restores the untouched original afterward.
+/// - Error returns map to a text rendering of the error payload.
+fn text_and_truncated(tool_return: &ToolReturn) -> (Cow<'_, str>, bool) {
+    let text = match &tool_return.content {
+        ToolReturnContent::Text { content } => Cow::Borrowed(content.as_str()),
+        ToolReturnContent::Json { content } => {
+            if let Some(text) = content.get("content").and_then(JsonValue::as_str)
+                && content.get("truncated").and_then(JsonValue::as_bool) == Some(true)
+            {
+                return (Cow::Borrowed(text), true);
+            }
+
+            Cow::Owned(content.to_string())
+        }
+        ToolReturnContent::Image { .. } => Cow::Borrowed(IMAGE_RETURN_PLACEHOLDER),
+        ToolReturnContent::Error { error } => Cow::Owned(format!(
+            "[tool error return] {}: {}",
+            error.kind, error.message
+        )),
+        ToolReturnContent::Multiple { .. } => Cow::Borrowed(MULTIPLE_RETURN_PLACEHOLDER),
+    };
+    (text, false)
 }
 
 #[cfg(test)]
@@ -237,6 +252,8 @@ mod tests {
     use super::*;
     use reloaded_code_core::{ToolError as CoreError, ToolOutput};
     use rstest::rstest;
+
+    // ── Tool conversions ─────────────────────────────────────────────────────
 
     #[test]
     fn tool_output_converts_to_text_when_not_truncated() {
@@ -284,21 +301,23 @@ mod tests {
     }
 
     #[test]
-    fn serdes_validation_error_maps_to_core_validation() {
-        let serdes_err = SerdesError::validation_error("read", Some("path".into()), "bad path");
-        assert!(matches!(
-            serdes_error_to_core(&serdes_err),
-            CoreError::Validation { .. }
-        ));
-    }
-
-    #[test]
     fn tool_output_converts_to_json_when_truncated() {
         let output = ToolOutput::truncated("partial content");
         let ret = output_to_return(output);
         let json = ret.as_json().expect("should be json");
         assert_eq!(json["content"], "partial content");
         assert_eq!(json["truncated"], true);
+    }
+
+    // ── Error mapping ────────────────────────────────────────────────────────
+
+    #[test]
+    fn serdes_validation_error_maps_to_core_validation() {
+        let serdes_err = SerdesError::validation_error("read", Some("path".into()), "bad path");
+        assert!(matches!(
+            serdes_error_to_core(&serdes_err),
+            CoreError::Validation { .. }
+        ));
     }
 
     #[rstest]

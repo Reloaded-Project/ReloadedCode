@@ -225,6 +225,7 @@ impl<Deps: Send + Sync + 'static> serdes_ai::agent::ToolExecutor<Deps>
         if self.hooks.tool_hooks_is_empty() {
             return self.inner.execute(args, ctx).await;
         }
+
         let tool_ctx = ToolCallContext {
             tool_name: self.tool_name,
             agent_name: &self.agent_name,
@@ -240,14 +241,8 @@ impl<Deps: Send + Sync + 'static> serdes_ai::agent::ToolExecutor<Deps>
         let result = self.hooks.dispatch_tool(&tool_ctx, tool_req, &bridge).await;
         match result {
             Ok(output) => {
-                // Untouched pass-through: hand back the original `ToolReturn`
-                // so image content, `tool_call_id`, and exact JSON survive.
-                if let Some(original) = captured.return_value.lock().expect("capture lock").take()
-                    && output_matches_original(&output, &original)
-                {
-                    return Ok(original);
-                }
-                Ok(crate::convert::output_to_return(output))
+                let original = captured.return_value.lock().expect("capture lock").take();
+                Ok(crate::convert::output_after_hooks(output, original))
             }
             Err(core_err) => {
                 // Untouched inner failure: hand back the original `ToolError`
@@ -260,6 +255,7 @@ impl<Deps: Send + Sync + 'static> serdes_ai::agent::ToolExecutor<Deps>
                 {
                     return Err(original);
                 }
+
                 Err(crate::convert::core_error_to_serdes(
                     self.tool_name,
                     core_err,
@@ -315,11 +311,4 @@ impl<T> ToolResultExt<T> for Result<T, reloaded_code_core::ToolError> {
     fn with_tool(self, tool: &'static str) -> Result<T, AgentBuildError> {
         self.map_err(|source| AgentBuildError::ToolSettingsValidation { tool, source })
     }
-}
-
-/// True when the hook-chain output is byte-identical to the text projection
-/// of the original tool return, meaning no hook modified it.
-fn output_matches_original(output: &reloaded_code_core::ToolOutput, original: &ToolReturn) -> bool {
-    let projection = crate::convert::return_to_output(original);
-    output.content == projection.content && output.truncated == projection.truncated
 }
