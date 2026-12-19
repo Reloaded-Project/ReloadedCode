@@ -4,6 +4,7 @@ use crate::error::{ToolError, ToolResult};
 use crate::fs;
 use crate::path::PathResolver;
 use crate::tool_metadata::edit as edit_meta;
+use memchr::memmem;
 use serde::Deserialize;
 use serde_json::Value;
 use thiserror::Error;
@@ -124,19 +125,20 @@ pub async fn edit_file<R: PathResolver>(
 
     let (new_content, replacement_count) = if request.replace_all {
         // Single-pass: build the result string while counting every match.
-        let needle_len = request.old_string.len();
         let mut result = String::with_capacity(content.len());
         let mut last_end = 0;
         let mut count: usize = 0;
-        for (idx, _) in content.match_indices(&request.old_string) {
+        for idx in memmem::find_iter(content.as_bytes(), request.old_string.as_bytes()) {
             result.push_str(&content[last_end..idx]);
             result.push_str(&request.new_string);
-            last_end = idx + needle_len;
+            last_end = idx + request.old_string.len();
             count += 1;
         }
+
         if count == 0 {
             return Err(EditError::NotFound);
         }
+
         result.push_str(&content[last_end..]);
         (result, count)
     } else {
