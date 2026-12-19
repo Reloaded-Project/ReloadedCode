@@ -83,20 +83,8 @@ impl From<std::io::Error> for EditError {
 impl From<EditError> for ToolError {
     fn from(err: EditError) -> Self {
         match err {
-            EditError::NotFound => {
-                ToolError::validation_for("old_string", "old_string not found in file content")
-            }
-            EditError::AmbiguousMatch => ToolError::validation_for(
-                "old_string",
-                "old_string found multiple times and requires more code context to uniquely identify the intended match",
-            ),
-            EditError::EmptyOldString => {
-                ToolError::validation_for("old_string", "old_string must not be empty")
-            }
-            EditError::IdenticalStrings => {
-                ToolError::validation_for("old_string", "old_string and new_string must be different")
-            }
             EditError::Tool(tool_err) => tool_err,
+            validation => ToolError::validation_for("old_string", validation.to_string()),
         }
     }
 }
