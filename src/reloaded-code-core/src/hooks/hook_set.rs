@@ -200,17 +200,22 @@ impl HookSet {
             event(ctx);
         }
     }
-}
 
-impl fmt::Debug for HookSet {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("HookSet")
+    /// Shows hook counts under the builder's or the finished set's name.
+    pub(super) fn fmt_counts(&self, f: &mut fmt::Formatter<'_>, name: &str) -> fmt::Result {
+        f.debug_struct(name)
             .field("tool_hooks", &self.tool_hooks.len())
             .field("run_config_hooks", &self.run_config_hooks.len())
             .field("run_hooks", &self.run_hooks.len())
             .field("run_event_hooks", &self.run_event_hooks.len())
             .field("session_compact", &self.session_compact.len())
             .finish()
+    }
+}
+
+impl fmt::Debug for HookSet {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.fmt_counts(f, "HookSet")
     }
 }
 
@@ -242,7 +247,7 @@ mod tests {
         ready(request.args["value"].as_str().unwrap())
     }
 
-    /// Wraps a config mutation closure as a hook that always succeeds.
+    /// Wraps a config mutation closure as a hook.
     fn mutate_hook<F>(mutate: F) -> impl RunConfigHook
     where
         F: Fn(&mut RunConfig) + Send + Sync + 'static,
