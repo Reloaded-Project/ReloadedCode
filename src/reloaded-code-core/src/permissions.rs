@@ -183,9 +183,10 @@ impl Ruleset {
     ///   `*` means any number of chars, `?` means one char.
     /// * `subject` - The subject to match against rule patterns (e.g., agent name, path)
     pub fn evaluate(&self, permission: &str, subject: &str) -> PermissionAction {
+        // Hashes pay off only when we can reuse them across rules.
         match self.rules.as_slice() {
             [] => return PermissionAction::Deny,
-            [rule] => return evaluate_single_rule(rule, permission, subject),
+            [rule] => return rule.evaluate_single(permission, subject),
             _ => {}
         }
 
@@ -195,13 +196,12 @@ impl Ruleset {
         // Last-match-wins means the hottest successful path is the tail of the
         // ruleset, so scan in reverse and exit on the first match.
         for rule in self.rules.iter().rev() {
-            if !rule_matches(
-                permission,
-                permission_hash,
-                &rule.permission,
-                rule.permission_hash,
-                rule.permission_is_wildcard,
-            ) {
+            let matches = if rule.permission_is_wildcard {
+                wildcard_match(permission, &rule.permission)
+            } else {
+                rule.permission_hash == permission_hash && &*rule.permission == permission
+            };
+            if !matches {
                 continue;
             }
 
@@ -341,6 +341,33 @@ impl Rule {
     pub fn pattern_is_wildcard(&self) -> bool {
         self.pattern_is_wildcard
     }
+
+    #[inline(always)]
+    fn evaluate_single(&self, permission: &str, subject: &str) -> PermissionAction {
+        if self.matches_permission(permission) && self.matches_subject(subject) {
+            self.action
+        } else {
+            PermissionAction::Deny
+        }
+    }
+
+    #[inline(always)]
+    fn matches_permission(&self, permission: &str) -> bool {
+        if self.permission_is_wildcard {
+            wildcard_match(permission, &self.permission)
+        } else {
+            self.permission.as_ref() == permission
+        }
+    }
+
+    #[inline(always)]
+    fn matches_subject(&self, subject: &str) -> bool {
+        if self.pattern_is_wildcard {
+            wildcard_match(subject, &self.pattern)
+        } else {
+            self.pattern.as_ref() == subject
+        }
+    }
 }
 
 /// Matches a string against a wildcard pattern.
@@ -356,24 +383,15 @@ impl Rule {
 /// assert!(wildcard_match("test", "te?t"));
 /// assert!(!wildcard_match("bash", "task"));
 /// ```
-pub(crate) fn wildcard_match(input: &str, pattern: &str) -> bool {
-    // Fast path: exact match or universal wildcard
+#[inline(never)]
+fn wildcard_match(input: &str, pattern: &str) -> bool {
+    // Fast path: universal wildcard
     if pattern == "*" {
         return true;
     }
-    if !pattern.contains('*') && !pattern.contains('?') {
-        return input == pattern;
-    }
 
-    // Convert pattern to regex-like matching using a simple state machine
-    // This avoids regex overhead for simple patterns
-    wildcard_match_impl(input.as_bytes(), pattern.as_bytes())
-}
-
-/// Recursive wildcard matching implementation.
-///
-/// Uses byte slices for efficiency. Handles `*` and `?` wildcards.
-fn wildcard_match_impl(input: &[u8], pattern: &[u8]) -> bool {
+    let input = input.as_bytes();
+    let pattern = pattern.as_bytes();
     let mut i = 0;
     let mut p = 0;
     let mut star_idx: Option<usize> = None;
@@ -407,52 +425,6 @@ fn wildcard_match_impl(input: &[u8], pattern: &[u8]) -> bool {
     }
 
     p == pattern.len()
-}
-
-#[inline(always)]
-fn evaluate_single_rule(rule: &Rule, permission: &str, subject: &str) -> PermissionAction {
-    let permission_hash = hash_u64(permission);
-    if !rule_matches(
-        permission,
-        permission_hash,
-        &rule.permission,
-        rule.permission_hash,
-        rule.permission_is_wildcard,
-    ) {
-        return PermissionAction::Deny;
-    }
-
-    let pattern_matches = if rule.pattern_is_wildcard {
-        wildcard_match(subject, &rule.pattern)
-    } else {
-        rule.pattern_hash == hash_u64(subject) && &*rule.pattern == subject
-    };
-
-    if pattern_matches {
-        rule.action
-    } else {
-        PermissionAction::Deny
-    }
-}
-
-/// Matches an input against a rule value using hash+string or wildcard matching.
-///
-/// When `is_wildcard` is false, uses fast hash comparison followed by string
-/// equality verification (for collision safety). When `is_wildcard` is true,
-/// falls back to `wildcard_match()` for pattern matching.
-#[inline(always)]
-fn rule_matches(
-    input: &str,
-    input_hash: Hash64,
-    rule_value: &str,
-    rule_hash: Hash64,
-    is_wildcard: bool,
-) -> bool {
-    if is_wildcard {
-        wildcard_match(input, rule_value)
-    } else {
-        rule_hash == input_hash && rule_value == input
-    }
 }
 
 #[cfg(test)]
