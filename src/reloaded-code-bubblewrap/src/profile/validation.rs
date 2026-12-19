@@ -12,7 +12,7 @@
 //! # Public API
 //!
 //! - **Directory & path checks**: [`validate_absolute_path`],
-//!   [`validate_directory_path`], [`validate_optional_directory_path`],
+//!   [`validate_directory_path`],
 //!   [`validate_existing_path`], [`validate_mount_paths`]
 //! - **Overlay checks**: [`validate_tmpfs_overlays`], [`validate_file_overlays`]
 //! - **Symlink checks**: [`validate_symlinks`]
@@ -123,17 +123,6 @@ pub(crate) fn validate_existing_path(path: &Path, label: &str) -> Result<(), Lin
         LinuxBwrapError::InvalidPath(format!("{label} does not exist: {}", path.display()))
     })?;
     Ok(())
-}
-
-/// Validates that an optional directory path is absolute, exists, and is a directory.
-pub(crate) fn validate_optional_directory_path(
-    path: Option<&Path>,
-    label: &str,
-) -> Result<(), LinuxBwrapError> {
-    match path {
-        Some(path) => validate_directory_path(path, label),
-        None => Ok(()),
-    }
 }
 
 /// Checks that every symlink has a non-empty target and an absolute link path.

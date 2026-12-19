@@ -115,18 +115,15 @@ impl AgentLoader {
         mut on_error: Option<impl FnMut(&Path, &AgentLoadError)>,
     ) -> AgentLoadResult<()> {
         let dir = directory.into();
-        load_directory_with(&dir, |path, name| {
-            match load_agent_file(path, name) {
-                Ok(config) => {
-                    catalog.insert(config);
-                }
-                Err(e) => {
-                    if let Some(ref mut handler) = on_error {
-                        handler(path, &e);
-                    }
+        load_directory_with(&dir, |path, name| match load_agent_file(path, name) {
+            Ok(config) => {
+                catalog.insert(config);
+            }
+            Err(e) => {
+                if let Some(ref mut handler) = on_error {
+                    handler(path, &e);
                 }
             }
-            Ok(())
         })
     }
 
@@ -315,10 +312,7 @@ fn map_parse_error(path: Option<PathBuf>, err: AgentParseError) -> AgentLoadErro
 }
 
 /// Shared directory scan helper used by catalog loading.
-fn load_directory_with(
-    dir: &Path,
-    mut on_match: impl FnMut(&Path, &str) -> AgentLoadResult<()>,
-) -> AgentLoadResult<()> {
+fn load_directory_with(dir: &Path, mut on_match: impl FnMut(&Path, &str)) -> AgentLoadResult<()> {
     if !dir.is_dir() {
         if dir.exists() {
             return Err(AgentLoadError::io(
@@ -343,10 +337,7 @@ fn load_directory_with(
             Ok(e) => e,
             Err(_) => continue, // skip unreadable entries
         };
-        let Some(ft) = entry.file_type() else {
-            continue;
-        };
-        if ft.is_dir() {
+        if entry.file_type().is_none_or(|ft| ft.is_dir()) {
             continue;
         }
 
@@ -358,29 +349,13 @@ fn load_directory_with(
 
         #[cfg(windows)]
         let rel_path = rel_path.replace('\\', "/");
-        #[cfg(not(windows))]
-        let rel_path = rel_path.into_owned();
 
-        if !matches_agent_pattern(&rel_path) {
-            continue;
+        if let Some(name) = agent_name(&rel_path) {
+            on_match(path, name);
         }
-
-        let name = match derive_agent_name_from_rel(&rel_path) {
-            Some(n) => n,
-            None => continue,
-        };
-
-        on_match(path, name.as_str())?;
     }
 
     Ok(())
-}
-
-/// Checks if a relative path matches `agent/**/*.md` or `agents/**/*.md`.
-fn matches_agent_pattern(rel_path: &str) -> bool {
-    let is_agent_dir = rel_path.starts_with("agent/") || rel_path.starts_with("agents/");
-    let is_md_file = rel_path.ends_with(".md");
-    is_agent_dir && is_md_file
 }
 
 /// Derives agent name from relative path.
@@ -391,22 +366,12 @@ fn matches_agent_pattern(rel_path: &str) -> bool {
 /// - `agent/test.md` -> `"test"`
 /// - `agents/nested/deep.md` -> `"nested/deep"`
 /// - `agent/.md` -> `None` (empty name)
-fn derive_agent_name_from_rel(rel_path: &str) -> Option<String> {
-    let without_prefix = rel_path
+fn agent_name(rel_path: &str) -> Option<&str> {
+    let name = rel_path
         .strip_prefix("agent/")
-        .or_else(|| rel_path.strip_prefix("agents/"))
-        .unwrap_or(rel_path);
-
-    let name = without_prefix
-        .strip_suffix(".md")
-        .unwrap_or(without_prefix)
-        .to_string();
-
-    if name.is_empty() {
-        None
-    } else {
-        Some(name)
-    }
+        .or_else(|| rel_path.strip_prefix("agents/"))?
+        .strip_suffix(".md")?;
+    (!name.is_empty()).then_some(name)
 }
 
 #[cfg(test)]
@@ -431,17 +396,7 @@ mod tests {
         write!(file, "{}", content).unwrap();
     }
 
-    #[rstest]
-    #[case::agent_directory("agent/test.md", true)] // top-level agent/ path
-    #[case::agents_directory("agents/test.md", true)] // top-level agents/ path
-    #[case::nested_agent("agent/nested/deep.md", true)] // nested under agent/
-    #[case::nested_agents("agents/nested/deep.md", true)] // nested under agents/
-    #[case::wrong_directory("other/test.md", false)] // non-agent directory
-    #[case::wrong_extension("agent/test.txt", false)] // non-.md extension
-    #[case::wrong_prefix("notagen/test.md", false)] // similar prefix but not agent/
-    fn agent_path_pattern_matching(#[case] rel_path: &str, #[case] expected: bool) {
-        assert_eq!(matches_agent_pattern(rel_path), expected);
-    }
+    // ── Agent discovery ───────────────────────────────────────────────────────
 
     #[rstest]
     #[case::agent_directory("agent/test.md", Some("test"))] // strips agent/ prefix
@@ -450,11 +405,21 @@ mod tests {
     #[case::deep_nested("agents/foo/bar/baz.md", Some("foo/bar/baz"))] // deep nesting under agents/
     #[case::empty_name_agent("agent/.md", None)] // empty stem → no name
     #[case::empty_name_agents("agents/.md", None)] // empty stem → no name
-    fn extracts_agent_name_from_rel_path(#[case] rel_path: &str, #[case] expected: Option<&str>) {
-        assert_eq!(
-            derive_agent_name_from_rel(rel_path),
-            expected.map(|s| s.to_string())
-        );
+    #[case::wrong_directory("other/test.md", None)]
+    #[case::wrong_extension("agent/test.txt", None)]
+    #[case::wrong_prefix("notagen/test.md", None)]
+    fn discovery_should_recognize_agent_paths(
+        #[case] rel_path: &str,
+        #[case] expected: Option<&str>,
+    ) {
+        // Arrange
+        // Paths are relative to the search root.
+
+        // Act
+        let name = agent_name(rel_path);
+
+        // Assert
+        assert_eq!(name, expected);
     }
 
     #[test]

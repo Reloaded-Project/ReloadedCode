@@ -33,12 +33,12 @@ where
     /// Creates a new Task tool for one caller and its callable targets.
     pub(crate) fn new(
         caller_name: impl Into<Box<str>>,
-        targets: Vec<TaskTargetSummary>,
+        targets: &[TaskTargetSummary],
         handle: TaskHandle<C>,
     ) -> Self {
         Self {
             caller_name: caller_name.into(),
-            definition: task_tool_definition(&targets),
+            definition: task_tool_definition(targets),
             handle,
         }
     }

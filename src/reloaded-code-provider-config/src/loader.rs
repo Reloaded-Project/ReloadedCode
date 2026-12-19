@@ -1,11 +1,8 @@
-//! Builder that collects config sources, merges them, and produces catalog inputs.
+//! Merges provider settings from YAML files and programmatic entries.
 //!
-//! Use [`ProviderConfigLoader`] to assemble config sources (YAML files and
-//! programmatic entries), then call [`ProviderConfigLoader::load()`] to merge
-//! and validate them into a [`LoadedProviderConfig`]. Finally, call
-//! [`LoadedProviderConfig::to_catalog_sources()`] to obtain the
-//! `(Vec<ProviderSource>, Vec<ProviderModelSource>)` pair. The model catalog
-//! consumes this pair.
+//! - [`ProviderConfigLoader`] collects and validates sources in order.
+//! - [`LoadedProviderConfig`] supplies the merged entries to the model catalog.
+//! - [`default_config_paths`] finds user and project settings.
 
 use crate::api_type::{api_type_from_str, DEFAULT_API_TYPE};
 use crate::config::ProviderConfig;
@@ -23,16 +20,8 @@ const PROJECT_LOCAL_DIR: &str = ".reloaded";
 
 /// Merged, validated provider configuration ready for catalog conversion.
 ///
-/// Call [`Self::to_catalog_sources()`] to obtain `Result<(Vec<ProviderSource>, Vec<ProviderModelSource>), ProviderConfigError>`
-/// that can be passed directly to [`ModelCatalog::build()`].
-///
-/// The map keys are user-chosen provider identifiers (e.g., `"my-llm"`,
-/// `"local-ollama"`) that become [`ProviderSource::provider_key`] values in
-/// the catalog. These are distinct from the provider names in the
-/// pre-bundled catalog (hosted at models.dev) - they are custom providers
-/// defined by the user.
-///
-/// [`ModelCatalog::build()`]: reloaded_code_core::models::ModelCatalog::build
+/// Custom keys such as `local-ollama` become [`ProviderSource::provider_key`]
+/// values in the catalog.
 #[derive(Debug)]
 pub struct LoadedProviderConfig {
     /// Merged provider entries keyed by user-chosen provider identifier.
@@ -146,34 +135,25 @@ impl LoadedProviderConfig {
 impl ProviderConfigLoader {
     /// Creates a loader pre-loaded with conventional config file paths.
     ///
-    /// Calls [`default_config_paths()`] and adds each existing path as a
-    /// source. Your application must call [`Self::load()`] explicitly.
-    ///
     /// # Returns
+    /// A loader with the existing files from [`default_config_paths()`].
     ///
-    /// - `Ok(Self)`: A loader with conventional file sources appended.
-    ///
-    /// Equivalent to:
-    ///
-    /// ```rust,no_run
-    /// use reloaded_code_provider_config::{ProviderConfigLoader, default_config_paths};
-    /// fn example() -> Result<(), Box<dyn std::error::Error>> {
-    /// let mut loader = ProviderConfigLoader::new();
-    /// for path in default_config_paths() {
-    ///     loader.add_path(&path)?;
-    /// }
-    /// Ok(())
-    /// }
-    /// ```
+    /// # Errors
+    /// Propagates errors from [`Self::add_path`].
+    /// File reads and validation happen in [`Self::load`].
     pub fn with_default_paths() -> Result<Self, ProviderConfigError> {
         let mut loader = Self::new();
         for path in default_config_paths() {
             loader.add_path(&path)?;
         }
+
         Ok(loader)
     }
 
     /// Creates an empty loader with no sources.
+    ///
+    /// # Returns
+    /// A loader ready to accept files or individual providers.
     pub fn new() -> Self {
         Self {
             sources: Vec::new(),
@@ -192,6 +172,10 @@ impl ProviderConfigLoader {
     /// # Returns
     ///
     /// - `Ok(&mut Self)`: The loader, for chaining.
+    ///
+    /// # Errors
+    /// Registering a path is infallible.
+    /// [`Self::load`] reports file errors.
     pub fn add_path(&mut self, path: impl AsRef<Path>) -> Result<&mut Self, ProviderConfigError> {
         self.sources
             .push(ConfigSource::File(path.as_ref().to_path_buf()));
@@ -200,14 +184,12 @@ impl ProviderConfigLoader {
 
     /// Adds a programmatic provider entry.
     ///
-    /// Programmatic entries participate in merge order just like file-based
-    /// sources. The loader appends each entry to the source list.
+    /// # Arguments
+    /// - `key`: custom identifier used in `key/model` lookups.
+    /// - `config`: complete settings for this provider.
     ///
-    /// The `key` is a user-chosen provider identifier (e.g., `"my-llm"`,
-    /// `"local-ollama"`). It becomes the [`ProviderSource::provider_key`] in
-    /// the catalog and is used for model lookups as `"{key}/{model}"`.
-    /// These keys are custom provider identifiers, not the provider names in
-    /// the pre-bundled catalog (hosted at models.dev).
+    /// # Returns
+    /// The loader, for chaining.
     pub fn add_provider(&mut self, key: &str, config: ProviderConfig) -> &mut Self {
         self.sources.push(ConfigSource::Programmatic {
             key: key.to_string(),
@@ -216,8 +198,9 @@ impl ProviderConfigLoader {
         self
     }
 
-    /// Reads all sources, validates them, and merges into a single config.
+    /// Merges the sources in order, then validates the result.
     ///
+    /// # Returns
     /// Later sources override earlier ones per-provider-key.
     ///
     /// # Errors
@@ -234,7 +217,7 @@ impl ProviderConfigLoader {
         let mut merged: IndexMap<String, ProviderConfig> = IndexMap::new();
 
         for source in self.sources {
-            let providers = match source {
+            match source {
                 ConfigSource::File(path) => {
                     let contents = std::fs::read_to_string(&path).map_err(|e| {
                         ProviderConfigError::FileRead {
@@ -244,18 +227,12 @@ impl ProviderConfigLoader {
                     })?;
                     let parsed: IndexMap<String, ProviderConfig> = serde_yaml::from_str(&contents)
                         .map_err(|e| ProviderConfigError::YamlParse { path, source: e })?;
-                    parsed
+                    merged.extend(parsed);
                 }
                 ConfigSource::Programmatic { key, config } => {
-                    let mut map = IndexMap::new();
-                    map.insert(key, config);
-                    map
+                    // Later source wins: full replacement, no deep merge.
+                    merged.insert(key, config);
                 }
-            };
-
-            for (key, config) in providers {
-                // Later source wins: full replacement, no deep merge.
-                merged.insert(key, config);
             }
         }
 
@@ -264,16 +241,12 @@ impl ProviderConfigLoader {
             // Validate api_type first so UnrecognizedApiType surfaces before
             // MissingField(api_url); otherwise an invalid api_type resolves to
             // Unknown (≠ Ollama) and the api_url check fires incorrectly.
-            let provider_type =
-                api_type_from_str(config.api_type.as_deref().unwrap_or(DEFAULT_API_TYPE));
+            let api_type = config.api_type.as_deref().unwrap_or(DEFAULT_API_TYPE);
+            let provider_type = api_type_from_str(api_type);
             if provider_type == ProviderType::Unknown {
                 return Err(ProviderConfigError::UnrecognizedApiType {
                     provider_key: key.clone(),
-                    value: config
-                        .api_type
-                        .as_deref()
-                        .unwrap_or(DEFAULT_API_TYPE)
-                        .to_string(),
+                    value: api_type.to_string(),
                 });
             }
             // api_url is required for non-Ollama providers.
@@ -662,12 +635,15 @@ mod tests {
     }
 
     #[test]
-    fn default_config_paths_returns_empty_when_no_files_exist() {
-        // In a temp directory with no config files, default_config_paths()
-        // should return an empty vector (project-local path doesn't exist).
-        // This test is inherently environment-dependent, so we only verify
-        // the function doesn't panic and returns a Vec.
-        let _paths = default_config_paths();
+    fn discovery_should_only_return_existing_paths() {
+        // Arrange
+        // The user's config directory may contain real files.
+
+        // Act
+        let paths = default_config_paths();
+
+        // Assert
+        assert!(paths.iter().all(|path| path.exists()));
     }
 
     #[test]

@@ -237,16 +237,14 @@ where
     ) -> Result<Self, CreateSandboxError> {
         let (profile, sandbox_tmpdir) =
             reloaded_code_bubblewrap::create_temp_sandbox(&workspace_root, preset)?;
-        Ok(Self {
-            context: Arc::new(TaskBuildContext::new_with_sandbox(
-                runtime,
-                model_catalog,
-                credentials,
-                workspace_root,
-                profile,
-                Some(sandbox_tmpdir),
-            )),
-        })
+        Ok(Self::new_with_sandbox(
+            runtime,
+            model_catalog,
+            credentials,
+            workspace_root,
+            profile,
+            Some(sandbox_tmpdir),
+        ))
     }
 
     /// Builds a runnable SerdesAI agent for the named catalog entry.
@@ -635,14 +633,14 @@ where
 impl<'a> RunExecutor for SerdesRunExecutor<'a> {
     fn execute<'b>(&'b self, _ctx: &'b HookRunContext<'b>, config: RunConfig) -> RunHookFuture<'b> {
         let agent = self.agent;
-        let mut prompt = self.prompt.clone();
 
         // Config sections render textually before the prompt: system
         // prompt first, then preamble messages in configured order,
         // then the original prompt.
-        if let Some(head) = run_config_head(&config) {
-            prompt = format!("{head}{SECTION_SEPARATOR}{prompt}");
-        }
+        let prompt = match run_config_head(&config) {
+            Some(head) => format!("{head}{SECTION_SEPARATOR}{}", self.prompt),
+            None => self.prompt.clone(),
+        };
 
         let error = Arc::clone(&self.error);
         let run_options = run_options_with_overrides(agent, config.model_settings_overrides);
@@ -665,13 +663,12 @@ impl<'a> RunExecutor for SerdesRunExecutor<'a> {
                     return Err(projection);
                 }
             };
-            let content = response.output().to_string();
             let usage = RunUsage {
                 prompt_tokens: response.usage.request_tokens,
                 completion_tokens: response.usage.response_tokens,
             };
             Ok(RunOutput {
-                content,
+                content: response.output,
                 reason: EndReason::Completed,
                 usage,
             })

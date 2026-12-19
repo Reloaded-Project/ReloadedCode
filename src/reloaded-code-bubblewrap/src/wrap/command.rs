@@ -5,7 +5,7 @@
 //! `bwrap` argv prefix and produces a [`LinuxBwrapWrappedCommand`] ready for
 //! execution.
 
-use crate::profile::validation::validate_optional_directory_path;
+use crate::profile::validation::validate_directory_path;
 use crate::profile::Profile;
 use crate::LinuxBwrapError;
 use std::borrow::Cow;
@@ -33,27 +33,39 @@ impl<'a> LinuxBwrapWrappedCommand<'a> {
         self.program
     }
 
-    /// Returns the number of argv entries that will be passed to `bwrap`.
+    /// Counts the arguments passed to `bwrap`.
+    ///
+    /// # Returns
+    /// The argument count, excluding the program name.
     #[inline]
     pub fn arg_count(&self) -> usize {
-        self.static_args.len() + 6
+        self.static_args.len() + self.tail().len()
     }
 
     /// Returns the complete argv iterator to pass to `bwrap`.
     ///
     /// Pass each element to `std::process::Command::args` (or equivalent).
+    ///
+    /// # Returns
+    /// The profile arguments followed by the command.
     /// The tail is always `--chdir <cwd> -- <shell> -c <command>`.
     #[inline]
     pub fn args(&self) -> impl Iterator<Item = &OsStr> + Clone + '_ {
         self.static_args
             .iter()
             .map(OsString::as_os_str)
-            .chain(Some(OsStr::new("--chdir")))
-            .chain(Some(self.sandbox_cwd.as_os_str()))
-            .chain(Some(OsStr::new("--")))
-            .chain(Some(self.shell.as_os_str()))
-            .chain(Some(OsStr::new("-c")))
-            .chain(Some(OsStr::new(self.command)))
+            .chain(self.tail())
+    }
+
+    fn tail(&self) -> [&OsStr; 6] {
+        [
+            OsStr::new("--chdir"),
+            self.sandbox_cwd.as_os_str(),
+            OsStr::new("--"),
+            self.shell.as_os_str(),
+            OsStr::new("-c"),
+            OsStr::new(self.command),
+        ]
     }
 }
 
@@ -93,15 +105,11 @@ fn resolve_sandbox_cwd<'a>(
 ) -> Result<Cow<'a, Path>, LinuxBwrapError> {
     if let Some(dir) = workdir {
         if !profile.is_prevalidated_workdir(dir) {
-            validate_workdir(Some(dir))?;
+            validate_directory_path(dir, "working directory")?;
         }
     }
-    profile.map_workdir_to_sandbox(workdir)
-}
 
-/// Rejects non-absolute or non-existent working directories.
-fn validate_workdir(workdir: Option<&Path>) -> Result<(), LinuxBwrapError> {
-    validate_optional_directory_path(workdir, "working directory")
+    profile.map_workdir_to_sandbox(workdir)
 }
 
 #[cfg(test)]

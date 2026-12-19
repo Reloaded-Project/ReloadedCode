@@ -9,6 +9,7 @@ use globset::Glob;
 use ignore::WalkBuilder;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::path::PathBuf;
 use std::time::SystemTime;
 
 /// Output from glob file matching.
@@ -142,8 +143,8 @@ pub fn glob_files<R: PathResolver>(
     // Compile the glob pattern once for repeated matching.
     let matcher = Glob::new(&request.pattern)?.compile_matcher();
 
-    let mut entries: Vec<(std::path::PathBuf, SystemTime)> = Vec::new();
-    let mut errors: Vec<String> = Vec::with_capacity(8);
+    let mut entries = Vec::new();
+    let mut errors = Vec::new();
 
     // Walk the directory tree, honouring .gitignore at every level.
     let walker = WalkBuilder::new(&path)
@@ -214,20 +215,22 @@ pub fn glob_files<R: PathResolver>(
         entries.push((rel_path.to_path_buf(), mtime));
     }
 
-    let total = entries.len();
-    let truncated = total > limit;
+    let truncated = entries.len() > limit;
 
     // Sort newest-first; break ties by path. Partial-sort when over limit
     // to avoid ordering entries that will be discarded.
-    if total <= limit {
-        entries.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    } else {
-        entries.select_nth_unstable_by(limit - 1, |a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        entries[..limit].sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let newest_first = |a: &(PathBuf, SystemTime), b: &(PathBuf, SystemTime)| {
+        b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0))
+    };
+    if truncated {
+        entries.select_nth_unstable_by(limit - 1, newest_first);
+        entries.truncate(limit);
     }
 
+    entries.sort_unstable_by(newest_first);
+
     // Build the final list of normalised relative paths.
-    let files: Vec<String> = entries[..limit.min(total)]
+    let files: Vec<String> = entries
         .iter()
         .map(|(p, _)| normalize_path(p).into_owned())
         .collect();

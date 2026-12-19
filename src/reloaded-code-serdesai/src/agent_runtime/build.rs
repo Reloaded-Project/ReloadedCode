@@ -107,7 +107,7 @@ pub enum AgentBuildError {
 /// Resolved build parameters ready for agent construction.
 pub(super) struct PreparedBuild<'a> {
     /// Agent name for [`AgentBuilder::name`].
-    agent_name: Box<str>,
+    agent_name: &'a str,
 
     /// Concrete SerdesAI model.
     model: BoxedModel,
@@ -117,7 +117,7 @@ pub(super) struct PreparedBuild<'a> {
     model_spec: Box<str>,
 
     /// Agent system prompt template.
-    prompt: Box<str>,
+    prompt: &'a str,
 
     /// Sampling temperature, if specified at agent or defaults level.
     temperature: Option<f64>,
@@ -126,13 +126,13 @@ pub(super) struct PreparedBuild<'a> {
     top_p: Option<f64>,
 
     /// Permission-filtered tool entries to materialise.
-    tools: Vec<ToolCatalogEntry>,
+    tools: &'a [ToolCatalogEntry],
 
     /// Tool settings controlling tool behaviour.
-    tool_settings: AgentToolSettings,
+    tool_settings: &'a AgentToolSettings,
 
     /// Pre-computed callable Task target summaries for the Task tool description.
-    callable_target_summaries: Vec<TaskTargetSummary>,
+    callable_target_summaries: &'a [TaskTargetSummary],
 
     /// Pre-built permission ruleset for tool access control.
     /// None if agent has no permissions (backward compatibility).
@@ -201,10 +201,10 @@ where
     // Suppress unused-variable warning for bash_sandbox in non-feature builds.
     #[cfg(not(all(feature = "linux-bubblewrap", target_os = "linux")))]
     let _ = bash_sandbox;
-    let mut prompt_builder = SystemPromptBuilder::new().system_prompt(prepared.prompt.as_ref());
+    let mut prompt_builder = SystemPromptBuilder::new().system_prompt(prepared.prompt);
     let (todo_read, todo_write, _todo_state) = create_todo_tools();
 
-    builder = builder.name(prepared.agent_name.as_ref());
+    builder = builder.name(prepared.agent_name);
     if let Some(temperature) = prepared.temperature {
         builder = builder.temperature(temperature);
     }
@@ -221,7 +221,7 @@ where
 
     let permission_config = prepared.permission_config;
 
-    for entry in prepared.tools.iter() {
+    for entry in prepared.tools {
         match entry.kind {
             ToolCatalogKind::Read => {
                 let resolver =
@@ -234,7 +234,7 @@ where
                     HookedToolExecutor::new(
                         prompt_builder.track(tool),
                         hooks,
-                        prepared.agent_name.as_ref(),
+                        prepared.agent_name,
                         read_meta::NAME,
                     ),
                 );
@@ -249,7 +249,7 @@ where
                     HookedToolExecutor::new(
                         prompt_builder.track(tool),
                         hooks,
-                        prepared.agent_name.as_ref(),
+                        prepared.agent_name,
                         write_meta::NAME,
                     ),
                 );
@@ -264,7 +264,7 @@ where
                     HookedToolExecutor::new(
                         prompt_builder.track(tool),
                         hooks,
-                        prepared.agent_name.as_ref(),
+                        prepared.agent_name,
                         edit_meta::NAME,
                     ),
                 );
@@ -280,7 +280,7 @@ where
                     HookedToolExecutor::new(
                         prompt_builder.track(tool),
                         hooks,
-                        prepared.agent_name.as_ref(),
+                        prepared.agent_name,
                         glob_meta::NAME,
                     ),
                 );
@@ -297,7 +297,7 @@ where
                     HookedToolExecutor::new(
                         prompt_builder.track(tool),
                         hooks,
-                        prepared.agent_name.as_ref(),
+                        prepared.agent_name,
                         grep_meta::NAME,
                     ),
                 );
@@ -317,7 +317,7 @@ where
                     HookedToolExecutor::new(
                         prompt_builder.track(tool),
                         hooks,
-                        prepared.agent_name.as_ref(),
+                        prepared.agent_name,
                         bash_meta::NAME,
                     ),
                 );
@@ -330,7 +330,7 @@ where
                     HookedToolExecutor::new(
                         prompt_builder.track(tool),
                         hooks,
-                        prepared.agent_name.as_ref(),
+                        prepared.agent_name,
                         webfetch_meta::NAME,
                     ),
                 );
@@ -341,7 +341,7 @@ where
                     HookedToolExecutor::new(
                         prompt_builder.track(todo_read.clone()),
                         hooks,
-                        prepared.agent_name.as_ref(),
+                        prepared.agent_name,
                         todo_read_meta::NAME,
                     ),
                 );
@@ -352,7 +352,7 @@ where
                     HookedToolExecutor::new(
                         prompt_builder.track(todo_write.clone()),
                         hooks,
-                        prepared.agent_name.as_ref(),
+                        prepared.agent_name,
                         todo_write_meta::NAME,
                     ),
                 );
@@ -362,8 +362,8 @@ where
                     && !prepared.callable_target_summaries.is_empty()
                 {
                     let tool = TaskTool::new(
-                        prepared.agent_name.as_ref(),
-                        prepared.callable_target_summaries.clone(),
+                        prepared.agent_name,
+                        prepared.callable_target_summaries,
                         (*task_handle).clone(),
                     );
                     builder = builder.tool_with_executor(
@@ -371,7 +371,7 @@ where
                         HookedToolExecutor::new(
                             prompt_builder.track(tool),
                             hooks,
-                            prepared.agent_name.as_ref(),
+                            prepared.agent_name,
                             task_meta::NAME,
                         ),
                     );
@@ -422,12 +422,7 @@ where
                     Box::new(crate::agent_ext::DynToolAsExecutor(Box::new(tool_adapter)));
                 builder = builder.tool_with_executor(
                     serdes_definition,
-                    HookedToolExecutor::from_dyn(
-                        executor,
-                        hooks,
-                        prepared.agent_name.as_ref(),
-                        tool_name,
-                    ),
+                    HookedToolExecutor::from_dyn(executor, hooks, prepared.agent_name, tool_name),
                 );
             }
             _ => {
@@ -458,11 +453,10 @@ where
         .ok_or_else(|| AgentBuildError::UnknownAgent { name: name.into() })?;
     let resolved = resolve_model(model_catalog, runtime.defaults(), agent)?;
     let serdes_model = build_serdes_model(model_catalog, &resolved, credentials)?;
-    let tools = runtime.allowed_tools(name).to_vec();
     let callable_target_summaries = if with_summaries {
-        runtime.summarize_callable_targets(name).to_vec()
+        runtime.summarize_callable_targets(name)
     } else {
-        Vec::new()
+        &[]
     };
 
     let permission = runtime
@@ -470,17 +464,17 @@ where
         .filter(|ruleset| !ruleset.is_empty());
 
     Ok(PreparedBuild {
-        agent_name: agent.name.clone(),
+        agent_name: &agent.name,
         model: serdes_model.model,
         model_spec: serdes_model.spec,
-        prompt: agent.prompt.clone(),
+        prompt: &agent.prompt,
         temperature: agent
             .temperature
             .or(runtime.defaults().temperature)
             .map(f64::from),
         top_p: agent.top_p.or(runtime.defaults().top_p).map(f64::from),
-        tools,
-        tool_settings: agent.tool_settings.clone(),
+        tools: runtime.allowed_tools(name),
+        tool_settings: &agent.tool_settings,
         callable_target_summaries,
         permission,
         permission_config: &agent.permission,
@@ -533,7 +527,9 @@ fn build_webfetch_settings(
 mod tests {
     use super::AgentBuildError;
     use super::{attach_standard_tools, prepare_build};
-    use crate::agent_runtime::test_stubs::{agent, allow_tools, catalog, credentials};
+    use crate::agent_runtime::test_stubs::{
+        SerdesTestFactory, agent, allow_tools, catalog, credentials,
+    };
     use ahash::AHashMap;
     use indexmap::IndexMap;
     use reloaded_code_agents::{
@@ -940,8 +936,6 @@ mod tests {
 
     #[test]
     fn build_attaches_custom_tool_with_prompt() -> TestResult {
-        use crate::agent_runtime::test_stubs::SerdesTestFactory;
-
         let runtime = custom_tool_runtime(
             "pinger",
             "ping",
