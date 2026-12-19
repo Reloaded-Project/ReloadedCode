@@ -114,12 +114,13 @@ pub async fn edit_file<R: PathResolver>(
     if request.old_string.is_empty() {
         return Err(EditError::EmptyOldString);
     }
+
     if request.old_string == request.new_string {
         return Err(EditError::IdenticalStrings);
     }
 
     let path = resolver.resolve(&request.file_path)?;
-    let content = fs::read_to_string(&path).await?;
+    let mut content = fs::read_to_string(&path).await?;
 
     let (new_content, replacement_count) = if request.replace_all {
         // Single-pass: build the result string while counting every match.
@@ -139,39 +140,32 @@ pub async fn edit_file<R: PathResolver>(
         result.push_str(&content[last_end..]);
         (result, count)
     } else {
-        // Fast path for single replacement: find the first match, then check for a second to detect ambiguity.
-        let needle_len = request.old_string.len();
-        let Some(first_idx) = content.find(&request.old_string) else {
-            return Err(EditError::NotFound);
-        };
-        // E.g. "aa" in "aaa": two overlapping occurrences starting at 0 and 1.
-        if content[first_idx + 1..].contains(&request.old_string) {
+        let start = content
+            .find(&request.old_string)
+            .ok_or(EditError::NotFound)?;
+
+        // Advance one character to catch overlaps: "aa" starts at 0 and 1 in "aaa".
+        let next = content.ceil_char_boundary(start + 1);
+        if content[next..].contains(&request.old_string) {
             return Err(EditError::AmbiguousMatch);
         }
-        // Build the edited string directly from slices to avoid rescanning.
-        let tail_start = first_idx + needle_len;
-        let mut replaced =
-            String::with_capacity(content.len() - needle_len + request.new_string.len());
-        replaced.push_str(&content[..first_idx]);
-        replaced.push_str(&request.new_string);
-        replaced.push_str(&content[tail_start..]);
-        (replaced, 1)
+
+        content.replace_range(start..start + request.old_string.len(), &request.new_string);
+        (content, 1)
     };
 
     fs::write(&path, &new_content).await?;
 
-    let mut msg = String::with_capacity(38);
-    let _ = core::fmt::write(
-        &mut msg,
-        core::format_args!("Successfully replaced {} occurrence(s)", replacement_count),
-    );
-    Ok(msg)
+    Ok(format!(
+        "Successfully replaced {replacement_count} occurrence(s)"
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::path::AbsolutePathResolver;
+    use rstest::rstest;
     use std::io::Write;
     use tempfile::NamedTempFile;
 
@@ -182,27 +176,39 @@ mod tests {
         file
     }
 
-    #[maybe_async::test(feature = "blocking", async(feature = "tokio", tokio::test))]
-    async fn single_replacement_succeeds() {
-        let file = create_temp_file("hello world");
-        let resolver = AbsolutePathResolver;
+    #[maybe_async::maybe_async]
+    #[rstest]
+    #[case::multibyte_single("hello 世界", "世界", "rust", false, "hello rust", 1)]
+    #[case::non_overlapping_bulk("aaa aa", "aa", "b", true, "ba b", 2)]
+    #[cfg_attr(feature = "tokio", tokio::test)]
+    async fn edit_should_replace_and_count_matches(
+        #[case] content: &str,
+        #[case] old: &str,
+        #[case] new: &str,
+        #[case] replace_all: bool,
+        #[case] expected: &str,
+        #[case] count: usize,
+    ) {
+        // Arrange
+        let file = create_temp_file(content);
+        let request = EditRequest {
+            file_path: file.path().to_str().unwrap().into(),
+            old_string: old.into(),
+            new_string: new.into(),
+            replace_all,
+        };
 
-        let result = edit_file(
-            &resolver,
-            EditRequest {
-                file_path: file.path().to_str().unwrap().to_string(),
-                old_string: "world".to_string(),
-                new_string: "rust".to_string(),
-                replace_all: false,
-            },
-            &EditSettings::new(),
-        )
-        .await
-        .unwrap();
+        // Act
+        let result = edit_file(&AbsolutePathResolver, request, &EditSettings::new())
+            .await
+            .unwrap();
 
-        assert!(result.contains("1 occurrence"));
-        let content = std::fs::read_to_string(file.path()).unwrap();
-        assert_eq!(content, "hello rust");
+        // Assert
+        assert_eq!(std::fs::read_to_string(file.path()).unwrap(), expected);
+        assert_eq!(
+            result,
+            format!("Successfully replaced {count} occurrence(s)")
+        );
     }
 
     #[maybe_async::test(feature = "blocking", async(feature = "tokio", tokio::test))]
