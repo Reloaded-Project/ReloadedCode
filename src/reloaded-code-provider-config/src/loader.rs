@@ -133,21 +133,20 @@ impl LoadedProviderConfig {
 }
 
 impl ProviderConfigLoader {
-    /// Creates a loader pre-loaded with conventional config file paths.
+    /// Registers the default config files for [`Self::load`].
     ///
     /// # Returns
     /// A loader with the existing files from [`default_config_paths()`].
     ///
     /// # Errors
-    /// Propagates errors from [`Self::add_path`].
-    /// File reads and validation happen in [`Self::load`].
+    /// [`Self::load`] reports file and validation errors when it reads the configs.
     pub fn with_default_paths() -> Result<Self, ProviderConfigError> {
-        let mut loader = Self::new();
-        for path in default_config_paths() {
-            loader.add_path(&path)?;
-        }
+        let sources = default_config_paths()
+            .into_iter()
+            .map(ConfigSource::File)
+            .collect();
 
-        Ok(loader)
+        Ok(Self { sources })
     }
 
     /// Creates an empty loader with no sources.
@@ -162,20 +161,16 @@ impl ProviderConfigLoader {
 
     /// Adds a YAML config file path to the source list.
     ///
-    /// The file is read and parsed during [`Self::load()`].
-    ///
     /// # Arguments
     ///
-    /// - `path`: Filesystem path to a YAML config file. The loader stores the
-    ///   path without reading the file until [`Self::load()`] is called.
+    /// - `path`: Filesystem path to a YAML config file.
     ///
     /// # Returns
     ///
     /// - `Ok(&mut Self)`: The loader, for chaining.
     ///
     /// # Errors
-    /// Registering a path is infallible.
-    /// [`Self::load`] reports file errors.
+    /// [`Self::load`] reports unreadable files and invalid YAML.
     pub fn add_path(&mut self, path: impl AsRef<Path>) -> Result<&mut Self, ProviderConfigError> {
         self.sources
             .push(ConfigSource::File(path.as_ref().to_path_buf()));
