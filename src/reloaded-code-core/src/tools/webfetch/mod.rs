@@ -1,13 +1,21 @@
-//! Web content fetching operation.
+//! Fetches web content within the caller's time and size limits.
+//!
+//! - [`fetch_url`] downloads and formats a response.
+//! - [`WebFetchRequest`] specifies the URL and optional timeout.
+//! - [`WebFetchSettings`] sets limits for the request.
+//! - [`WebFetchOutput`] holds the formatted content and original byte count.
 
 use crate::error::{ToolError, ToolResult};
 use crate::tool_metadata::webfetch as webfetch_meta;
-use crate::util::MIN_TIMEOUT_MS;
+use crate::util::{MIN_LIMIT, MIN_TIMEOUT_MS};
 #[cfg(all(feature = "blocking", not(feature = "tokio")))]
 pub use blocking_impl::fetch_url;
+use core::time::Duration;
 use html_to_markdown_rs::{
     convert, ConversionOptions, ConversionResult, PreprocessingOptions, PreprocessingPreset,
 };
+use reqwest::header::{HeaderMap, CONTENT_TYPE};
+use reqwest::StatusCode;
 use serde::Deserialize;
 use serde_json::Value;
 #[cfg(feature = "tokio")]
@@ -17,6 +25,13 @@ pub use tokio_impl::fetch_url;
 mod blocking_impl;
 #[cfg(feature = "tokio")]
 mod tokio_impl;
+
+struct ResponseBody<'a> {
+    url: &'a str,
+    limit: usize,
+    content_type: String,
+    bytes: Vec<u8>,
+}
 
 /// Result from URL fetch operation.
 #[derive(Debug, Clone)]
@@ -56,6 +71,79 @@ pub struct WebFetchSettings {
     max_response_size: usize,
 }
 
+impl<'a> ResponseBody<'a> {
+    fn new(
+        url: &'a str,
+        limit: usize,
+        status: StatusCode,
+        headers: &HeaderMap,
+        content_length: Option<u64>,
+    ) -> ToolResult<Self> {
+        // Skip the body on HTTP errors.
+        if !status.is_success() {
+            return Err(ToolError::Http(format!("HTTP {status} for {url}")));
+        }
+
+        // Check Content-Length before allocating.
+        let len = content_length.unwrap_or(0);
+        let capacity = usize::try_from(len).map_err(|_| {
+            ToolError::Http(format!(
+                "Content-Length {len} exceeds platform limits for {url}"
+            ))
+        })?;
+        check_size(capacity, url, limit)?;
+
+        // Default to plain text.
+        let content_type = headers
+            .get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("text/plain")
+            .to_owned();
+
+        Ok(Self {
+            url,
+            limit,
+            content_type,
+            bytes: Vec::with_capacity(capacity),
+        })
+    }
+
+    fn append(&mut self, chunk: &[u8]) -> ToolResult<()> {
+        // Content-Length can be missing or wrong.
+        let current_len = self.bytes.len();
+        let new_len = current_len
+            .checked_add(chunk.len())
+            .ok_or_else(|| ToolError::Http(format!("Response size overflow for {}", self.url)))?;
+        check_size(new_len, self.url, self.limit)?;
+
+        self.bytes.extend_from_slice(chunk);
+        Ok(())
+    }
+
+    fn finish(self) -> WebFetchOutput {
+        // Count bytes before formatting.
+        let byte_length = self.bytes.len();
+        let content_type = self.content_type;
+
+        // Format HTML and JSON.
+        let content = if content_type.contains("text/html") {
+            html_to_markdown(&String::from_utf8_lossy(&self.bytes))
+        } else if content_type.contains("application/json") {
+            format_json(&String::from_utf8_lossy(&self.bytes))
+        } else {
+            // Valid UTF-8 needs no copy.
+            String::from_utf8(self.bytes)
+                .unwrap_or_else(|err| String::from_utf8_lossy(err.as_bytes()).into_owned())
+        };
+
+        WebFetchOutput {
+            content,
+            content_type,
+            byte_length,
+        }
+    }
+}
+
 impl WebFetchRequest {
     /// Parses a raw JSON tool payload into a webfetch request.
     ///
@@ -68,6 +156,28 @@ impl WebFetchRequest {
 }
 
 impl WebFetchSettings {
+    fn timeout(self, requested_ms: Option<u32>) -> ToolResult<Duration> {
+        let ms = requested_ms.unwrap_or(self.default_timeout_ms);
+        if ms == 0 {
+            return Err(ToolError::validation_for(
+                "timeout_ms",
+                "timeout_ms must be at least 1",
+            ));
+        }
+
+        if ms > self.max_timeout_ms {
+            return Err(ToolError::validation_for(
+                "timeout_ms",
+                format!(
+                    "timeout_ms exceeds maximum allowed value of {}",
+                    self.max_timeout_ms
+                ),
+            ));
+        }
+
+        Ok(Duration::from_millis(ms.into()))
+    }
+
     /// Creates valid webfetch settings with the standard timeout and size limits.
     #[must_use]
     pub const fn new() -> Self {
@@ -139,7 +249,6 @@ impl WebFetchSettings {
     ///
     /// [`MIN_LIMIT`]: crate::util::MIN_LIMIT
     pub fn with_max_response_size(mut self, max_response_size: usize) -> ToolResult<Self> {
-        use crate::util::MIN_LIMIT;
         if max_response_size < MIN_LIMIT {
             return Err(ToolError::validation_for(
                 "max_response_size",
@@ -219,7 +328,7 @@ pub fn html_to_markdown(html: &str) -> String {
 }
 
 /// Categorises reqwest errors into appropriate [`ToolError`] variants.
-pub(crate) fn categorize_reqwest_error(e: reqwest::Error, url: &str) -> ToolError {
+fn categorize_reqwest_error(e: reqwest::Error, url: &str) -> ToolError {
     if e.is_timeout() {
         ToolError::Timeout(format!("Request timed out for {}", url))
     } else if e.is_connect() {
@@ -233,7 +342,7 @@ pub(crate) fn categorize_reqwest_error(e: reqwest::Error, url: &str) -> ToolErro
 
 /// Returns an error if the response size exceeds the maximum.
 #[inline]
-pub(crate) fn check_size(len: usize, url: &str, max_size: usize) -> ToolResult<()> {
+fn check_size(len: usize, url: &str, max_size: usize) -> ToolResult<()> {
     if len > max_size {
         return Err(ToolError::Http(format!(
             "Response too large: {} bytes (max {}) for {}",
@@ -241,17 +350,6 @@ pub(crate) fn check_size(len: usize, url: &str, max_size: usize) -> ToolResult<(
         )));
     }
     Ok(())
-}
-
-/// Processes raw response content based on content type.
-pub(crate) fn process_content(raw_content: &str, content_type: &str) -> String {
-    if content_type.contains("text/html") {
-        html_to_markdown(raw_content)
-    } else if content_type.contains("application/json") {
-        format_json(raw_content)
-    } else {
-        raw_content.to_owned()
-    }
 }
 
 fn ensure_timeouts(default_timeout_ms: u32, max_timeout_ms: u32) -> ToolResult<()> {
@@ -350,5 +448,25 @@ mod tests {
     fn check_size_fails_for_large_content() {
         let max_size = 5 * 1024 * 1024;
         assert!(check_size(max_size + 1, "http://example.com", max_size).is_err());
+    }
+
+    // ── Response limits ───────────────────────────────────────────────────────
+
+    #[test]
+    fn response_should_check_each_chunk_without_a_length() {
+        // Arrange
+        let mut body =
+            ResponseBody::new("test", 3, StatusCode::OK, &HeaderMap::new(), None).unwrap();
+        body.append(b"ab").unwrap();
+
+        // Act
+        body.append(&[0xff]).unwrap(); // <- invalid UTF-8 at the byte limit
+        let excess = body.append(b"c"); // <- one byte over
+        let result = body.finish();
+
+        // Assert
+        assert!(matches!(excess, Err(ToolError::Http(_)))); // <- rejected before copying
+        assert_eq!(result.content, "ab\u{fffd}");
+        assert_eq!(result.byte_length, 3);
     }
 }

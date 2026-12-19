@@ -1,8 +1,7 @@
 //! Tokio-based async web content fetching.
 
-use super::{categorize_reqwest_error, check_size, process_content, WebFetchOutput};
+use super::{categorize_reqwest_error, ResponseBody, WebFetchOutput};
 use crate::error::{ToolError, ToolResult};
-use core::time::Duration;
 
 /// Fetches content from a URL and returns processed content.
 ///
@@ -17,33 +16,19 @@ use core::time::Duration;
 /// - `settings`: Runtime settings that determine the default timeout and the
 ///   maximum allowed timeout and response size.
 ///
-/// # Errors
+/// # Returns
+/// Formatted content, content type and original byte length.
 ///
-/// Returns `ToolError::Validation` if timeout_ms is 0 or exceeds max_timeout_ms.
+/// # Errors
+/// - [`ToolError::Http`] for a failed request, unsuccessful status or oversized body.
+/// - [`ToolError::Timeout`] if sending the request times out.
+/// - [`ToolError::Validation`] if the timeout is zero or exceeds the maximum.
 pub async fn fetch_url(
     client: &reqwest::Client,
     request: super::WebFetchRequest,
     settings: super::WebFetchSettings,
 ) -> ToolResult<WebFetchOutput> {
-    let timeout_ms = request.timeout_ms.unwrap_or(settings.default_timeout_ms());
-
-    if timeout_ms == 0 {
-        return Err(ToolError::validation_for(
-            "timeout_ms",
-            "timeout_ms must be at least 1",
-        ));
-    }
-    if timeout_ms > settings.max_timeout_ms() {
-        return Err(ToolError::validation_for(
-            "timeout_ms",
-            format!(
-                "timeout_ms exceeds maximum allowed value of {}",
-                settings.max_timeout_ms()
-            ),
-        ));
-    }
-
-    let timeout = Duration::from_millis(timeout_ms as u64);
+    let timeout = settings.timeout(request.timeout_ms)?;
     let mut response = client
         .get(&request.url)
         .timeout(timeout)
@@ -51,62 +36,24 @@ pub async fn fetch_url(
         .await
         .map_err(|e| categorize_reqwest_error(e, &request.url))?;
 
-    let status = response.status();
-    if !status.is_success() {
-        return Err(ToolError::Http(format!(
-            "HTTP {} for {}",
-            status, request.url
-        )));
-    }
-
-    let content_type = response
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("text/plain")
-        .to_string();
-
-    // Check Content-Length header if available for early rejection and preallocation
-    let content_length = response
-        .content_length()
-        .map(|len| {
-            usize::try_from(len).map_err(|_| {
-                ToolError::Http(format!(
-                    "Content-Length {} exceeds platform limits for {}",
-                    len, request.url
-                ))
-            })
-        })
-        .transpose()?;
-    if let Some(len) = content_length {
-        check_size(len, &request.url, settings.max_response_size())?;
-    }
+    let mut body = ResponseBody::new(
+        &request.url,
+        settings.max_response_size(),
+        response.status(),
+        response.headers(),
+        response.content_length(),
+    )?;
 
     // Stream response body with incremental size checks to avoid memory exhaustion
-    let mut bytes = content_length.map_or_else(Vec::new, Vec::with_capacity);
-    let mut total_len: usize = 0;
-
     while let Some(chunk) = response
         .chunk()
         .await
         .map_err(|e| ToolError::Http(e.to_string()))?
     {
-        total_len = total_len.checked_add(chunk.len()).ok_or_else(|| {
-            ToolError::Http(format!("Response size overflow for {}", request.url))
-        })?;
-        check_size(total_len, &request.url, settings.max_response_size())?;
-        bytes.extend_from_slice(&chunk);
+        body.append(&chunk)?;
     }
 
-    let byte_length = total_len;
-    let raw_content = String::from_utf8_lossy(&bytes);
-    let content = process_content(&raw_content, &content_type);
-
-    Ok(WebFetchOutput {
-        content,
-        content_type,
-        byte_length,
-    })
+    Ok(body.finish())
 }
 
 #[cfg(test)]

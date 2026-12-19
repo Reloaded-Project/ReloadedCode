@@ -1,4 +1,4 @@
-//! Benchmarks for [`AgentRuntime`] task-delegation cache lookups.
+//! Measures the cost of building an agent runtime and looking up delegation targets.
 //!
 //! Measures the cost of [`AgentRuntime::allowed_tools`],
 //! [`AgentRuntime::summarize_callable_targets`], and
@@ -20,17 +20,17 @@ use reloaded_code_core::tool_metadata::{read as read_meta, task as task_meta};
 
 /// Benchmark cached delegation queries against runtimes of 16, 64, and 256 agents.
 ///
-/// Measures four operations:
-/// - **allowed_tools** – full tool-set resolution for the `caller` agent.
-/// - **summaries** – callable-target summary strings for `caller`.
-/// - **can_delegate_hit** – pattern-match hit (`caller` → `review-003`).
-/// - **can_delegate_miss** – pattern-match miss (`caller` → `misc-002`).
+/// The caller has explicit Task rules. The remaining agents use the default target list.
 fn bench_runtime_task_caches(c: &mut Criterion) {
     let mut group = c.benchmark_group("runtime/task_caches");
+    group.throughput(Throughput::Elements(1));
 
     for agent_count in [16_usize, 64, 256] {
+        group.bench_function(BenchmarkId::new("build", agent_count), |b| {
+            b.iter(|| build_runtime(black_box(agent_count)))
+        });
+
         let runtime = build_runtime(agent_count);
-        group.throughput(Throughput::Elements(1));
 
         group.bench_with_input(
             BenchmarkId::new("allowed_tools", agent_count),

@@ -16,7 +16,12 @@ use crate::cache::payload::{catalog_from_cache_payload, encode_cache_payload};
 use crate::catalog::load_cache::load_catalog_from_cache_file_data;
 use crate::catalog::load_result::{CatalogLoadResult, CatalogLoadSource};
 use crate::error::{CatalogError, CatalogResult};
+use core::time::Duration;
+#[cfg(feature = "blocking")]
+use reqwest::blocking::Client;
 use reqwest::header::{ETAG, IF_NONE_MATCH};
+#[cfg(feature = "tokio")]
+use reqwest::Client;
 use reqwest::StatusCode;
 use std::borrow::Cow;
 use std::io::ErrorKind;
@@ -87,49 +92,36 @@ pub(crate) async fn load_catalog_from_url(
     path: &Path,
     url: &str,
 ) -> CatalogResult<CatalogLoadResult> {
-    let mut cache_file = None;
-    let mut cache_error = None;
-    match read_cache_file(path).await {
-        Ok(file) => cache_file = Some(file),
-        Err(CatalogError::Io(error)) if error.kind() == ErrorKind::NotFound => {}
-        Err(error) => cache_error = Some(error),
-    }
+    // A fresh download can replace a broken cache. Keep the error until we need it.
+    let cache = match read_cache_file(path).await {
+        Err(CatalogError::Io(error)) if error.kind() == ErrorKind::NotFound => Ok(None),
+        result => result.map(Some),
+    };
 
-    #[cfg(feature = "tokio")]
-    let client = reqwest::Client::builder()
-        .connect_timeout(core::time::Duration::from_secs(REQUEST_TIMEOUT_SECS))
-        .timeout(core::time::Duration::from_secs(REQUEST_TIMEOUT_SECS))
-        .build()
-        .expect("client builder should not fail with valid config");
-    #[cfg(feature = "blocking")]
-    let client = reqwest::blocking::Client::builder()
-        .connect_timeout(core::time::Duration::from_secs(REQUEST_TIMEOUT_SECS))
-        .timeout(core::time::Duration::from_secs(REQUEST_TIMEOUT_SECS))
+    let timeout = Duration::from_secs(REQUEST_TIMEOUT_SECS);
+    let client = Client::builder()
+        .connect_timeout(timeout)
+        .timeout(timeout)
         .build()
         .expect("client builder should not fail with valid config");
 
     let mut request = client.get(url);
-    if let Some(etag) = cache_file.as_ref().and_then(|file| file.etag_bytes()) {
-        request = request.header(IF_NONE_MATCH, etag);
+    if let Ok(Some(file)) = &cache {
+        if let Some(etag) = file.etag_bytes() {
+            request = request.header(IF_NONE_MATCH, etag);
+        }
     }
 
     let response = match request.send().await {
         Ok(response) => response,
-        Err(error) => {
-            return load_after_request_failure(error, cache_file.as_ref(), cache_error);
-        }
+        Err(error) => return fallback(cache, || CatalogError::Reqwest(error)),
     };
     match response.status() {
         StatusCode::OK => {
-            let response_etag: Option<Vec<u8>> = response
-                .headers()
-                .get(ETAG)
-                .map(|value| value.as_bytes().to_vec());
+            let response_etag = response.headers().get(ETAG).cloned();
             let body = match response.bytes().await {
                 Ok(body) => body,
-                Err(error) => {
-                    return load_after_request_failure(error, cache_file.as_ref(), cache_error);
-                }
+                Err(error) => return fallback(cache, || CatalogError::Reqwest(error)),
             };
             let payload = cache_payload_from_api_json_bytes(body.as_ref())?;
             let payload_encoded = encode_cache_payload(&payload);
@@ -140,7 +132,7 @@ pub(crate) async fn load_catalog_from_url(
             write_cache_file(
                 path,
                 &CacheWriteInput {
-                    etag: response_etag.as_deref(),
+                    etag: response_etag.as_ref().map(|etag| etag.as_bytes()),
                     payload_compressed: &payload_compressed,
                     payload_len_decompressed: payload_encoded.len(),
                 },
@@ -153,30 +145,20 @@ pub(crate) async fn load_catalog_from_url(
             })
         }
         StatusCode::NOT_MODIFIED => {
-            if let Some(cache_file) = cache_file.as_ref() {
-                load_catalog_from_cache_file_data(cache_file, CatalogLoadSource::NotModifiedCache)
-            } else if let Some(error) = cache_error {
-                Err(error)
-            } else {
-                Err(CatalogError::CacheFormat(
-                    "received 304 but no cached payload is available",
-                ))
-            }
+            let file = cache?.ok_or(CatalogError::CacheFormat(
+                "received 304 but no cached payload is available",
+            ))?;
+            load_catalog_from_cache_file_data(&file, CatalogLoadSource::NotModifiedCache)
         }
-        status if is_transient_status(status) => {
-            if let Some(cache_file) = cache_file.as_ref() {
-                load_catalog_from_cache_file_data(cache_file, CatalogLoadSource::FallbackCache)
-            } else if let Some(error) = cache_error {
-                Err(error)
-            } else {
-                Err(CatalogError::Configuration(format!(
-                    "unexpected catalog sync status: {status}",
-                )))
+        status => {
+            let error =
+                || CatalogError::Configuration(format!("unexpected catalog sync status: {status}"));
+            if is_transient_status(status) {
+                return fallback(cache, error);
             }
+
+            Err(error())
         }
-        status => Err(CatalogError::Configuration(format!(
-            "unexpected catalog sync status: {status}",
-        ))),
     }
 }
 
@@ -200,20 +182,12 @@ fn models_dev_api_url() -> Cow<'static, str> {
 ///
 /// Cached data takes precedence over surfacing the request error so callers can
 /// continue with the last known-good catalog when possible.
-fn load_after_request_failure(
-    request_error: reqwest::Error,
-    cache_file: Option<&CacheFileData>,
-    cache_error: Option<CatalogError>,
+fn fallback(
+    cache: CatalogResult<Option<CacheFileData>>,
+    missing: impl FnOnce() -> CatalogError,
 ) -> CatalogResult<CatalogLoadResult> {
-    if let Some(cache_file) = cache_file {
-        return load_catalog_from_cache_file_data(cache_file, CatalogLoadSource::FallbackCache);
-    }
-
-    if let Some(cache_error) = cache_error {
-        return Err(cache_error);
-    }
-
-    Err(CatalogError::Reqwest(request_error))
+    let file = cache?.ok_or_else(missing)?;
+    load_catalog_from_cache_file_data(&file, CatalogLoadSource::FallbackCache)
 }
 
 #[inline]

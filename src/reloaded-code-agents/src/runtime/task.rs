@@ -12,6 +12,19 @@ use reloaded_code_core::tool_metadata::task as task_meta;
 use reloaded_code_core::{ToolCatalogEntry, ToolCatalogKind};
 use std::sync::Arc;
 
+/// Permissions and the tools and targets they expose to one runtime agent.
+#[derive(Debug, Clone)]
+pub(super) struct Caller {
+    /// Rules shared with tool executors.
+    pub(super) permissions: Arc<Ruleset>,
+
+    /// Available tools in catalog order.
+    pub(super) tools: Vec<ToolCatalogEntry>,
+
+    /// Sorted by name for binary search.
+    pub(super) targets: Arc<[TaskTargetSummary]>,
+}
+
 /// Compact metadata used to describe one callable Task target.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaskTargetSummary {
@@ -40,7 +53,10 @@ pub fn summarize_callable_targets(
     catalog: &AgentCatalog,
     caller_name: &str,
 ) -> Result<Vec<TaskTargetSummary>, ExpandError> {
-    Ok(summarize_targets(callable_targets(catalog, caller_name)?))
+    Ok(callable_targets(catalog, caller_name)?
+        .into_iter()
+        .map(summary)
+        .collect())
 }
 
 /// Returns the agents that `caller_name` (the currently running agent) may delegate to via Task.
@@ -50,113 +66,87 @@ pub fn summarize_callable_targets(
 /// - `caller_name` - Name of the agent that wants to delegate.
 ///
 /// # Returns
-/// Agents the caller may delegate to, sorted alphabetically. Empty if `caller_name`
-/// is not in the catalog or no non-primary targets are available.
-///
-/// When the caller does not define `permission.task`, Task defaults to all
-/// `mode: all` and `mode: subagent` targets for OpenCode compatibility. When
-/// `permission.task` is present, its rules filter target names with the normal
-/// last-match-wins permission semantics.
+/// Agents in alphabetical order, or an empty list for an unknown caller.
 ///
 /// # Errors
 /// - Returns [`ExpandError`] when any entry in the caller's `permission` map contains invalid patterns
 ///   (the ruleset is built from the full map via [`Ruleset::from_permission_config`]).
+///
+/// # Remarks
+/// For OpenCode compatibility, missing `permission.task` allows all non-primary targets.
+/// With explicit rules, the last matching rule for the target name wins.
 pub fn callable_targets<'a>(
     catalog: &'a AgentCatalog,
     caller_name: &str,
 ) -> Result<Vec<&'a AgentConfig>, ExpandError> {
-    let Some(caller) = catalog.by_name(caller_name) else {
-        return Ok(Vec::new());
+    let caller = match catalog.by_name(caller_name) {
+        Some(caller) => caller,
+        None => return Ok(Vec::new()),
     };
     let task_rules = Ruleset::from_permission_config(&caller.permission)?;
-    // Sort to give deterministic ordering regardless of catalog iteration order;
-    // the result feeds into LLM prompts and cached summaries that must be stable.
-    let agents = sorted_agents(catalog);
-    Ok(filter_callable_targets(&agents, caller, &task_rules))
+    let mut targets = sorted_targets(catalog);
+    if caller.permission.contains_key(task_meta::NAME) {
+        targets.retain(|agent| task_rules.is_allowed(task_meta::NAME, &agent.name));
+    }
+
+    Ok(targets)
 }
 
-/// Pre-compute per-agent task caches for the entire catalog in one pass.
-///
-/// For every agent in `catalog`, resolves which targets it may delegate to via Task
-/// and which tools it is allowed to invoke, then returns both mappings keyed by
-/// agent name.
-///
-/// # Arguments
-/// - `catalog` - All registered agents.
-/// - `permission_rulesets` - Pre-built [`Ruleset`] per agent name. Every agent
-///   present in `catalog` **must** have an entry or the function panics.
-/// - `tools` - The full tool catalog to filter per caller.
-///
-/// # Returns
-/// A tuple of:
-/// - Allowed tools per caller agent name ([`Vec<ToolCatalogEntry>`]).
-/// - Callable target summaries per caller agent name ([`Vec<TaskTargetSummary>`]).
-///
-/// # Panics
-/// Panics if any agent in `catalog` lacks a corresponding entry in
-/// `permission_rulesets`.
-pub(super) fn build_runtime_task_caches(
+/// Resolves each caller's tools and targets once at runtime construction.
+pub(super) fn build_callers(
     catalog: &AgentCatalog,
-    permission_rulesets: &AHashMap<String, Arc<Ruleset>>,
     tools: &[ToolCatalogEntry],
-) -> (
-    AHashMap<String, Vec<ToolCatalogEntry>>,
-    AHashMap<String, Vec<TaskTargetSummary>>,
-) {
-    let mut allowed_tools_by_caller = AHashMap::with_capacity(permission_rulesets.len());
-    let mut callable_target_summaries_by_caller =
-        AHashMap::with_capacity(permission_rulesets.len());
-    let agents = sorted_agents(catalog);
+) -> Result<AHashMap<String, Caller>, ExpandError> {
+    let mut callers = AHashMap::with_capacity(catalog.iter().size_hint().0);
+    let candidates = sorted_targets(catalog);
+    let mut default_targets = None;
 
     for caller in catalog.iter() {
-        let task_rules = permission_rulesets
-            .get(caller.name.as_ref())
-            .map(Arc::as_ref)
-            .expect("every runtime agent must have a cached ruleset");
-        let callable_targets = filter_callable_targets(&agents, caller, task_rules);
-        let task_is_callable = !callable_targets.is_empty();
-
-        callable_target_summaries_by_caller
-            .insert(caller.name.to_string(), summarize_targets(callable_targets));
-        allowed_tools_by_caller.insert(
+        let permissions = Arc::new(Ruleset::from_permission_config(&caller.permission)?);
+        let targets: Arc<[TaskTargetSummary]> = if caller.permission.contains_key(task_meta::NAME) {
+            candidates
+                .iter()
+                .copied()
+                .filter(|agent| permissions.is_allowed(task_meta::NAME, &agent.name))
+                .map(summary)
+                .collect()
+        } else {
+            // Callers without Task rules all see the same list, including themselves if eligible.
+            Arc::clone(
+                default_targets
+                    .get_or_insert_with(|| candidates.iter().copied().map(summary).collect()),
+            )
+        };
+        let tools = collect_allowed_tools(tools, &permissions, !targets.is_empty());
+        callers.insert(
             caller.name.to_string(),
-            collect_allowed_tools(tools, task_rules, task_is_callable),
+            Caller {
+                permissions,
+                tools,
+                targets,
+            },
         );
     }
 
-    (allowed_tools_by_caller, callable_target_summaries_by_caller)
+    Ok(callers)
 }
 
-fn summarize_targets(callable: Vec<&AgentConfig>) -> Vec<TaskTargetSummary> {
-    let mut summaries = Vec::with_capacity(callable.len());
-
-    for target in callable {
-        summaries.push(TaskTargetSummary {
-            name: target.name.clone(),
-            description: target.description.clone(),
-        });
+fn summary(target: &AgentConfig) -> TaskTargetSummary {
+    TaskTargetSummary {
+        name: target.name.clone(),
+        description: target.description.clone(),
     }
-
-    summaries
 }
 
-fn sorted_agents(catalog: &AgentCatalog) -> Vec<&AgentConfig> {
-    let mut agents: Vec<_> = catalog.iter().collect();
+fn sorted_targets(catalog: &AgentCatalog) -> Vec<&AgentConfig> {
+    // Sort to give deterministic ordering regardless of catalog iteration order;
+    // the result feeds into LLM prompts and cached summaries that must be stable.
+    let mut agents: Vec<_> = catalog
+        .iter()
+        .filter(|agent| matches!(agent.mode, AgentMode::All | AgentMode::Subagent))
+        .collect();
     agents.sort_unstable_by(|left, right| left.name.as_ref().cmp(right.name.as_ref()));
     agents
-}
-
-fn filter_callable_targets<'a>(
-    agents: &[&'a AgentConfig],
-    caller: &AgentConfig,
-    task_rules: &Ruleset,
-) -> Vec<&'a AgentConfig> {
-    let has_explicit_task_permission = caller.permission.contains_key(task_meta::NAME);
-    agents
-        .iter()
-        .copied()
-        .filter(|t| target_is_callable(t, task_rules, has_explicit_task_permission))
-        .collect()
 }
 
 fn collect_allowed_tools(
@@ -179,16 +169,6 @@ fn collect_allowed_tools(
     }
 
     allowed
-}
-
-fn target_is_callable(
-    target: &AgentConfig,
-    task_rules: &Ruleset,
-    has_explicit_task_permission: bool,
-) -> bool {
-    matches!(target.mode, AgentMode::All | AgentMode::Subagent)
-        && (!has_explicit_task_permission
-            || task_rules.is_allowed(task_meta::NAME, target.name.as_ref()))
 }
 
 #[cfg(test)]

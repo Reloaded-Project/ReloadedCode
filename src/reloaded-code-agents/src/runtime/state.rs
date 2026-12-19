@@ -2,11 +2,11 @@
 //!
 //! ## Public API
 //!
-//! - [`AgentRuntime`] — Container for loaded agents, defaults, Task settings, and tools.
-//! - [`AgentDefaults`] — Fallback settings when an agent doesn't specify them.
+//! - [`AgentRuntime`] holds agents, defaults, Task settings and tools.
+//! - [`AgentDefaults`] supplies missing model settings.
 
-use super::task::{build_runtime_task_caches, TaskTargetSummary};
-use crate::{AgentCatalog, RulesetExt};
+use super::task::{build_callers, Caller, TaskTargetSummary};
+use crate::AgentCatalog;
 use ahash::AHashMap;
 use reloaded_code_core::permissions::{ExpandError, Ruleset};
 use reloaded_code_core::HookSet;
@@ -22,9 +22,7 @@ pub struct AgentRuntime {
     tools: Vec<ToolCatalogEntry>,
     custom_tool_registry: SharedToolRegistry,
     hooks: HookSet,
-    permission_rulesets: AHashMap<String, Arc<Ruleset>>,
-    allowed_tools_by_caller: AHashMap<String, Vec<ToolCatalogEntry>>,
-    callable_target_summaries_by_caller: AHashMap<String, Vec<TaskTargetSummary>>,
+    callers: AHashMap<String, Caller>,
 }
 
 /// Default settings used when an agent doesn't specify them.
@@ -41,6 +39,7 @@ pub struct AgentDefaults {
 }
 
 impl AgentRuntime {
+    /// Resolves permissions and delegation targets before accepting runs.
     #[inline]
     pub(super) fn from_parts(
         catalog: AgentCatalog,
@@ -50,17 +49,7 @@ impl AgentRuntime {
         custom_tool_registry: SharedToolRegistry,
         hooks: HookSet,
     ) -> Result<Self, ExpandError> {
-        let permission_rulesets = catalog
-            .iter()
-            .map(|agent| {
-                Ok((
-                    agent.name.to_string(),
-                    Arc::new(Ruleset::from_permission_config(&agent.permission)?),
-                ))
-            })
-            .collect::<Result<AHashMap<_, _>, ExpandError>>()?;
-        let (allowed_tools_by_caller, callable_target_summaries_by_caller) =
-            build_runtime_task_caches(&catalog, &permission_rulesets, &tools);
+        let callers = build_callers(&catalog, &tools)?;
 
         Ok(Self {
             catalog,
@@ -69,9 +58,7 @@ impl AgentRuntime {
             tools,
             custom_tool_registry,
             hooks,
-            permission_rulesets,
-            allowed_tools_by_caller,
-            callable_target_summaries_by_caller,
+            callers,
         })
     }
 
@@ -111,34 +98,40 @@ impl AgentRuntime {
         &self.hooks
     }
 
-    /// Returns the cached permission ruleset for the named caller.
+    /// Looks up a caller's permissions.
     ///
-    /// The returned [`Arc`] is cheap to clone and reuses the ruleset built when
-    /// the runtime was constructed.
+    /// # Arguments
+    /// - `caller_name`: agent requesting access.
+    ///
+    /// # Returns
+    /// The shared ruleset, or [`None`] for an unknown caller.
     #[inline]
     pub fn permission_ruleset(&self, caller_name: &str) -> Option<Arc<Ruleset>> {
-        self.permission_rulesets.get(caller_name).cloned()
+        self.callers
+            .get(caller_name)
+            .map(|caller| Arc::clone(&caller.permissions))
     }
 
-    /// Returns the tool entries exposed to the named caller.
+    /// Lists the tools available to a caller.
     ///
+    /// # Arguments
+    /// - `caller_name`: agent requesting access.
+    ///
+    /// # Returns
+    /// Allowed tools in catalog order, or an empty slice for an unknown caller.
+    ///
+    /// # Remarks
     /// Most tools use the standard wildcard permission check (`permission -> "*"`).
     /// `task` is only included when at least one `mode: all` or `mode: subagent`
     /// target remains callable after applying `permission.task`.
     #[inline]
     pub fn allowed_tools(&self, caller_name: &str) -> &[ToolCatalogEntry] {
-        self.allowed_tools_by_caller
+        self.callers
             .get(caller_name)
-            .map(Vec::as_slice)
-            .unwrap_or(&[])
+            .map_or(&[], |caller| caller.tools.as_slice())
     }
 
     /// Returns stable summaries for every agent the named caller may delegate to via Task.
-    ///
-    /// Only agents with [`AgentMode::All`] or [`AgentMode::Subagent`] are
-    /// considered. When the caller defines `permission.task`, targets are
-    /// filtered by those rules; otherwise all non-primary agents are included.
-    /// Results are sorted alphabetically by target name.
     ///
     /// # Arguments
     ///
@@ -146,17 +139,19 @@ impl AgentRuntime {
     ///
     /// # Returns
     ///
-    /// A [`TaskTargetSummary`] per callable target. Empty if `caller_name`
-    /// is not in the catalog or no targets survive permission filtering.
+    /// Target summaries in alphabetical order, or an empty slice for an unknown caller.
+    ///
+    /// # Remarks
+    /// Without `permission.task`, all [`AgentMode::All`] and [`AgentMode::Subagent`] agents qualify.
+    /// Explicit rules filter that list by target name.
     ///
     /// [`AgentMode::All`]: crate::AgentMode::All
     /// [`AgentMode::Subagent`]: crate::AgentMode::Subagent
     #[inline]
     pub fn summarize_callable_targets(&self, caller_name: &str) -> &[TaskTargetSummary] {
-        self.callable_target_summaries_by_caller
+        self.callers
             .get(caller_name)
-            .map(Vec::as_slice)
-            .unwrap_or(&[])
+            .map_or(&[], |caller| &caller.targets)
     }
 
     /// Returns whether the named caller may delegate to the given target.
@@ -173,13 +168,12 @@ impl AgentRuntime {
     /// - `false` if the caller is not in the catalog or the target is absent.
     #[inline]
     pub fn can_delegate_to(&self, caller_name: &str, target_name: &str) -> bool {
-        self.callable_target_summaries_by_caller
-            .get(caller_name)
-            .is_some_and(|summaries| {
-                summaries
-                    .binary_search_by(|summary| summary.name.as_ref().cmp(target_name))
-                    .is_ok()
-            })
+        self.callers.get(caller_name).is_some_and(|caller| {
+            caller
+                .targets
+                .binary_search_by(|summary| summary.name.as_ref().cmp(target_name))
+                .is_ok()
+        })
     }
 }
 
