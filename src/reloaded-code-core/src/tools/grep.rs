@@ -163,13 +163,19 @@ impl GrepOutput {
     pub fn format(&self, formatting: GrepFormattingSettings) -> String {
         let line_numbers = formatting.line_numbers();
         let max_line_len = formatting.max_line_length();
-        let line_number_width = self
-            .files
-            .iter()
-            .flat_map(|f| f.matches.iter().map(|m| m.line_num as usize))
-            .max()
-            .map(|m| m.checked_ilog10().unwrap_or(0) as usize + 1)
-            .unwrap_or(1);
+        let line_number_width = if line_numbers {
+            self.files
+                .iter()
+                .flat_map(|file| &file.matches)
+                .map(|line| line.line_num as usize)
+                .max()
+                .unwrap_or(0)
+                .checked_ilog10()
+                .unwrap_or(0) as usize
+                + 1
+        } else {
+            0
+        };
         let estimated_capacity = self.match_count * ESTIMATED_CHARS_PER_MATCH;
         let mut output = String::with_capacity(estimated_capacity);
 
@@ -190,16 +196,13 @@ impl GrepOutput {
                 let (display_text, was_truncated) =
                     truncate_line_with_ellipsis(&m.line_text, max_line_len);
 
+                output.push_str("  ");
                 if line_numbers {
-                    output.push_str("  ");
                     push_padded_usize(&mut output, m.line_num as usize, line_number_width);
                     output.push_str(": ");
-                    output.push_str(display_text);
-                } else {
-                    output.push_str("  ");
-                    output.push_str(display_text);
                 }
 
+                output.push_str(display_text);
                 if was_truncated {
                     output.push_str(TRUNCATION_ELLIPSIS);
                 }
