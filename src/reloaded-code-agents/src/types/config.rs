@@ -54,37 +54,47 @@ pub struct AgentConfig {
     /// This comes from frontmatter `name` when present; otherwise a loader-
     /// provided default (for example, derived from a file path) is used.
     pub name: Box<str>,
+
     /// Execution mode.
     #[serde(default)]
     pub mode: AgentMode,
+
     /// Human-readable description.
     #[serde(default)]
     pub description: Box<str>,
+
     /// Optional model override (format: "provider/model-id").
     ///
     /// Use [`AgentConfig::get_provider_model`] before catalog lookup.
     #[serde(default)]
     pub model: Option<Box<str>>,
+
     /// Legacy visibility flag accepted for compatibility only.
     ///
     /// Runtime behaviour in headless mode ignores this field.
     #[serde(default)]
     pub hidden: bool,
+
     /// Temperature for sampling.
     #[serde(default)]
     pub temperature: Option<f32>,
+
     /// Top-p for nucleus sampling.
     #[serde(default)]
     pub top_p: Option<f32>,
+
     /// Tool permissions map.
     #[serde(default)]
     pub permission: IndexMap<String, PermissionRule>,
+
     /// Arbitrary extra options.
     #[serde(default)]
     pub options: AHashMap<String, serde_json::Value>,
+
     /// Tool settings controlling tool behaviour.
     #[serde(default)]
     pub tool_settings: AgentToolSettings,
+
     /// Prompt body after frontmatter parsing.
     ///
     /// The parser stores this with LF line endings and trims surrounding ASCII
@@ -98,24 +108,33 @@ pub struct AgentConfig {
 pub(crate) struct RawFrontmatter {
     #[serde(default)]
     pub name: Option<Box<str>>,
+
     #[serde(default)]
     pub mode: AgentMode,
+
     pub description: Box<str>,
+
     #[serde(default)]
     pub model: Option<Box<str>>,
+
     /// Legacy visibility flag accepted for compatibility only.
     ///
     /// Runtime behaviour in headless mode ignores this field.
     #[serde(default)]
     pub hidden: bool,
+
     #[serde(default)]
     pub temperature: Option<f32>,
+
     #[serde(default)]
     pub top_p: Option<f32>,
+
     #[serde(default)]
     pub permission: IndexMap<String, PermissionRule>,
+
     #[serde(default, deserialize_with = "deserialize_non_null_tool_settings")]
     pub tool_settings: AgentToolSettings,
+
     #[serde(default)]
     pub options: AHashMap<String, serde_json::Value>,
 }
@@ -127,8 +146,10 @@ pub enum AgentMode {
     /// Available in both contexts.
     #[default]
     All,
+
     /// Can be selected as primary agent for conversations.
     Primary,
+
     /// Only available as subagent via Task tool.
     Subagent,
 }
@@ -139,6 +160,7 @@ pub enum AgentMode {
 pub enum PermissionRule {
     /// Simple allow/deny for all.
     Action(PermissionAction),
+
     /// Pattern-based rules (e.g., `{"orchestrator-*": "deny", "*": "allow"}`).
     Pattern(IndexMap<String, PermissionAction>),
 }

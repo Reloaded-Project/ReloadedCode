@@ -49,8 +49,10 @@ struct TreeFixture {
     /// Temporary directory that owns the test files.
     #[allow(dead_code)] // Used to keep temp dir alive (prevent drop)
     temp_dir: TempDir,
+
     /// Absolute path to the fixture root directory.
     path: String,
+
     /// Number of files in the fixture tree.
     file_count: usize,
 }
@@ -100,33 +102,44 @@ fn bench_glob_files(c: &mut Criterion) {
     group.finish();
 }
 
-/// Creates a deeply nested test fixture for path handling stress tests.
+/// Creates a small test fixture with typical Rust project structure.
 ///
-/// Layout (10 files):
+/// Layout:
 /// ```text
-/// level_0/data.rs
-/// level_0/level_1/data.rs
-/// level_0/.../level_9/data.rs
+/// src/lib.rs, src/main.rs, src/utils/mod.rs
+/// tests/integration.rs
+/// benches/bench_main.rs
+/// Cargo.toml, README.md, .gitignore
 /// ```
-fn create_deep_nesting_tree() -> TreeFixture {
+fn create_small_tree() -> TreeFixture {
     let temp_dir = TempDir::new().unwrap();
     let base = temp_dir.path();
 
-    let mut current = base.to_path_buf();
-    let mut count = 0;
+    let dirs = ["src", "src/utils", "tests", "benches"];
+    for dir in &dirs {
+        fs::create_dir_all(base.join(dir)).unwrap();
+    }
 
-    // Create 10 nested levels, each with a data.rs file
-    for level in 0..10 {
-        current = current.join(format!("level_{level}"));
-        fs::create_dir_all(&current).unwrap();
-        fs::write(current.join("data.rs"), corpus_content(CorpusSize::Small)).unwrap();
-        count += 1;
+    let files = [
+        "src/lib.rs",
+        "src/utils/mod.rs",
+        "src/main.rs",
+        "tests/integration.rs",
+        "benches/bench_main.rs",
+        "Cargo.toml",
+        "README.md",
+        ".gitignore",
+    ];
+
+    for file in &files {
+        let content = corpus_content(CorpusSize::Small);
+        fs::write(base.join(file), content).unwrap();
     }
 
     TreeFixture {
         path: base.to_str().unwrap().to_owned(),
         temp_dir,
-        file_count: count,
+        file_count: files.len(),
     }
 }
 
@@ -178,43 +191,32 @@ fn create_large_tree() -> TreeFixture {
     }
 }
 
-/// Creates a small test fixture with typical Rust project structure.
+/// Creates a deeply nested test fixture for path handling stress tests.
 ///
-/// Layout:
+/// Layout (10 files):
 /// ```text
-/// src/lib.rs, src/main.rs, src/utils/mod.rs
-/// tests/integration.rs
-/// benches/bench_main.rs
-/// Cargo.toml, README.md, .gitignore
+/// level_0/data.rs
+/// level_0/level_1/data.rs
+/// level_0/.../level_9/data.rs
 /// ```
-fn create_small_tree() -> TreeFixture {
+fn create_deep_nesting_tree() -> TreeFixture {
     let temp_dir = TempDir::new().unwrap();
     let base = temp_dir.path();
 
-    let dirs = ["src", "src/utils", "tests", "benches"];
-    for dir in &dirs {
-        fs::create_dir_all(base.join(dir)).unwrap();
-    }
+    let mut current = base.to_path_buf();
+    let mut count = 0;
 
-    let files = [
-        "src/lib.rs",
-        "src/utils/mod.rs",
-        "src/main.rs",
-        "tests/integration.rs",
-        "benches/bench_main.rs",
-        "Cargo.toml",
-        "README.md",
-        ".gitignore",
-    ];
-
-    for file in &files {
-        let content = corpus_content(CorpusSize::Small);
-        fs::write(base.join(file), content).unwrap();
+    // Create 10 nested levels, each with a data.rs file
+    for level in 0..10 {
+        current = current.join(format!("level_{level}"));
+        fs::create_dir_all(&current).unwrap();
+        fs::write(current.join("data.rs"), corpus_content(CorpusSize::Small)).unwrap();
+        count += 1;
     }
 
     TreeFixture {
         path: base.to_str().unwrap().to_owned(),
         temp_dir,
-        file_count: files.len(),
+        file_count: count,
     }
 }

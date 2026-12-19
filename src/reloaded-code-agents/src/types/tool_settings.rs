@@ -47,15 +47,19 @@ pub struct AgentToolSettings {
     /// Settings for the read tool.
     #[serde(default)]
     pub read: ReadToolSettings,
+
     /// Settings for the grep tool.
     #[serde(default)]
     pub grep: GrepToolSettings,
+
     /// Settings for the glob tool.
     #[serde(default)]
     pub glob: GlobToolSettings,
+
     /// Settings for the bash tool.
     #[serde(default)]
     pub bash: BashToolSettings,
+
     /// Settings for the webfetch tool.
     #[serde(default)]
     pub webfetch: WebFetchToolSettings,
@@ -71,6 +75,7 @@ pub struct BashToolSettings {
         deserialize_with = "deserialize_min_timeout_ms"
     )]
     pub timeout_ms: u32,
+
     /// Maximum timeout allowed for LLM requests (default: 600000, min: 1).
     #[serde(
         default = "bash_default_max_timeout_ms",
@@ -98,12 +103,14 @@ pub struct GrepToolSettings {
     /// Whether to include line numbers in output (default: true).
     #[serde(default = "default_line_numbers")]
     pub line_numbers: bool,
+
     /// Maximum matches to return (default: 100, min: 1).
     #[serde(
         default = "grep_default_limit",
         deserialize_with = "deserialize_min_limit"
     )]
     pub limit: usize,
+
     /// Maximum characters per line before truncation (default: 2000, min: 4).
     #[serde(
         default = "grep_default_max_line_length",
@@ -119,12 +126,14 @@ pub struct ReadToolSettings {
     /// Whether to include line numbers in output (default: true).
     #[serde(default = "default_line_numbers")]
     pub line_numbers: bool,
+
     /// Maximum lines to return per read (default: 2000, min: 1).
     #[serde(
         default = "read_default_limit",
         deserialize_with = "deserialize_min_limit"
     )]
     pub limit: usize,
+
     /// Maximum characters per line before truncation (default: 2000, min: 4).
     #[serde(
         default = "read_default_max_line_length",
@@ -143,12 +152,14 @@ pub struct WebFetchToolSettings {
         deserialize_with = "deserialize_min_timeout_ms"
     )]
     pub timeout_ms: u32,
+
     /// Maximum timeout allowed for LLM requests (default: 600000, min: 1).
     #[serde(
         default = "webfetch_default_max_timeout_ms",
         deserialize_with = "deserialize_min_max_timeout_ms"
     )]
     pub max_timeout_ms: u32,
+
     /// Maximum response size in bytes (default: 5242880 = 5 MiB, min: 1).
     #[serde(
         default = "webfetch_default_max_response_size",
@@ -300,6 +311,23 @@ where
     deserialize_min_max_line_length(deserializer, "read.max_line_length")
 }
 
+fn deserialize_min_max_line_length<'de, D>(
+    deserializer: D,
+    field_name: &str,
+) -> Result<usize, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = usize::deserialize(deserializer)?;
+    if value < MIN_LINE_LENGTH {
+        return Err(serde::de::Error::custom(format!(
+            "{field_name} must be >= {}",
+            MIN_LINE_LENGTH
+        )));
+    }
+    Ok(value)
+}
+
 #[inline]
 const fn glob_default_limit() -> usize {
     glob::MAX_RESULTS
@@ -349,21 +377,4 @@ const fn webfetch_default_max_timeout_ms() -> u32 {
 #[inline]
 const fn webfetch_default_timeout_ms() -> u32 {
     webfetch::DEFAULT_TIMEOUT_MS
-}
-
-fn deserialize_min_max_line_length<'de, D>(
-    deserializer: D,
-    field_name: &str,
-) -> Result<usize, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    let value = usize::deserialize(deserializer)?;
-    if value < MIN_LINE_LENGTH {
-        return Err(serde::de::Error::custom(format!(
-            "{field_name} must be >= {}",
-            MIN_LINE_LENGTH
-        )));
-    }
-    Ok(value)
 }

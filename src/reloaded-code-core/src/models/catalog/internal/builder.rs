@@ -68,20 +68,6 @@ pub(crate) fn build_from_source(
 }
 
 #[inline]
-fn advance_seed_and_clear(state: &mut BuildState) -> Result<(), ModelCatalogBuildError> {
-    if state.seed == MAX_SEED {
-        return Err(ModelCatalogBuildError::HashCollisionExhausted {
-            attempts: MAX_SEED.into(),
-        });
-    }
-
-    state.seed += 1;
-    state.hash_state = hash_state_for_seed(state.seed);
-    clear_entries(state);
-    Ok(())
-}
-
-#[inline]
 fn analyze_provider_sources(
     providers: &[ProviderSource],
 ) -> Result<ProviderSourceStats, ModelCatalogBuildError> {
@@ -156,38 +142,6 @@ fn build_state_with_capacity(
 }
 
 #[inline]
-fn finish_with_source(
-    mut state: BuildState,
-    providers: &[ProviderSource],
-    provider_stats: ProviderSourceStats,
-) -> Result<ModelCatalog, ModelCatalogBuildError> {
-    state
-        .provider_table
-        .shrink_to_fit(provider_table_entry_hash);
-    state
-        .provider_model_table
-        .shrink_to_fit(provider_model_table_entry_hash);
-
-    let model_config_entries = if state.has_any_model_config {
-        Some(state.model_config_entries.into_boxed_slice())
-    } else {
-        None
-    };
-
-    Ok(ModelCatalog::new(
-        state.hash_state,
-        state.provider_table,
-        state.provider_model_table,
-        build_provider_api_url_table(providers, provider_stats)?,
-        build_provider_env_key_table(providers, provider_stats)?,
-        state.provider_env_ranges.into_boxed_slice(),
-        state.provider_entries.into_boxed_slice(),
-        state.model_entries.into_boxed_slice(),
-        model_config_entries,
-    ))
-}
-
-#[inline]
 fn populate_tables_once(
     state: &mut BuildState,
     providers: &[ProviderSource],
@@ -244,57 +198,49 @@ fn populate_tables_once(
 }
 
 #[inline]
-fn build_provider_api_url_table(
-    providers: &[ProviderSource],
-    stats: ProviderSourceStats,
-) -> Result<StringTable<u32, ProviderIdx>, ModelCatalogBuildError> {
-    let mut builder = StringTableBuilder::<u32, ProviderIdx>::with_capacity_in(
-        stats.provider_count,
-        stats.total_api_url_bytes,
-        Global,
-    );
-
-    for provider in providers {
-        builder
-            .try_push(&provider.provider.api_url)
-            .map_err(|e| ModelCatalogBuildError::StringTableCapacityExceeded(e.to_string()))?;
+fn advance_seed_and_clear(state: &mut BuildState) -> Result<(), ModelCatalogBuildError> {
+    if state.seed == MAX_SEED {
+        return Err(ModelCatalogBuildError::HashCollisionExhausted {
+            attempts: MAX_SEED.into(),
+        });
     }
 
-    Ok(builder.build())
+    state.seed += 1;
+    state.hash_state = hash_state_for_seed(state.seed);
+    clear_entries(state);
+    Ok(())
 }
 
 #[inline]
-fn build_provider_env_key_table(
+fn finish_with_source(
+    mut state: BuildState,
     providers: &[ProviderSource],
-    stats: ProviderSourceStats,
-) -> Result<StringTable<u32, ProviderIdx>, ModelCatalogBuildError> {
-    let mut builder = StringTableBuilder::<u32, ProviderIdx>::with_capacity_in(
-        stats.total_env_keys,
-        stats.total_env_key_bytes,
-        Global,
-    );
+    provider_stats: ProviderSourceStats,
+) -> Result<ModelCatalog, ModelCatalogBuildError> {
+    state
+        .provider_table
+        .shrink_to_fit(provider_table_entry_hash);
+    state
+        .provider_model_table
+        .shrink_to_fit(provider_model_table_entry_hash);
 
-    for provider in providers {
-        for env_key in &provider.provider.env_vars {
-            builder
-                .try_push(env_key)
-                .map_err(|e| ModelCatalogBuildError::StringTableCapacityExceeded(e.to_string()))?;
-        }
-    }
+    let model_config_entries = if state.has_any_model_config {
+        Some(state.model_config_entries.into_boxed_slice())
+    } else {
+        None
+    };
 
-    Ok(builder.build())
-}
-
-#[inline]
-fn clear_entries(state: &mut BuildState) {
-    state.provider_table.clear();
-    state.provider_model_table.clear();
-    state.provider_env_ranges.clear();
-    state.provider_entries.clear();
-    state.model_entries.clear();
-    state.model_config_entries.clear();
-    state.model_entry_intern.clear();
-    state.has_any_model_config = false;
+    Ok(ModelCatalog::new(
+        state.hash_state,
+        state.provider_table,
+        state.provider_model_table,
+        build_provider_api_url_table(providers, provider_stats)?,
+        build_provider_env_key_table(providers, provider_stats)?,
+        state.provider_env_ranges.into_boxed_slice(),
+        state.provider_entries.into_boxed_slice(),
+        state.model_entries.into_boxed_slice(),
+        model_config_entries,
+    ))
 }
 
 #[inline]
@@ -406,6 +352,60 @@ fn insert_provider_model(
     }
 
     Ok(())
+}
+
+#[inline]
+fn clear_entries(state: &mut BuildState) {
+    state.provider_table.clear();
+    state.provider_model_table.clear();
+    state.provider_env_ranges.clear();
+    state.provider_entries.clear();
+    state.model_entries.clear();
+    state.model_config_entries.clear();
+    state.model_entry_intern.clear();
+    state.has_any_model_config = false;
+}
+
+#[inline]
+fn build_provider_api_url_table(
+    providers: &[ProviderSource],
+    stats: ProviderSourceStats,
+) -> Result<StringTable<u32, ProviderIdx>, ModelCatalogBuildError> {
+    let mut builder = StringTableBuilder::<u32, ProviderIdx>::with_capacity_in(
+        stats.provider_count,
+        stats.total_api_url_bytes,
+        Global,
+    );
+
+    for provider in providers {
+        builder
+            .try_push(&provider.provider.api_url)
+            .map_err(|e| ModelCatalogBuildError::StringTableCapacityExceeded(e.to_string()))?;
+    }
+
+    Ok(builder.build())
+}
+
+#[inline]
+fn build_provider_env_key_table(
+    providers: &[ProviderSource],
+    stats: ProviderSourceStats,
+) -> Result<StringTable<u32, ProviderIdx>, ModelCatalogBuildError> {
+    let mut builder = StringTableBuilder::<u32, ProviderIdx>::with_capacity_in(
+        stats.total_env_keys,
+        stats.total_env_key_bytes,
+        Global,
+    );
+
+    for provider in providers {
+        for env_key in &provider.provider.env_vars {
+            builder
+                .try_push(env_key)
+                .map_err(|e| ModelCatalogBuildError::StringTableCapacityExceeded(e.to_string()))?;
+        }
+    }
+
+    Ok(builder.build())
 }
 
 #[cfg(test)]

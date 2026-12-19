@@ -38,6 +38,7 @@ use serde::{Deserialize, Serialize};
 pub struct RunEventContext<'a> {
     /// Name of the agent whose stream produced the event.
     pub agent_name: &'a str,
+
     /// Name of the model generating the event stream.
     pub model_name: &'a str,
 }
@@ -66,6 +67,7 @@ pub enum RunEvent {
         /// Identifier of the started run.
         run_id: String,
     },
+
     /// A model-request step started; the step's tool events may follow
     /// the matching [`RunEvent::StepEnd`] (see that variant).
     ///
@@ -75,6 +77,7 @@ pub enum RunEvent {
         /// Index of the started step; numbering is backend-defined.
         step: u32,
     },
+
     /// Context-size telemetry measured while building a model request.
     ///
     /// Optional: emitted only by backends that report context metrics;
@@ -87,6 +90,7 @@ pub enum RunEvent {
         /// Model's context window limit, when known.
         context_limit: Option<u64>,
     },
+
     /// Context was compressed to fit within limits.
     ///
     /// Optional: emitted only by backends that compress context and
@@ -103,16 +107,19 @@ pub enum RunEvent {
         /// Number of messages after compression.
         messages_after: usize,
     },
+
     /// Incremental assistant text arrived.
     TextDelta {
         /// Text fragment appended since the previous delta.
         text: String,
     },
+
     /// Incremental reasoning text arrived (reasoning models).
     ThinkingDelta {
         /// Thinking fragment appended since the previous delta.
         text: String,
     },
+
     /// A tool call started; its arguments may still be streaming.
     ToolCallStart {
         /// Name of the tool being called.
@@ -120,6 +127,7 @@ pub enum RunEvent {
         /// Call id correlating this call with its completion and result.
         tool_call_id: Option<String>,
     },
+
     /// Incremental tool-call argument fragment arrived.
     ///
     /// Optional: a backend may omit it; absence is normal. Complete
@@ -131,6 +139,7 @@ pub enum RunEvent {
         /// Argument fragment appended since the previous delta.
         delta: String,
     },
+
     /// A tool call's arguments finished streaming.
     ToolCallComplete {
         /// Name of the tool being called.
@@ -138,6 +147,7 @@ pub enum RunEvent {
         /// Call id correlating this call with its start and result.
         tool_call_id: Option<String>,
     },
+
     /// A tool finished executing.
     ToolExecuted {
         /// Name of the tool that ran.
@@ -149,6 +159,7 @@ pub enum RunEvent {
         /// Error text when the tool failed.
         error: Option<String>,
     },
+
     /// A model-request step's response finished.
     ///
     /// Backends that execute tools inside a step emit this before the
@@ -162,8 +173,10 @@ pub enum RunEvent {
         /// [`RunEvent::StepStart`].
         step: u32,
     },
+
     /// The run's final output is ready to consume.
     OutputReady,
+
     /// The run completed.
     RunComplete {
         /// Identifier of the completed run.
@@ -171,11 +184,13 @@ pub enum RunEvent {
         /// Distilled transcript of the run.
         messages: Vec<RunMessage>,
     },
+
     /// The run failed.
     Error {
         /// Human-readable description of the failure.
         message: String,
     },
+
     /// The run was cancelled.
     Cancelled {
         /// Partial text accumulated before cancellation.
@@ -198,10 +213,13 @@ pub enum RunEvent {
 pub struct RunMessage {
     /// Author of the message.
     pub role: RunMessageRole,
+
     /// Text content of the message, if any.
     pub text: Option<String>,
+
     /// Tool calls the message requests, in order.
     pub tool_calls: Vec<RunToolCallSummary>,
+
     /// Tool result the message returns, if any.
     pub tool_result: Option<RunToolResultSummary>,
 }
@@ -211,10 +229,13 @@ pub struct RunMessage {
 pub enum RunMessageRole {
     /// Framework-level instruction.
     System,
+
     /// Human input.
     User,
+
     /// Model output.
     Assistant,
+
     /// Tool output answering an assistant tool call.
     Tool,
 }
@@ -224,8 +245,10 @@ pub enum RunMessageRole {
 pub struct RunToolCallSummary {
     /// Name of the requested tool.
     pub tool_name: String,
+
     /// Call id correlating the call with its result.
     pub tool_call_id: Option<String>,
+
     /// JSON-serialized arguments, when the call carries any.
     pub arguments_json: Option<String>,
 }
@@ -235,6 +258,7 @@ pub struct RunToolCallSummary {
 pub struct RunToolResultSummary {
     /// Call id of the tool call this result answers.
     pub tool_call_id: Option<String>,
+
     /// Result payload rendered as text for display and audit.
     pub output: String,
 }

@@ -47,6 +47,7 @@ mod common;
 struct TestDir {
     #[allow(dead_code)] // Used to keep temp dir alive (prevent drop)
     temp_dir: TempDir,
+
     path: String,
     total_matches: usize,
 }
@@ -206,20 +207,6 @@ fn create_large_tree() -> TestDir {
     }
 }
 
-fn create_multi_file() -> TestDir {
-    create_test_files("file_")
-}
-
-fn create_no_matches() -> TestDir {
-    let mut dir = create_test_files("nomatch_");
-    dir.total_matches = 0;
-    dir
-}
-
-fn create_regex_pattern() -> TestDir {
-    create_test_files("src_")
-}
-
 /// Creates a single-file test fixture for benchmarking single-file grep performance.
 ///
 /// Layout:
@@ -236,6 +223,20 @@ fn create_single_file() -> TestDir {
         temp_dir,
         total_matches: matches,
     }
+}
+
+fn create_multi_file() -> TestDir {
+    create_test_files("file_")
+}
+
+fn create_no_matches() -> TestDir {
+    let mut dir = create_test_files("nomatch_");
+    dir.total_matches = 0;
+    dir
+}
+
+fn create_regex_pattern() -> TestDir {
+    create_test_files("src_")
 }
 
 /// Creates a test fixture with 10 Rust files cycling through corpus sizes.

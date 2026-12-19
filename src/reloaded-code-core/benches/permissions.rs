@@ -68,39 +68,6 @@ fn bench_ruleset_evaluate(c: &mut Criterion) {
     group.finish();
 }
 
-/// Build a [`Ruleset`] with `rule_count - 1` deny rules followed by one
-/// allow rule, so that the winning rule is always the last entry.
-///
-/// # Arguments
-/// - `rule_count`: Total number of rules. Must be at least 1.
-/// - `final_permission`: Tool-name pattern for the last (allow) rule.
-/// - `final_pattern`: Subject pattern for the last (allow) rule.
-fn build_ruleset(
-    rule_count: usize,
-    final_permission: impl Into<Box<str>>,
-    final_pattern: impl Into<Box<str>>,
-) -> Ruleset {
-    assert!(rule_count >= 1, "rule_count must be >= 1");
-    let mut ruleset = Ruleset::with_capacity(rule_count);
-
-    for idx in 0..(rule_count - 1) {
-        ruleset.push(
-            Rule::new(
-                format!("tool-{idx}"),
-                format!("/workspace/other-{idx}.txt"),
-                PermissionAction::Deny,
-            )
-            .expect("benchmark fixture patterns should not fail expansion"),
-        );
-    }
-
-    ruleset.push(
-        Rule::new(final_permission, final_pattern, PermissionAction::Allow)
-            .expect("benchmark fixture patterns should not fail expansion"),
-    );
-    ruleset
-}
-
 /// Return the standard set of permission benchmark cases covering exact
 /// matches at three rule-set sizes (1, 32, and 128 rules), plus wildcard
 /// subject, wildcard permission key, and combined wildcard cases at
@@ -150,4 +117,37 @@ fn benchmark_cases() -> Vec<PermissionCase> {
             ruleset: build_ruleset(128, "r*d", "/workspace/src/*.rs"),
         },
     ]
+}
+
+/// Build a [`Ruleset`] with `rule_count - 1` deny rules followed by one
+/// allow rule, so that the winning rule is always the last entry.
+///
+/// # Arguments
+/// - `rule_count`: Total number of rules. Must be at least 1.
+/// - `final_permission`: Tool-name pattern for the last (allow) rule.
+/// - `final_pattern`: Subject pattern for the last (allow) rule.
+fn build_ruleset(
+    rule_count: usize,
+    final_permission: impl Into<Box<str>>,
+    final_pattern: impl Into<Box<str>>,
+) -> Ruleset {
+    assert!(rule_count >= 1, "rule_count must be >= 1");
+    let mut ruleset = Ruleset::with_capacity(rule_count);
+
+    for idx in 0..(rule_count - 1) {
+        ruleset.push(
+            Rule::new(
+                format!("tool-{idx}"),
+                format!("/workspace/other-{idx}.txt"),
+                PermissionAction::Deny,
+            )
+            .expect("benchmark fixture patterns should not fail expansion"),
+        );
+    }
+
+    ruleset.push(
+        Rule::new(final_permission, final_pattern, PermissionAction::Allow)
+            .expect("benchmark fixture patterns should not fail expansion"),
+    );
+    ruleset
 }

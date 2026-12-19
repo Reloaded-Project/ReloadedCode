@@ -81,23 +81,6 @@ pub(crate) fn cache_payload_from_api_json_bytes(
 }
 
 #[inline]
-fn model_info_from_entry(model_entry: &ApiModelEntry) -> ModelInfo {
-    let (max_input, max_output) = match model_entry.limit.as_ref() {
-        Some(limit) => (model_max_input(limit), limit.output),
-        None => (0, 0),
-    };
-    let modalities = model_modalities(model_entry.modalities.as_ref());
-
-    ModelInfo {
-        modalities,
-        max_input,
-        max_output,
-        temperature: None,
-        top_p: None,
-    }
-}
-
-#[inline]
 fn provider_type_from_models_dev_npm(npm_package: Option<&str>) -> ProviderType {
     match npm_package {
         Some("@ai-sdk/openai") => ProviderType::OpenAiCompletions,
@@ -117,6 +100,23 @@ fn provider_type_from_models_dev_npm(npm_package: Option<&str>) -> ProviderType 
         Some("@ai-sdk/claude-code-oauth") => ProviderType::ClaudeCodeOAuth,
         Some("@ai-sdk/antigravity") => ProviderType::Antigravity,
         Some(_) | None => ProviderType::Unknown,
+    }
+}
+
+#[inline]
+fn model_info_from_entry(model_entry: &ApiModelEntry) -> ModelInfo {
+    let (max_input, max_output) = match model_entry.limit.as_ref() {
+        Some(limit) => (model_max_input(limit), limit.output),
+        None => (0, 0),
+    };
+    let modalities = model_modalities(model_entry.modalities.as_ref());
+
+    ModelInfo {
+        modalities,
+        max_input,
+        max_output,
+        temperature: None,
+        top_p: None,
     }
 }
 

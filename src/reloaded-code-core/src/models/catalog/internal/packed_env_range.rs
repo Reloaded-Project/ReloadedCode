@@ -19,6 +19,7 @@ pub const MAX_ENV_START: u16 = (1u16 << 13) - 1; // 8191
 pub struct PackedEnvRange {
     #[bits(13)]
     start: u16,
+
     #[bits(3)]
     count: u8,
 }

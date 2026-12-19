@@ -60,6 +60,7 @@ pub struct ProviderConfigLoader {
 enum ConfigSource {
     /// A YAML file on disk.
     File(std::path::PathBuf),
+
     /// A programmatic provider entry added at build time.
     Programmatic { key: String, config: ProviderConfig },
 }

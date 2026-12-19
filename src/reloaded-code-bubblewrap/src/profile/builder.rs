@@ -76,53 +76,72 @@ use std::sync::Arc;
 pub struct Builder {
     /// Preset that produced this builder, if any.
     pub(crate) preset: Option<Preset>,
+
     /// Host path to the workspace directory.
     pub(crate) workspace: Box<Path>,
+
     /// Where the workspace appears inside the sandbox (defaults to [`workspace`]).
     ///
     /// [`workspace`]: Self::workspace
     pub(crate) workspace_dest: Box<Path>,
+
     /// Host path to the synthetic home directory.
     pub(crate) synthetic_home: Box<Path>,
+
     /// Where the synthetic home appears inside the sandbox (defaults to [`synthetic_home`]).
     ///
     /// [`synthetic_home`]: Self::synthetic_home
     pub(crate) synthetic_home_dest: Box<Path>,
+
     /// Host path to the cache root directory.
     pub(crate) cache_root: Box<Path>,
+
     /// Backing strategy for sandbox `/tmp` (`tmpfs` or host bind).
     pub(crate) tmp_backing: TmpBacking,
+
     /// Whether the cache root is bind-mounted inside the sandbox.
     pub(crate) mount_cache_root: bool,
+
     /// Compatibility symlinks created inside the sandbox (e.g. `/usr/bin/env`).
     pub(crate) compat_symlinks: Arc<[Symlink]>,
+
     /// Host paths mounted read-only inside the sandbox.
     pub(crate) read_only_mounts: Arc<[Box<Path>]>,
+
     /// Host paths mounted read-write inside the sandbox.
     pub(crate) read_write_mounts: Arc<[Box<Path>]>,
+
     /// Sandbox paths backed by `tmpfs` (writable, discarded on exit).
     pub(crate) tmpfs_overlays: Arc<[Box<Path>]>,
+
     /// Sandbox files replaced by a read-only bind-mount of a host file.
     pub(crate) file_overlays: Arc<[FileOverlay]>,
+
     /// Individual files mounted read-only for credential injection.
     pub(crate) credential_file_mounts: Arc<[FileMount]>,
+
     /// When `true`, the entire host rootfs is mounted read-only instead of individual read-only mounts.
     pub(crate) read_only_host_rootfs: bool,
+
     /// Controls whether the sandbox has network access.
     pub(crate) network_policy: NetworkPolicy,
+
     /// When `true`, inherited env vars are cleared before applying [`default_env`] and [`extra_env`].
     ///
     /// [`default_env`]: Self::default_env
     /// [`extra_env`]: Self::extra_env
     pub(crate) clear_env: bool,
+
     /// Env vars always set (applied before [`extra_env`]).
     ///
     /// [`extra_env`]: Self::extra_env
     pub(crate) default_env: Arc<[EnvVar]>,
+
     /// Additional env vars set on top of [`default_env`].
     ///
     /// [`default_env`]: Self::default_env
     pub(crate) extra_env: Arc<[EnvVar]>,
+
     /// Tracks whether `bwrap` is usable (checked during [`build`]).
     ///
     /// [`build`]: Self::build
@@ -404,54 +423,6 @@ fn build_static_args(builder: &Builder) -> Arc<[OsString]> {
     Arc::from(args)
 }
 
-fn resolve_shell_for_builder(builder: &Builder) -> Result<Box<Path>, LinuxBwrapError> {
-    let layout = builder_sandbox_layout(builder);
-    if let Some((_host_shell, sandbox_path)) = first_shell_candidate_with(|shell| {
-        layout.classify(shell).map(|mapping| match mapping {
-            PathMapping::SamePath => shell.to_path_buf(),
-            PathMapping::Remap {
-                dest_prefix,
-                relative,
-            } => join_mapped_path(dest_prefix, relative).into_owned(),
-        })
-    }) {
-        return Ok(sandbox_path.into_boxed_path());
-    }
-
-    Err(LinuxBwrapError::Execution(
-        "no usable host shell is visible inside the linux sandbox; expected a system `bash` or `sh` mounted by the selected profile"
-            .to_string(),
-    ))
-}
-
-fn validate_builder(builder: &Builder) -> Result<(), LinuxBwrapError> {
-    validate_directory_path(builder.workspace.as_ref(), "workspace host directory")?;
-    validate_directory_path(
-        builder.synthetic_home.as_ref(),
-        "synthetic home host directory",
-    )?;
-    validate_absolute_path(builder.cache_root.as_ref(), "cache root host path")?;
-    if builder.mount_cache_root {
-        validate_directory_path(builder.cache_root.as_ref(), "cache root host directory")?;
-    }
-
-    validate_absolute_path(builder.workspace_dest.as_ref(), "workspace destination")?;
-    validate_absolute_path(
-        builder.synthetic_home_dest.as_ref(),
-        "synthetic home destination",
-    )?;
-    validate_tmp_backing(&builder.tmp_backing)?;
-    validate_mount_paths(&builder.read_only_mounts, "read-only mount source")?;
-    validate_mount_paths(&builder.read_write_mounts, "read-write mount source")?;
-    validate_tmpfs_overlays(&builder.tmpfs_overlays)?;
-    validate_file_overlays(&builder.file_overlays)?;
-    validate_symlinks(&builder.compat_symlinks)?;
-    validate_env_vars(builder.default_env.as_ref(), "default")?;
-    validate_env_vars(builder.extra_env.as_ref(), "extra")?;
-    validate_credential_file_mounts(builder)?;
-    Ok(())
-}
-
 fn arg_capacity_for(builder: &Builder) -> usize {
     let env_count = builder.default_env.len() + builder.extra_env.len();
     let ro_slots = if builder.read_only_host_rootfs {
@@ -477,23 +448,6 @@ fn arg_capacity_for(builder: &Builder) -> usize {
     fixed_slots + env_count * 3 + mount_slots + tmp_slots
 }
 
-fn builder_sandbox_layout(builder: &Builder) -> SandboxLayout<'_> {
-    SandboxLayout {
-        workspace: builder.workspace.as_ref(),
-        workspace_dest: builder.workspace_dest.as_ref(),
-        synthetic_home: builder.synthetic_home.as_ref(),
-        synthetic_home_dest: builder.synthetic_home_dest.as_ref(),
-        cache_root: builder.cache_root.as_ref(),
-        mount_cache_root: builder.mount_cache_root,
-        tmp_backing: &builder.tmp_backing,
-        read_only_host_rootfs: builder.read_only_host_rootfs,
-        tmpfs_overlays: builder.tmpfs_overlays.as_ref(),
-        file_overlays: builder.file_overlays.as_ref(),
-        read_only_mounts: builder.read_only_mounts.as_ref(),
-        read_write_mounts: builder.read_write_mounts.as_ref(),
-    }
-}
-
 fn push_env_args(args: &mut Vec<OsString>, env_vars: &[EnvVar]) {
     for var in env_vars {
         args.push(OsString::from("--setenv"));
@@ -502,9 +456,10 @@ fn push_env_args(args: &mut Vec<OsString>, env_vars: &[EnvVar]) {
     }
 }
 
-fn push_file_mounts(args: &mut Vec<OsString>, mounts: &[FileMount]) {
-    for mount in mounts {
-        push_bind(args, "--ro-bind", mount.source(), mount.dest());
+fn push_tmpfs_mounts(args: &mut Vec<OsString>, paths: &[Box<Path>]) {
+    for path in paths {
+        args.push(OsString::from("--tmpfs"));
+        args.push(path.as_os_str().into());
     }
 }
 
@@ -538,11 +493,87 @@ fn push_tmp_mount(args: &mut Vec<OsString>, tmp_backing: &TmpBacking) {
     }
 }
 
-fn push_tmpfs_mounts(args: &mut Vec<OsString>, paths: &[Box<Path>]) {
-    for path in paths {
-        args.push(OsString::from("--tmpfs"));
-        args.push(path.as_os_str().into());
+fn push_file_mounts(args: &mut Vec<OsString>, mounts: &[FileMount]) {
+    for mount in mounts {
+        push_bind(args, "--ro-bind", mount.source(), mount.dest());
     }
+}
+
+fn push_bind(args: &mut Vec<OsString>, flag: &str, source: &Path, dest: &Path) {
+    args.push(OsString::from(flag));
+    args.push(source.as_os_str().into());
+    args.push(dest.as_os_str().into());
+}
+
+fn push_same_path_bind(args: &mut Vec<OsString>, flag: &str, path: &Path) {
+    args.push(OsString::from(flag));
+    args.push(path.as_os_str().into());
+    args.push(path.as_os_str().into());
+}
+
+fn resolve_shell_for_builder(builder: &Builder) -> Result<Box<Path>, LinuxBwrapError> {
+    let layout = builder_sandbox_layout(builder);
+    if let Some((_host_shell, sandbox_path)) = first_shell_candidate_with(|shell| {
+        layout.classify(shell).map(|mapping| match mapping {
+            PathMapping::SamePath => shell.to_path_buf(),
+            PathMapping::Remap {
+                dest_prefix,
+                relative,
+            } => join_mapped_path(dest_prefix, relative).into_owned(),
+        })
+    }) {
+        return Ok(sandbox_path.into_boxed_path());
+    }
+
+    Err(LinuxBwrapError::Execution(
+        "no usable host shell is visible inside the linux sandbox; expected a system `bash` or `sh` mounted by the selected profile"
+            .to_string(),
+    ))
+}
+
+fn builder_sandbox_layout(builder: &Builder) -> SandboxLayout<'_> {
+    SandboxLayout {
+        workspace: builder.workspace.as_ref(),
+        workspace_dest: builder.workspace_dest.as_ref(),
+        synthetic_home: builder.synthetic_home.as_ref(),
+        synthetic_home_dest: builder.synthetic_home_dest.as_ref(),
+        cache_root: builder.cache_root.as_ref(),
+        mount_cache_root: builder.mount_cache_root,
+        tmp_backing: &builder.tmp_backing,
+        read_only_host_rootfs: builder.read_only_host_rootfs,
+        tmpfs_overlays: builder.tmpfs_overlays.as_ref(),
+        file_overlays: builder.file_overlays.as_ref(),
+        read_only_mounts: builder.read_only_mounts.as_ref(),
+        read_write_mounts: builder.read_write_mounts.as_ref(),
+    }
+}
+
+fn validate_builder(builder: &Builder) -> Result<(), LinuxBwrapError> {
+    validate_directory_path(builder.workspace.as_ref(), "workspace host directory")?;
+    validate_directory_path(
+        builder.synthetic_home.as_ref(),
+        "synthetic home host directory",
+    )?;
+    validate_absolute_path(builder.cache_root.as_ref(), "cache root host path")?;
+    if builder.mount_cache_root {
+        validate_directory_path(builder.cache_root.as_ref(), "cache root host directory")?;
+    }
+
+    validate_absolute_path(builder.workspace_dest.as_ref(), "workspace destination")?;
+    validate_absolute_path(
+        builder.synthetic_home_dest.as_ref(),
+        "synthetic home destination",
+    )?;
+    validate_tmp_backing(&builder.tmp_backing)?;
+    validate_mount_paths(&builder.read_only_mounts, "read-only mount source")?;
+    validate_mount_paths(&builder.read_write_mounts, "read-write mount source")?;
+    validate_tmpfs_overlays(&builder.tmpfs_overlays)?;
+    validate_file_overlays(&builder.file_overlays)?;
+    validate_symlinks(&builder.compat_symlinks)?;
+    validate_env_vars(builder.default_env.as_ref(), "default")?;
+    validate_env_vars(builder.extra_env.as_ref(), "extra")?;
+    validate_credential_file_mounts(builder)?;
+    Ok(())
 }
 
 fn validate_credential_file_mounts(builder: &Builder) -> Result<(), LinuxBwrapError> {
@@ -577,18 +608,6 @@ fn credential_dest_is_allowed(builder: &Builder, dest: &Path) -> bool {
     dest.starts_with(builder.synthetic_home_dest.as_ref())
         || dest.starts_with(builder.workspace_dest.as_ref())
         || (builder.mount_cache_root && dest.starts_with(builder.cache_root.as_ref()))
-}
-
-fn push_bind(args: &mut Vec<OsString>, flag: &str, source: &Path, dest: &Path) {
-    args.push(OsString::from(flag));
-    args.push(source.as_os_str().into());
-    args.push(dest.as_os_str().into());
-}
-
-fn push_same_path_bind(args: &mut Vec<OsString>, flag: &str, path: &Path) {
-    args.push(OsString::from(flag));
-    args.push(path.as_os_str().into());
-    args.push(path.as_os_str().into());
 }
 
 #[cfg(test)]

@@ -24,9 +24,11 @@ pub enum CreateSandboxError {
     /// Failed to create the sandbox directory layout.
     #[error("failed to create sandbox directories: {0}")]
     Dirs(#[source] std::io::Error),
+
     /// Bubblewrap is not available on the host.
     #[error("bubblewrap is not available: {0}")]
     Unavailable(String),
+
     /// Profile validation or assembly failed.
     #[error("profile validation failed: {0}")]
     Profile(#[from] LinuxBwrapError),
@@ -280,17 +282,6 @@ pub fn create_temp_sandbox(
     Ok((profile, Arc::new(dirs)))
 }
 
-fn create_sandbox_inner(
-    builder: Builder,
-    availability: Availability,
-) -> Result<Arc<Profile>, CreateSandboxError> {
-    let profile = builder
-        .with_availability(availability)
-        .build()
-        .map_err(CreateSandboxError::Profile)?;
-    Ok(Arc::new(profile))
-}
-
 // Check if bwrap is available on the host.
 fn detect_availability() -> Result<Availability, CreateSandboxError> {
     let availability = Availability::detect();
@@ -303,6 +294,17 @@ fn detect_availability() -> Result<Availability, CreateSandboxError> {
         ));
     }
     Ok(availability)
+}
+
+fn create_sandbox_inner(
+    builder: Builder,
+    availability: Availability,
+) -> Result<Arc<Profile>, CreateSandboxError> {
+    let profile = builder
+        .with_availability(availability)
+        .build()
+        .map_err(CreateSandboxError::Profile)?;
+    Ok(Arc::new(profile))
 }
 
 #[cfg(test)]

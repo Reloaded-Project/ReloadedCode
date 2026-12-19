@@ -23,6 +23,7 @@ pub const PROVIDER_MODEL_TABLE_HASH_BITS: u32 = 48;
 pub struct PackedProviderModelTableEntry {
     #[bits(48)]
     hash48: u64,
+
     model_config_idx: u16,
 }
 

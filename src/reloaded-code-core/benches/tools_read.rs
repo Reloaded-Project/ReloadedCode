@@ -48,8 +48,10 @@ struct TestFile {
     /// Temporary directory containing the test file.
     #[allow(dead_code)] // Used to keep temp dir alive (prevent drop)
     temp_dir: TempDir,
+
     /// Absolute path to the test file.
     path: String,
+
     /// Number of lines in the file content.
     line_count: usize,
 }
@@ -78,12 +80,16 @@ fn bench_read_file(c: &mut Criterion) {
     struct Case {
         /// Identifier shown in benchmark output.
         name: &'static str,
+
         /// Path to the file to read.
         path: String,
+
         /// Starting line offset (1-indexed).
         offset: usize,
+
         /// Maximum lines to read, or `None` for entire file.
         limit: Option<usize>,
+
         /// Expected line count for throughput measurement.
         line_count: usize,
     }

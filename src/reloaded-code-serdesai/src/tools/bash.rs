@@ -42,14 +42,19 @@ use std::sync::Arc;
 #[derive(Debug, Clone)]
 pub struct BashTool {
     definition: ToolDefinition,
+
     /// Explicit execution mode for this tool instance.
     mode: BashExecutionMode, // ZST. 0 bytes when all optionals disabled.
+
     /// Default timeout in milliseconds for commands when not specified in args.
     default_timeout_ms: u32,
+
     /// Maximum timeout allowed for LLM requests.
     max_timeout_ms: u32,
+
     /// Default working directory when not specified in args.
     default_workdir: Option<PathBuf>,
+
     /// Optional permission ruleset for command access control.
     permission: Option<Arc<Ruleset>>,
 }

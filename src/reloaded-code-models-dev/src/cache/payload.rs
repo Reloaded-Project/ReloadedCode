@@ -51,6 +51,7 @@ use reloaded_code_core::models::{
 pub(crate) struct CatalogCachePayload {
     /// Provider rows in catalog order.
     pub(crate) providers: Vec<CachedProviderRow>,
+
     /// Model rows that reference providers by index.
     pub(crate) models: Vec<CachedModelRow>,
 }
@@ -60,16 +61,22 @@ pub(crate) struct CatalogCachePayload {
 pub(crate) struct CachedModelRow {
     /// Index into [`CatalogCachePayload::providers`].
     pub(crate) provider_idx: ProviderIdx,
+
     /// Stable model lookup key within the provider.
     pub(crate) model_key: String,
+
     /// Serialized [`Modality`] bitflags.
     pub(crate) modalities_bits: u8,
+
     /// Maximum supported input tokens.
     pub(crate) max_input: u32,
+
     /// Maximum supported output tokens.
     pub(crate) max_output: u32,
+
     /// Optional default temperature.
     pub(crate) temperature: Option<f32>,
+
     /// Optional default top-p value.
     pub(crate) top_p: Option<f32>,
 }
@@ -79,10 +86,13 @@ pub(crate) struct CachedModelRow {
 pub(crate) struct CachedProviderRow {
     /// Stable provider lookup key.
     pub(crate) provider_key: String,
+
     /// Base API URL for requests to this provider.
     pub(crate) api_url: String,
+
     /// Environment variables that can supply credentials.
     pub(crate) env_vars: Vec<String>,
+
     /// Provider protocol or API shape.
     pub(crate) api_type: ProviderType,
 }

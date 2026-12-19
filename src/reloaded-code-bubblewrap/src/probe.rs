@@ -34,8 +34,10 @@ const SHELL_CANDIDATES: &[&str] = &[
 enum LinuxBwrapBackend {
     /// `bwrap` was found and successfully created a sandbox.
     Available { bwrap: Arc<Path> },
+
     /// No `bwrap` binary exists on `PATH`.
     MissingBinary { reason: Box<str> },
+
     /// `bwrap` exists but the environment cannot run sandboxes (e.g. missing namespaces).
     Unusable { reason: Box<str> },
 }
@@ -125,14 +127,6 @@ fn probe_backend() -> LinuxBwrapBackend {
     backend
 }
 
-fn profile_name(preset: Option<Preset>) -> &'static str {
-    match preset {
-        Some(Preset::PublicBot) => "PublicBot",
-        Some(Preset::TrustedMaintenance) => "TrustedMaintenance",
-        None => "Custom",
-    }
-}
-
 /// Checks `bwrap` without using the cache.
 ///
 /// The probe binds the host root read-only and runs a tiny shell command. That
@@ -189,20 +183,6 @@ fn probe_backend_uncached(path: Option<&OsStr>) -> LinuxBwrapBackend {
     }
 }
 
-/// Extracts a human-readable failure reason from a failed process output.
-///
-/// Prefers the process stderr; falls back to `fallback` plus the exit status
-/// when stderr is empty.
-fn probe_failure_reason(output: &Output, fallback: &str) -> Box<str> {
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let trimmed = stderr.trim();
-    if trimmed.is_empty() {
-        format!("{fallback} (exit status: {})", output.status).into_boxed_str()
-    } else {
-        trimmed.to_owned().into_boxed_str()
-    }
-}
-
 #[inline]
 fn resolve_host_shell_in(path: Option<&OsStr>) -> Option<Box<Path>> {
     first_shell_candidate_with_in(path, &mut |_| Some(())).map(|(path, _)| path)
@@ -240,6 +220,35 @@ where
 }
 
 #[inline]
+fn find_binary_on_path_in(name: &str, path: Option<&OsStr>) -> Option<Box<Path>> {
+    let path = path?;
+    for dir in env::split_paths(path) {
+        if !dir.is_absolute() || dir.as_os_str().is_empty() {
+            continue;
+        }
+        let candidate = dir.join(name);
+        if candidate.is_file() {
+            return Some(candidate.into_boxed_path());
+        }
+    }
+    None
+}
+
+/// Extracts a human-readable failure reason from a failed process output.
+///
+/// Prefers the process stderr; falls back to `fallback` plus the exit status
+/// when stderr is empty.
+fn probe_failure_reason(output: &Output, fallback: &str) -> Box<str> {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let trimmed = stderr.trim();
+    if trimmed.is_empty() {
+        format!("{fallback} (exit status: {})", output.status).into_boxed_str()
+    } else {
+        trimmed.to_owned().into_boxed_str()
+    }
+}
+
+#[inline]
 fn classify_shell_candidate<F, R>(
     classify: &mut F,
     seen: &mut HashSet<Box<Path>>,
@@ -255,19 +264,12 @@ where
     classify(path.as_ref()).map(|result| (path, result))
 }
 
-#[inline]
-fn find_binary_on_path_in(name: &str, path: Option<&OsStr>) -> Option<Box<Path>> {
-    let path = path?;
-    for dir in env::split_paths(path) {
-        if !dir.is_absolute() || dir.as_os_str().is_empty() {
-            continue;
-        }
-        let candidate = dir.join(name);
-        if candidate.is_file() {
-            return Some(candidate.into_boxed_path());
-        }
+fn profile_name(preset: Option<Preset>) -> &'static str {
+    match preset {
+        Some(Preset::PublicBot) => "PublicBot",
+        Some(Preset::TrustedMaintenance) => "TrustedMaintenance",
+        None => "Custom",
     }
-    None
 }
 
 #[cfg(test)]

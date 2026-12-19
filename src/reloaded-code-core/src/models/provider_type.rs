@@ -5,34 +5,49 @@ pub enum ProviderType {
     /// Unknown or unsupported provider package.
     #[default]
     Unknown,
+
     /// OpenAI chat-completions provider.
     OpenAiCompletions,
+
     /// OpenAI Responses API provider.
     OpenAiResponses,
+
     /// Anthropic provider.
     Anthropic,
+
     /// Google/Gemini provider.
     Google,
+
     /// Groq provider.
     Groq,
+
     /// Mistral provider.
     Mistral,
+
     /// Ollama provider.
     Ollama,
+
     /// AWS Bedrock provider.
     Bedrock,
+
     /// Azure-style provider where a base URL is required.
     Azure,
+
     /// OpenRouter provider.
     OpenRouter,
+
     /// Hugging Face provider.
     HuggingFace,
+
     /// Cohere provider.
     Cohere,
+
     /// ChatGPT OAuth provider.
     ChatGptOAuth,
+
     /// Claude Code OAuth provider.
     ClaudeCodeOAuth,
+
     /// Antigravity provider.
     Antigravity,
 }

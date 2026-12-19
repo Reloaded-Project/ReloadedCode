@@ -39,8 +39,10 @@ pub mod descriptions {
 pub struct ParamMetadata {
     /// JSON parameter name.
     pub name: &'static str,
+
     /// Provider-facing parameter description.
     pub description: &'static str,
+
     /// Whether the parameter is required in the schema.
     pub required: bool,
 }

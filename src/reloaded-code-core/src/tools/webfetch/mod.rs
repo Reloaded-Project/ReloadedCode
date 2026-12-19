@@ -23,8 +23,10 @@ mod tokio_impl;
 pub struct WebFetchOutput {
     /// The processed content (HTML converted to markdown, JSON prettified).
     pub content: String,
+
     /// The Content-Type header value.
     pub content_type: String,
+
     /// Original byte length before processing.
     pub byte_length: usize,
 }
@@ -34,6 +36,7 @@ pub struct WebFetchOutput {
 pub struct WebFetchRequest {
     /// The URL to fetch.
     pub url: String,
+
     /// Timeout in milliseconds. If omitted, uses the tool's default timeout.
     #[serde(default)]
     pub timeout_ms: Option<u32>,

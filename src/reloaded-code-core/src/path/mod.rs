@@ -67,6 +67,37 @@ pub(crate) fn relative_path_escapes_base(path: &Path) -> bool {
     path_analysis(path).escapes
 }
 
+/// Analyzes a path for traversal attacks.
+///
+/// This is a single-pass analysis that checks whether the path escapes
+/// its base directory (for security).
+#[inline]
+pub(crate) fn path_analysis(path: &Path) -> PathAnalysis {
+    if path.is_absolute() {
+        return PathAnalysis { escapes: false };
+    }
+
+    let mut depth = 0usize;
+
+    for component in path.components() {
+        match component {
+            Component::Normal(_) => depth += 1,
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if depth == 0 {
+                    return PathAnalysis { escapes: true };
+                }
+                depth -= 1;
+            }
+            Component::RootDir | Component::Prefix(_) => {
+                return PathAnalysis { escapes: false };
+            }
+        }
+    }
+
+    PathAnalysis { escapes: false }
+}
+
 /// Resolves a path for a new file when the parent directory exists.
 ///
 /// This is a fast path optimization that avoids the expensive `soft_canonicalize`
@@ -104,35 +135,4 @@ pub(crate) fn resolve_new_file_fast(candidate: &Path) -> Option<PathBuf> {
         }
         None
     }
-}
-
-/// Analyzes a path for traversal attacks.
-///
-/// This is a single-pass analysis that checks whether the path escapes
-/// its base directory (for security).
-#[inline]
-pub(crate) fn path_analysis(path: &Path) -> PathAnalysis {
-    if path.is_absolute() {
-        return PathAnalysis { escapes: false };
-    }
-
-    let mut depth = 0usize;
-
-    for component in path.components() {
-        match component {
-            Component::Normal(_) => depth += 1,
-            Component::CurDir => {}
-            Component::ParentDir => {
-                if depth == 0 {
-                    return PathAnalysis { escapes: true };
-                }
-                depth -= 1;
-            }
-            Component::RootDir | Component::Prefix(_) => {
-                return PathAnalysis { escapes: false };
-            }
-        }
-    }
-
-    PathAnalysis { escapes: false }
 }

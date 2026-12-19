@@ -65,26 +65,6 @@ fn full_case() -> PromptCase {
     }
 }
 
-fn print_delta(label: &str, full: &PromptArtifacts, other: &PromptArtifacts) {
-    let prompt_saved = full
-        .system_prompt
-        .len()
-        .saturating_sub(other.system_prompt.len());
-    let definitions_saved = full
-        .tool_definition_payload
-        .len()
-        .saturating_sub(other.tool_definition_payload.len());
-    let total_saved = full.total_chars().saturating_sub(other.total_chars());
-
-    println!(
-        "{label}: -{} prompt chars, -{} definition chars, -{} total chars (~{} tokens)",
-        prompt_saved,
-        definitions_saved,
-        total_saved,
-        estimate_tokens(total_saved)
-    );
-}
-
 fn readonly_case() -> PromptCase {
     PromptCase {
         system_prompt: READONLY_SYSTEM_PROMPT,
@@ -109,4 +89,24 @@ fn readonly_case() -> PromptCase {
         todo_read: false,
         task_targets: &[],
     }
+}
+
+fn print_delta(label: &str, full: &PromptArtifacts, other: &PromptArtifacts) {
+    let prompt_saved = full
+        .system_prompt
+        .len()
+        .saturating_sub(other.system_prompt.len());
+    let definitions_saved = full
+        .tool_definition_payload
+        .len()
+        .saturating_sub(other.tool_definition_payload.len());
+    let total_saved = full.total_chars().saturating_sub(other.total_chars());
+
+    println!(
+        "{label}: -{} prompt chars, -{} definition chars, -{} total chars (~{} tokens)",
+        prompt_saved,
+        definitions_saved,
+        total_saved,
+        estimate_tokens(total_saved)
+    );
 }

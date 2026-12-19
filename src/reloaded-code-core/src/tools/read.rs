@@ -22,8 +22,10 @@ type BufFile = tokio::io::BufReader<tokio::fs::File>;
 #[derive(Debug, Deserialize)]
 pub struct ReadRequest {
     pub file_path: String,
+
     #[serde(default = "read_meta::default_offset")]
     pub offset: usize,
+
     #[serde(default)]
     pub limit: Option<usize>,
 }
@@ -471,40 +473,6 @@ fn emit_line(
     }
 }
 
-fn ensure_max_line_length(max_line_length: usize) -> ToolResult<()> {
-    use crate::util::MIN_LINE_LENGTH;
-    if max_line_length < MIN_LINE_LENGTH {
-        return Err(ToolError::validation_for(
-            "max_line_length",
-            format!("max_line_length must be >= {}", MIN_LINE_LENGTH),
-        ));
-    }
-    Ok(())
-}
-
-fn ensure_read_limits(default_limit: usize, max_limit: usize) -> ToolResult<()> {
-    use crate::util::MIN_LIMIT;
-    if default_limit < MIN_LIMIT {
-        return Err(ToolError::validation_for(
-            "default_limit",
-            format!("default_limit must be >= {}", MIN_LIMIT),
-        ));
-    }
-    if max_limit < MIN_LIMIT {
-        return Err(ToolError::validation_for(
-            "max_limit",
-            format!("max_limit must be >= {}", MIN_LIMIT),
-        ));
-    }
-    if default_limit > max_limit {
-        return Err(ToolError::validation_for(
-            "default_limit",
-            format!("default_limit ({default_limit}) must be <= max_limit ({max_limit})"),
-        ));
-    }
-    Ok(())
-}
-
 /// Processes a single line, appending it to output with optional line numbers.
 ///
 /// Const-generic over `LINE_NUMBERS` so the compiler can eliminate the
@@ -544,6 +512,16 @@ fn process_line<const LINE_NUMBERS: bool>(
     *lines_output += 1;
 }
 
+/// Strips trailing CR from a line (for CRLF handling).
+#[inline]
+fn strip_cr(line: &[u8]) -> &[u8] {
+    if line.last() == Some(&b'\r') {
+        &line[..line.len() - 1]
+    } else {
+        line
+    }
+}
+
 #[inline]
 fn append_line_content(output: &mut String, content: &str, max_line_length: usize) {
     let (display_content, was_truncated) = truncate_line_with_ellipsis(content, max_line_length);
@@ -553,14 +531,38 @@ fn append_line_content(output: &mut String, content: &str, max_line_length: usiz
     }
 }
 
-/// Strips trailing CR from a line (for CRLF handling).
-#[inline]
-fn strip_cr(line: &[u8]) -> &[u8] {
-    if line.last() == Some(&b'\r') {
-        &line[..line.len() - 1]
-    } else {
-        line
+fn ensure_max_line_length(max_line_length: usize) -> ToolResult<()> {
+    use crate::util::MIN_LINE_LENGTH;
+    if max_line_length < MIN_LINE_LENGTH {
+        return Err(ToolError::validation_for(
+            "max_line_length",
+            format!("max_line_length must be >= {}", MIN_LINE_LENGTH),
+        ));
     }
+    Ok(())
+}
+
+fn ensure_read_limits(default_limit: usize, max_limit: usize) -> ToolResult<()> {
+    use crate::util::MIN_LIMIT;
+    if default_limit < MIN_LIMIT {
+        return Err(ToolError::validation_for(
+            "default_limit",
+            format!("default_limit must be >= {}", MIN_LIMIT),
+        ));
+    }
+    if max_limit < MIN_LIMIT {
+        return Err(ToolError::validation_for(
+            "max_limit",
+            format!("max_limit must be >= {}", MIN_LIMIT),
+        ));
+    }
+    if default_limit > max_limit {
+        return Err(ToolError::validation_for(
+            "default_limit",
+            format!("default_limit ({default_limit}) must be <= max_limit ({max_limit})"),
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

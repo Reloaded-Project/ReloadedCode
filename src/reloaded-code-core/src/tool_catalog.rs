@@ -28,6 +28,7 @@ const DEFAULT_TOOLS: [ToolCatalogEntry; 10] = [
 pub struct ToolCatalogEntry {
     /// Tool name exposed to models.
     pub name: &'static str,
+
     /// Which tool this is.
     pub kind: ToolCatalogKind,
 }
@@ -38,24 +39,34 @@ pub struct ToolCatalogEntry {
 pub enum ToolCatalogKind {
     /// Read file contents.
     Read,
+
     /// Write file contents.
     Write,
+
     /// Edit file contents.
     Edit,
+
     /// Glob file pattern matching.
     Glob,
+
     /// Grep text search.
     Grep,
+
     /// Bash command execution.
     Bash,
+
     /// Web fetch for HTTP requests.
     WebFetch,
+
     /// Read todo items.
     TodoRead,
+
     /// Create and update todo items.
     TodoWrite,
+
     /// Delegate to another runtime target via Task.
     Task,
+
     /// User-defined custom tool.
     Custom,
 }

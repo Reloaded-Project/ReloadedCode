@@ -27,6 +27,7 @@ const OPENROUTER_BASE_URL: &str = "https://openrouter.ai/api/v1";
 pub(super) struct ResolvedSerdesModel {
     /// Concrete model instance ready for [`serdes_ai::AgentBuilder::from_arc`].
     pub(super) model: BoxedModel,
+
     /// Normalized `provider:model` debug spec used by tests and diagnostics.
     pub(super) spec: Box<str>,
 }
@@ -178,451 +179,17 @@ pub(super) fn build_serdes_model(
     }
 }
 
-// =============================================================================
-// Anthropic
-// =============================================================================
-
-fn build_anthropic(
-    provider_key: &str,
-    model_name: &str,
-    api_url: Option<&str>,
-    env_vars: &[&str],
-    credentials: &impl CredentialLookup,
-) -> Result<ResolvedSerdesModel, ModelError> {
-    #[cfg(feature = "anthropic")]
-    {
-        let api_key = require_env_value(
-            credentials,
-            provider_key,
-            "anthropic",
-            env_vars,
-            "an API key",
-            is_credential_env_var,
-        )?;
-        let mut model = serdes_ai_models::AnthropicModel::new(model_name, api_key);
-        if let Some(api_url) = api_url {
-            model = model.with_base_url(api_url);
-        }
-        Ok(ResolvedSerdesModel::new("anthropic", model_name, model))
-    }
-    #[cfg(not(feature = "anthropic"))]
-    {
-        let _ = (provider_key, model_name, api_url, env_vars);
-        Err(feature_disabled_error("anthropic", "anthropic"))
-    }
-}
-
-fn build_antigravity(
-    provider_key: &str,
-    model_name: &str,
-    api_url: Option<&str>,
-    env_vars: &[&str],
-    credentials: &impl CredentialLookup,
-) -> Result<ResolvedSerdesModel, ModelError> {
-    #[cfg(feature = "antigravity")]
-    {
-        let access_token = require_env_value(
-            credentials,
-            provider_key,
-            "antigravity",
-            env_vars,
-            "an access token",
-            is_credential_env_var,
-        )?;
-        let project_id =
-            first_matching_env_value(credentials, env_vars, is_antigravity_project_id_env_var)
-                .unwrap_or_else(|| serdes_ai_models::antigravity::DEFAULT_PROJECT_ID.to_owned());
-        let mut model =
-            serdes_ai_models::AntigravityModel::new(model_name, access_token, project_id);
-        if let Some(api_url) = api_url {
-            model = model.with_config(serdes_ai_models::antigravity::AntigravityConfig {
-                endpoint: api_url.to_owned(),
-                ..serdes_ai_models::antigravity::AntigravityConfig::default()
-            });
-        }
-        Ok(ResolvedSerdesModel::new("antigravity", model_name, model))
-    }
-    #[cfg(not(feature = "antigravity"))]
-    {
-        let _ = (provider_key, model_name, api_url, env_vars);
-        Err(feature_disabled_error("antigravity", "antigravity"))
-    }
-}
-
-fn build_azure(
-    provider_key: &str,
-    model_name: &str,
-    api_url: Option<&str>,
-    env_vars: &[&str],
-    credentials: &impl CredentialLookup,
-) -> Result<ResolvedSerdesModel, ModelError> {
-    #[cfg(feature = "azure")]
-    {
-        let endpoint = resolve_azure_endpoint(credentials, provider_key, api_url, env_vars)?;
-        let api_key = require_env_value(
-            credentials,
-            provider_key,
-            "azure",
-            env_vars,
-            "an API key",
-            is_credential_env_var,
-        )?;
-        Ok(ResolvedSerdesModel::new(
-            "azure",
-            model_name,
-            serdes_ai_models::AzureOpenAIModel::new(
-                model_name,
-                endpoint,
-                serdes_ai_models::AzureOpenAIModel::DEFAULT_API_VERSION,
-                api_key,
-            ),
-        ))
-    }
-    #[cfg(not(feature = "azure"))]
-    {
-        let _ = (provider_key, model_name, api_url, env_vars);
-        Err(feature_disabled_error("azure", "azure"))
-    }
-}
-
-// =============================================================================
-// Bedrock
-// =============================================================================
-
-/// Build a Bedrock model.
+/// Normalizes an API URL from the catalog by trimming whitespace and trailing slashes.
 ///
-/// Bedrock resolves the standard AWS credential names through [`CredentialLookup`] and passes
-/// them into the SerdesAI model constructor. Region remains optional and falls back to the model
-/// default when neither `AWS_REGION` nor `AWS_DEFAULT_REGION` is provided.
-fn build_bedrock(
-    provider_key: &str,
-    model_name: &str,
-    api_url: Option<&str>,
-    env_vars: &[&str],
-    credentials: &impl CredentialLookup,
-) -> Result<ResolvedSerdesModel, ModelError> {
-    #[cfg(feature = "bedrock")]
-    {
-        let _ = (api_url, env_vars);
-        let access_key_id = require_named_value(
-            credentials,
-            provider_key,
-            "bedrock",
-            AWS_ACCESS_KEY_ID_ENV_VAR,
-            "an AWS access key ID",
-        )?;
-        let secret_access_key = require_named_value(
-            credentials,
-            provider_key,
-            "bedrock",
-            AWS_SECRET_ACCESS_KEY_ENV_VAR,
-            "an AWS secret access key",
-        )?;
-        let mut aws_credentials =
-            serdes_ai_models::bedrock::AwsCredentials::new(access_key_id, secret_access_key);
-        if let Some(session_token) = credentials.resolve(AWS_SESSION_TOKEN_ENV_VAR) {
-            aws_credentials = aws_credentials.with_session_token(session_token);
-        }
-
-        let mut model =
-            serdes_ai_models::BedrockModel::with_credentials(model_name, aws_credentials);
-        if let Some(region) = first_resolved_name(
-            credentials,
-            &[AWS_REGION_ENV_VAR, AWS_DEFAULT_REGION_ENV_VAR],
-        ) {
-            model = model.with_region(region);
-        }
-
-        Ok(ResolvedSerdesModel::new("bedrock", model_name, model))
-    }
-    #[cfg(not(feature = "bedrock"))]
-    {
-        let _ = (provider_key, model_name, api_url, env_vars, credentials);
-        Err(feature_disabled_error("bedrock", "bedrock"))
-    }
-}
-
-fn build_chatgpt_oauth(
-    provider_key: &str,
-    model_name: &str,
-    api_url: Option<&str>,
-    env_vars: &[&str],
-    credentials: &impl CredentialLookup,
-) -> Result<ResolvedSerdesModel, ModelError> {
-    #[cfg(feature = "chatgpt-oauth")]
-    {
-        let access_token = require_env_value(
-            credentials,
-            provider_key,
-            "chatgpt-oauth",
-            env_vars,
-            "an access token",
-            is_credential_env_var,
-        )?;
-        let mut model = serdes_ai_models::ChatGptOAuthModel::new(model_name, access_token);
-        if let Some(api_url) = api_url {
-            model = model.with_config(serdes_ai_models::chatgpt_oauth::ChatGptConfig {
-                api_base_url: api_url.to_owned(),
-                ..serdes_ai_models::chatgpt_oauth::ChatGptConfig::default()
-            });
-        }
-        if let Some(account_id) =
-            first_matching_env_value(credentials, env_vars, is_chatgpt_oauth_account_id_env_var)
-        {
-            model = model.with_account_id(account_id);
-        }
-        Ok(ResolvedSerdesModel::new("chatgpt-oauth", model_name, model))
-    }
-    #[cfg(not(feature = "chatgpt-oauth"))]
-    {
-        let _ = (provider_key, model_name, api_url, env_vars);
-        Err(feature_disabled_error("chatgpt-oauth", "chatgpt-oauth"))
-    }
-}
-
-// =============================================================================
-// Claude Code OAuth
-// =============================================================================
-
-fn build_claude_code_oauth(
-    provider_key: &str,
-    model_name: &str,
-    api_url: Option<&str>,
-    env_vars: &[&str],
-    credentials: &impl CredentialLookup,
-) -> Result<ResolvedSerdesModel, ModelError> {
-    #[cfg(feature = "claude-code-oauth")]
-    {
-        let access_token = require_env_value(
-            credentials,
-            provider_key,
-            "claude-code-oauth",
-            env_vars,
-            "an access token",
-            is_credential_env_var,
-        )?;
-        let mut model = serdes_ai_models::ClaudeCodeOAuthModel::new(model_name, access_token);
-        if let Some(api_url) = api_url {
-            model = model.with_config(serdes_ai_models::claude_code_oauth::ClaudeCodeConfig {
-                api_base_url: api_url.to_owned(),
-                ..serdes_ai_models::claude_code_oauth::ClaudeCodeConfig::default()
-            });
-        }
-        Ok(ResolvedSerdesModel::new(
-            "claude-code-oauth",
-            model_name,
-            model,
-        ))
-    }
-    #[cfg(not(feature = "claude-code-oauth"))]
-    {
-        let _ = (provider_key, model_name, api_url, env_vars);
-        Err(feature_disabled_error(
-            "claude-code-oauth",
-            "claude-code-oauth",
-        ))
-    }
-}
-
-// =============================================================================
-// Cohere (fixed endpoint - no URL override allowed)
-// =============================================================================
-
-fn build_cohere(
-    provider_key: &str,
-    model_name: &str,
-    api_url: Option<&str>,
-    env_vars: &[&str],
-    credentials: &impl CredentialLookup,
-) -> Result<ResolvedSerdesModel, ModelError> {
-    #[cfg(feature = "cohere")]
-    {
-        validate_fixed_endpoint(provider_key, "cohere", api_url, COHERE_BASE_URL)?;
-        let api_key = require_env_value(
-            credentials,
-            provider_key,
-            "cohere",
-            env_vars,
-            "an API key",
-            is_credential_env_var,
-        )?;
-        Ok(ResolvedSerdesModel::new(
-            "cohere",
-            model_name,
-            serdes_ai_models::CohereModel::new(model_name, api_key),
-        ))
-    }
-    #[cfg(not(feature = "cohere"))]
-    {
-        let _ = (provider_key, model_name, api_url, env_vars);
-        Err(feature_disabled_error("cohere", "cohere"))
-    }
-}
-
-// =============================================================================
-// Google
-// =============================================================================
-
-fn build_google(
-    provider_key: &str,
-    model_name: &str,
-    api_url: Option<&str>,
-    env_vars: &[&str],
-    credentials: &impl CredentialLookup,
-) -> Result<ResolvedSerdesModel, ModelError> {
-    #[cfg(any(feature = "google", feature = "gemini"))]
-    {
-        let api_key = require_env_value(
-            credentials,
-            provider_key,
-            "google",
-            env_vars,
-            "an API key",
-            is_credential_env_var,
-        )?;
-        let mut model = serdes_ai_models::google::GoogleModel::new(model_name, api_key);
-        if let Some(api_url) = api_url {
-            model = model.with_base_url(api_url);
-        }
-        Ok(ResolvedSerdesModel::new("google", model_name, model))
-    }
-    #[cfg(not(any(feature = "google", feature = "gemini")))]
-    {
-        let _ = (provider_key, model_name, api_url, env_vars);
-        Err(ModelError::configuration(
-            "provider `google` is not enabled in reloaded-code-serdesai; rebuild with `--features google` or `--features gemini`",
-        ))
-    }
-}
-
-fn build_groq(
-    provider_key: &str,
-    model_name: &str,
-    api_url: Option<&str>,
-    env_vars: &[&str],
-    credentials: &impl CredentialLookup,
-) -> Result<ResolvedSerdesModel, ModelError> {
-    #[cfg(feature = "groq")]
-    {
-        validate_fixed_endpoint(
-            provider_key,
-            "groq",
-            api_url,
-            serdes_ai_models::GroqModel::BASE_URL,
-        )?;
-        let api_key = require_env_value(
-            credentials,
-            provider_key,
-            "groq",
-            env_vars,
-            "an API key",
-            is_credential_env_var,
-        )?;
-        Ok(ResolvedSerdesModel::new(
-            "groq",
-            model_name,
-            serdes_ai_models::GroqModel::new(model_name, api_key),
-        ))
-    }
-    #[cfg(not(feature = "groq"))]
-    {
-        let _ = (provider_key, model_name, api_url, env_vars);
-        Err(feature_disabled_error("groq", "groq"))
-    }
-}
-
-// =============================================================================
-// HuggingFace
-// =============================================================================
-
-fn build_huggingface(
-    provider_key: &str,
-    model_name: &str,
-    api_url: Option<&str>,
-    env_vars: &[&str],
-    credentials: &impl CredentialLookup,
-) -> Result<ResolvedSerdesModel, ModelError> {
-    #[cfg(feature = "huggingface")]
-    {
-        let token = require_env_value(
-            credentials,
-            provider_key,
-            "huggingface",
-            env_vars,
-            "a token",
-            is_credential_env_var,
-        )?;
-        let mut model = serdes_ai_models::HuggingFaceModel::new(model_name, token);
-        if let Some(api_url) = api_url {
-            model = model.with_endpoint(api_url);
-        }
-        Ok(ResolvedSerdesModel::new("huggingface", model_name, model))
-    }
-    #[cfg(not(feature = "huggingface"))]
-    {
-        let _ = (provider_key, model_name, api_url, env_vars);
-        Err(feature_disabled_error("huggingface", "huggingface"))
-    }
-}
-
-// =============================================================================
-// Mistral
-// =============================================================================
-
-fn build_mistral(
-    provider_key: &str,
-    model_name: &str,
-    api_url: Option<&str>,
-    env_vars: &[&str],
-    credentials: &impl CredentialLookup,
-) -> Result<ResolvedSerdesModel, ModelError> {
-    #[cfg(feature = "mistral")]
-    {
-        let api_key = require_env_value(
-            credentials,
-            provider_key,
-            "mistral",
-            env_vars,
-            "an API key",
-            is_credential_env_var,
-        )?;
-        let mut model = serdes_ai_models::MistralModel::new(model_name, api_key);
-        if let Some(api_url) = api_url {
-            model = model.with_base_url(api_url);
-        }
-        Ok(ResolvedSerdesModel::new("mistral", model_name, model))
-    }
-    #[cfg(not(feature = "mistral"))]
-    {
-        let _ = (provider_key, model_name, api_url, env_vars);
-        Err(feature_disabled_error("mistral", "mistral"))
-    }
-}
-
-// =============================================================================
-// Ollama
-// =============================================================================
-
-fn build_ollama(
-    provider_key: &str,
-    model_name: &str,
-    api_url: Option<&str>,
-    env_vars: &[&str],
-    credentials: &impl CredentialLookup,
-) -> Result<ResolvedSerdesModel, ModelError> {
-    #[cfg(feature = "ollama")]
-    {
-        let _ = (provider_key, env_vars, credentials);
-        let mut model = serdes_ai_models::OllamaModel::new(model_name);
-        if let Some(api_url) = api_url {
-            model = model.with_base_url(api_url);
-        }
-        Ok(ResolvedSerdesModel::new("ollama", model_name, model))
-    }
-    #[cfg(not(feature = "ollama"))]
-    {
-        let _ = (provider_key, model_name, api_url, env_vars, credentials);
-        Err(feature_disabled_error("ollama", "ollama"))
+/// Returns `None` if the result is empty, allowing callers to treat missing/empty URLs
+/// uniformly as "use the provider's default endpoint".
+#[inline]
+fn normalized_api_url(api_url: &str) -> Option<&str> {
+    let trimmed = api_url.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed)
     }
 }
 
@@ -709,6 +276,266 @@ fn build_openai_responses(
 }
 
 // =============================================================================
+// Anthropic
+// =============================================================================
+
+fn build_anthropic(
+    provider_key: &str,
+    model_name: &str,
+    api_url: Option<&str>,
+    env_vars: &[&str],
+    credentials: &impl CredentialLookup,
+) -> Result<ResolvedSerdesModel, ModelError> {
+    #[cfg(feature = "anthropic")]
+    {
+        let api_key = require_env_value(
+            credentials,
+            provider_key,
+            "anthropic",
+            env_vars,
+            "an API key",
+            is_credential_env_var,
+        )?;
+        let mut model = serdes_ai_models::AnthropicModel::new(model_name, api_key);
+        if let Some(api_url) = api_url {
+            model = model.with_base_url(api_url);
+        }
+        Ok(ResolvedSerdesModel::new("anthropic", model_name, model))
+    }
+    #[cfg(not(feature = "anthropic"))]
+    {
+        let _ = (provider_key, model_name, api_url, env_vars);
+        Err(feature_disabled_error("anthropic", "anthropic"))
+    }
+}
+
+// =============================================================================
+// Google
+// =============================================================================
+
+fn build_google(
+    provider_key: &str,
+    model_name: &str,
+    api_url: Option<&str>,
+    env_vars: &[&str],
+    credentials: &impl CredentialLookup,
+) -> Result<ResolvedSerdesModel, ModelError> {
+    #[cfg(any(feature = "google", feature = "gemini"))]
+    {
+        let api_key = require_env_value(
+            credentials,
+            provider_key,
+            "google",
+            env_vars,
+            "an API key",
+            is_credential_env_var,
+        )?;
+        let mut model = serdes_ai_models::google::GoogleModel::new(model_name, api_key);
+        if let Some(api_url) = api_url {
+            model = model.with_base_url(api_url);
+        }
+        Ok(ResolvedSerdesModel::new("google", model_name, model))
+    }
+    #[cfg(not(any(feature = "google", feature = "gemini")))]
+    {
+        let _ = (provider_key, model_name, api_url, env_vars);
+        Err(ModelError::configuration(
+            "provider `google` is not enabled in reloaded-code-serdesai; rebuild with `--features google` or `--features gemini`",
+        ))
+    }
+}
+
+fn build_groq(
+    provider_key: &str,
+    model_name: &str,
+    api_url: Option<&str>,
+    env_vars: &[&str],
+    credentials: &impl CredentialLookup,
+) -> Result<ResolvedSerdesModel, ModelError> {
+    #[cfg(feature = "groq")]
+    {
+        validate_fixed_endpoint(
+            provider_key,
+            "groq",
+            api_url,
+            serdes_ai_models::GroqModel::BASE_URL,
+        )?;
+        let api_key = require_env_value(
+            credentials,
+            provider_key,
+            "groq",
+            env_vars,
+            "an API key",
+            is_credential_env_var,
+        )?;
+        Ok(ResolvedSerdesModel::new(
+            "groq",
+            model_name,
+            serdes_ai_models::GroqModel::new(model_name, api_key),
+        ))
+    }
+    #[cfg(not(feature = "groq"))]
+    {
+        let _ = (provider_key, model_name, api_url, env_vars);
+        Err(feature_disabled_error("groq", "groq"))
+    }
+}
+
+// =============================================================================
+// Mistral
+// =============================================================================
+
+fn build_mistral(
+    provider_key: &str,
+    model_name: &str,
+    api_url: Option<&str>,
+    env_vars: &[&str],
+    credentials: &impl CredentialLookup,
+) -> Result<ResolvedSerdesModel, ModelError> {
+    #[cfg(feature = "mistral")]
+    {
+        let api_key = require_env_value(
+            credentials,
+            provider_key,
+            "mistral",
+            env_vars,
+            "an API key",
+            is_credential_env_var,
+        )?;
+        let mut model = serdes_ai_models::MistralModel::new(model_name, api_key);
+        if let Some(api_url) = api_url {
+            model = model.with_base_url(api_url);
+        }
+        Ok(ResolvedSerdesModel::new("mistral", model_name, model))
+    }
+    #[cfg(not(feature = "mistral"))]
+    {
+        let _ = (provider_key, model_name, api_url, env_vars);
+        Err(feature_disabled_error("mistral", "mistral"))
+    }
+}
+
+// =============================================================================
+// Ollama
+// =============================================================================
+
+fn build_ollama(
+    provider_key: &str,
+    model_name: &str,
+    api_url: Option<&str>,
+    env_vars: &[&str],
+    credentials: &impl CredentialLookup,
+) -> Result<ResolvedSerdesModel, ModelError> {
+    #[cfg(feature = "ollama")]
+    {
+        let _ = (provider_key, env_vars, credentials);
+        let mut model = serdes_ai_models::OllamaModel::new(model_name);
+        if let Some(api_url) = api_url {
+            model = model.with_base_url(api_url);
+        }
+        Ok(ResolvedSerdesModel::new("ollama", model_name, model))
+    }
+    #[cfg(not(feature = "ollama"))]
+    {
+        let _ = (provider_key, model_name, api_url, env_vars, credentials);
+        Err(feature_disabled_error("ollama", "ollama"))
+    }
+}
+
+// =============================================================================
+// Bedrock
+// =============================================================================
+
+/// Build a Bedrock model.
+///
+/// Bedrock resolves the standard AWS credential names through [`CredentialLookup`] and passes
+/// them into the SerdesAI model constructor. Region remains optional and falls back to the model
+/// default when neither `AWS_REGION` nor `AWS_DEFAULT_REGION` is provided.
+fn build_bedrock(
+    provider_key: &str,
+    model_name: &str,
+    api_url: Option<&str>,
+    env_vars: &[&str],
+    credentials: &impl CredentialLookup,
+) -> Result<ResolvedSerdesModel, ModelError> {
+    #[cfg(feature = "bedrock")]
+    {
+        let _ = (api_url, env_vars);
+        let access_key_id = require_named_value(
+            credentials,
+            provider_key,
+            "bedrock",
+            AWS_ACCESS_KEY_ID_ENV_VAR,
+            "an AWS access key ID",
+        )?;
+        let secret_access_key = require_named_value(
+            credentials,
+            provider_key,
+            "bedrock",
+            AWS_SECRET_ACCESS_KEY_ENV_VAR,
+            "an AWS secret access key",
+        )?;
+        let mut aws_credentials =
+            serdes_ai_models::bedrock::AwsCredentials::new(access_key_id, secret_access_key);
+        if let Some(session_token) = credentials.resolve(AWS_SESSION_TOKEN_ENV_VAR) {
+            aws_credentials = aws_credentials.with_session_token(session_token);
+        }
+
+        let mut model =
+            serdes_ai_models::BedrockModel::with_credentials(model_name, aws_credentials);
+        if let Some(region) = first_resolved_name(
+            credentials,
+            &[AWS_REGION_ENV_VAR, AWS_DEFAULT_REGION_ENV_VAR],
+        ) {
+            model = model.with_region(region);
+        }
+
+        Ok(ResolvedSerdesModel::new("bedrock", model_name, model))
+    }
+    #[cfg(not(feature = "bedrock"))]
+    {
+        let _ = (provider_key, model_name, api_url, env_vars, credentials);
+        Err(feature_disabled_error("bedrock", "bedrock"))
+    }
+}
+
+fn build_azure(
+    provider_key: &str,
+    model_name: &str,
+    api_url: Option<&str>,
+    env_vars: &[&str],
+    credentials: &impl CredentialLookup,
+) -> Result<ResolvedSerdesModel, ModelError> {
+    #[cfg(feature = "azure")]
+    {
+        let endpoint = resolve_azure_endpoint(credentials, provider_key, api_url, env_vars)?;
+        let api_key = require_env_value(
+            credentials,
+            provider_key,
+            "azure",
+            env_vars,
+            "an API key",
+            is_credential_env_var,
+        )?;
+        Ok(ResolvedSerdesModel::new(
+            "azure",
+            model_name,
+            serdes_ai_models::AzureOpenAIModel::new(
+                model_name,
+                endpoint,
+                serdes_ai_models::AzureOpenAIModel::DEFAULT_API_VERSION,
+                api_key,
+            ),
+        ))
+    }
+    #[cfg(not(feature = "azure"))]
+    {
+        let _ = (provider_key, model_name, api_url, env_vars);
+        Err(feature_disabled_error("azure", "azure"))
+    }
+}
+
+// =============================================================================
 // OpenRouter (fixed endpoint - no URL override allowed)
 // =============================================================================
 
@@ -743,88 +570,192 @@ fn build_openrouter(
     }
 }
 
-/// Formats a comma-separated list of environment variable names matching a predicate.
-///
-/// Used in error messages to tell users which environment variables they can set
-/// to provide a required value (credential, endpoint, etc.).
-///
-/// Preallocates 64 bytes, enough for ~3 typical env var names (e.g., `OPENROUTER_API_KEY`).
-fn matching_env_names<P>(env_vars: &[&str], mut predicate: P) -> String
-where
-    P: FnMut(&str) -> bool,
-{
-    let mut names = String::with_capacity(64);
-    for env_var in env_vars
-        .iter()
-        .copied()
-        .filter(|env_var| predicate(env_var))
+// =============================================================================
+// HuggingFace
+// =============================================================================
+
+fn build_huggingface(
+    provider_key: &str,
+    model_name: &str,
+    api_url: Option<&str>,
+    env_vars: &[&str],
+    credentials: &impl CredentialLookup,
+) -> Result<ResolvedSerdesModel, ModelError> {
+    #[cfg(feature = "huggingface")]
     {
-        if !names.is_empty() {
-            names.push_str(", ");
+        let token = require_env_value(
+            credentials,
+            provider_key,
+            "huggingface",
+            env_vars,
+            "a token",
+            is_credential_env_var,
+        )?;
+        let mut model = serdes_ai_models::HuggingFaceModel::new(model_name, token);
+        if let Some(api_url) = api_url {
+            model = model.with_endpoint(api_url);
         }
-        names.push_str(env_var);
+        Ok(ResolvedSerdesModel::new("huggingface", model_name, model))
     }
-    if names.is_empty() {
-        names.push_str("<none listed in catalog>");
-    }
-    names
-}
-
-/// Normalizes an API URL from the catalog by trimming whitespace and trailing slashes.
-///
-/// Returns `None` if the result is empty, allowing callers to treat missing/empty URLs
-/// uniformly as "use the provider's default endpoint".
-#[inline]
-fn normalized_api_url(api_url: &str) -> Option<&str> {
-    let trimmed = api_url.trim().trim_end_matches('/');
-    if trimmed.is_empty() {
-        None
-    } else {
-        Some(trimmed)
+    #[cfg(not(feature = "huggingface"))]
+    {
+        let _ = (provider_key, model_name, api_url, env_vars);
+        Err(feature_disabled_error("huggingface", "huggingface"))
     }
 }
 
-/// Creates an error for a provider whose feature flag is disabled at compile time.
-#[allow(dead_code)]
-#[inline]
-fn feature_disabled_error(feature: &str, provider_name: &str) -> ModelError {
-    ModelError::configuration(format!(
-        "provider `{provider_name}` is not enabled in reloaded-code-serdesai; rebuild with `--features {feature}`"
-    ))
+// =============================================================================
+// Cohere (fixed endpoint - no URL override allowed)
+// =============================================================================
+
+fn build_cohere(
+    provider_key: &str,
+    model_name: &str,
+    api_url: Option<&str>,
+    env_vars: &[&str],
+    credentials: &impl CredentialLookup,
+) -> Result<ResolvedSerdesModel, ModelError> {
+    #[cfg(feature = "cohere")]
+    {
+        validate_fixed_endpoint(provider_key, "cohere", api_url, COHERE_BASE_URL)?;
+        let api_key = require_env_value(
+            credentials,
+            provider_key,
+            "cohere",
+            env_vars,
+            "an API key",
+            is_credential_env_var,
+        )?;
+        Ok(ResolvedSerdesModel::new(
+            "cohere",
+            model_name,
+            serdes_ai_models::CohereModel::new(model_name, api_key),
+        ))
+    }
+    #[cfg(not(feature = "cohere"))]
+    {
+        let _ = (provider_key, model_name, api_url, env_vars);
+        Err(feature_disabled_error("cohere", "cohere"))
+    }
 }
 
-/// Finds the first resolved value among explicit credential names.
-fn first_resolved_name(credentials: &impl CredentialLookup, names: &[&str]) -> Option<String> {
-    names
-        .iter()
-        .copied()
-        .find_map(|name| credentials.resolve(name))
+fn build_chatgpt_oauth(
+    provider_key: &str,
+    model_name: &str,
+    api_url: Option<&str>,
+    env_vars: &[&str],
+    credentials: &impl CredentialLookup,
+) -> Result<ResolvedSerdesModel, ModelError> {
+    #[cfg(feature = "chatgpt-oauth")]
+    {
+        let access_token = require_env_value(
+            credentials,
+            provider_key,
+            "chatgpt-oauth",
+            env_vars,
+            "an access token",
+            is_credential_env_var,
+        )?;
+        let mut model = serdes_ai_models::ChatGptOAuthModel::new(model_name, access_token);
+        if let Some(api_url) = api_url {
+            model = model.with_config(serdes_ai_models::chatgpt_oauth::ChatGptConfig {
+                api_base_url: api_url.to_owned(),
+                ..serdes_ai_models::chatgpt_oauth::ChatGptConfig::default()
+            });
+        }
+        if let Some(account_id) =
+            first_matching_env_value(credentials, env_vars, is_chatgpt_oauth_account_id_env_var)
+        {
+            model = model.with_account_id(account_id);
+        }
+        Ok(ResolvedSerdesModel::new("chatgpt-oauth", model_name, model))
+    }
+    #[cfg(not(feature = "chatgpt-oauth"))]
+    {
+        let _ = (provider_key, model_name, api_url, env_vars);
+        Err(feature_disabled_error("chatgpt-oauth", "chatgpt-oauth"))
+    }
 }
 
 // =============================================================================
-// Antigravity
+// Claude Code OAuth
 // =============================================================================
 
-/// Checks if an environment variable name represents an Antigravity project ID.
-///
-/// Antigravity organizes resources into projects; this identifies env vars containing
-/// the project ID for scoping API requests. Falls back to a default if not provided.
-#[inline]
-fn is_antigravity_project_id_env_var(env_var: &str) -> bool {
-    env_var.ends_with("_PROJECT_ID")
+fn build_claude_code_oauth(
+    provider_key: &str,
+    model_name: &str,
+    api_url: Option<&str>,
+    env_vars: &[&str],
+    credentials: &impl CredentialLookup,
+) -> Result<ResolvedSerdesModel, ModelError> {
+    #[cfg(feature = "claude-code-oauth")]
+    {
+        let access_token = require_env_value(
+            credentials,
+            provider_key,
+            "claude-code-oauth",
+            env_vars,
+            "an access token",
+            is_credential_env_var,
+        )?;
+        let mut model = serdes_ai_models::ClaudeCodeOAuthModel::new(model_name, access_token);
+        if let Some(api_url) = api_url {
+            model = model.with_config(serdes_ai_models::claude_code_oauth::ClaudeCodeConfig {
+                api_base_url: api_url.to_owned(),
+                ..serdes_ai_models::claude_code_oauth::ClaudeCodeConfig::default()
+            });
+        }
+        Ok(ResolvedSerdesModel::new(
+            "claude-code-oauth",
+            model_name,
+            model,
+        ))
+    }
+    #[cfg(not(feature = "claude-code-oauth"))]
+    {
+        let _ = (provider_key, model_name, api_url, env_vars);
+        Err(feature_disabled_error(
+            "claude-code-oauth",
+            "claude-code-oauth",
+        ))
+    }
 }
 
-// =============================================================================
-// ChatGPT OAuth
-// =============================================================================
-
-/// Checks if an environment variable name represents a ChatGPT OAuth account ID.
-///
-/// ChatGPT OAuth supports multiple accounts; this identifies env vars containing
-/// an account ID to associate requests with a specific account.
-#[inline]
-fn is_chatgpt_oauth_account_id_env_var(env_var: &str) -> bool {
-    env_var.ends_with("_ACCOUNT_ID")
+fn build_antigravity(
+    provider_key: &str,
+    model_name: &str,
+    api_url: Option<&str>,
+    env_vars: &[&str],
+    credentials: &impl CredentialLookup,
+) -> Result<ResolvedSerdesModel, ModelError> {
+    #[cfg(feature = "antigravity")]
+    {
+        let access_token = require_env_value(
+            credentials,
+            provider_key,
+            "antigravity",
+            env_vars,
+            "an access token",
+            is_credential_env_var,
+        )?;
+        let project_id =
+            first_matching_env_value(credentials, env_vars, is_antigravity_project_id_env_var)
+                .unwrap_or_else(|| serdes_ai_models::antigravity::DEFAULT_PROJECT_ID.to_owned());
+        let mut model =
+            serdes_ai_models::AntigravityModel::new(model_name, access_token, project_id);
+        if let Some(api_url) = api_url {
+            model = model.with_config(serdes_ai_models::antigravity::AntigravityConfig {
+                endpoint: api_url.to_owned(),
+                ..serdes_ai_models::antigravity::AntigravityConfig::default()
+            });
+        }
+        Ok(ResolvedSerdesModel::new("antigravity", model_name, model))
+    }
+    #[cfg(not(feature = "antigravity"))]
+    {
+        let _ = (provider_key, model_name, api_url, env_vars);
+        Err(feature_disabled_error("antigravity", "antigravity"))
+    }
 }
 
 /// Checks if an environment variable name represents an authentication credential.
@@ -864,6 +795,36 @@ where
     )))
 }
 
+/// Creates an error for a provider whose feature flag is disabled at compile time.
+#[allow(dead_code)]
+#[inline]
+fn feature_disabled_error(feature: &str, provider_name: &str) -> ModelError {
+    ModelError::configuration(format!(
+        "provider `{provider_name}` is not enabled in reloaded-code-serdesai; rebuild with `--features {feature}`"
+    ))
+}
+
+/// Validates that a provider with a fixed endpoint isn't configured with a different URL.
+///
+/// Some providers (Groq, Cohere, OpenRouter) have hardcoded base URLs in their model
+/// implementations and don't support custom endpoints. If the catalog specifies a URL
+/// that differs from the expected one, this returns a configuration error.
+fn validate_fixed_endpoint(
+    provider_key: &str,
+    provider_name: &str,
+    api_url: Option<&str>,
+    expected_url: &str,
+) -> Result<(), ModelError> {
+    if let Some(api_url) = api_url
+        && !urls_equal_ignoring_slash(api_url, expected_url)
+    {
+        return Err(ModelError::configuration(format!(
+            "provider `{provider_key}` mapped to serdes `{provider_name}` uses catalog api url `{api_url}`, but the SerdesAI `{provider_name}` model does not support overriding its built-in endpoint `{expected_url}`"
+        )));
+    }
+    Ok(())
+}
+
 /// Requires a specific named credential to have a value.
 fn require_named_value(
     credentials: &impl CredentialLookup,
@@ -879,6 +840,14 @@ fn require_named_value(
     Err(ModelError::configuration(format!(
         "provider `{provider_key}` mapped to serdes `{provider_name}` requires {kind}; set `{name}`"
     )))
+}
+
+/// Finds the first resolved value among explicit credential names.
+fn first_resolved_name(credentials: &impl CredentialLookup, names: &[&str]) -> Option<String> {
+    names
+        .iter()
+        .copied()
+        .find_map(|name| credentials.resolve(name))
 }
 
 /// Resolves the Azure endpoint from catalog configuration or environment variables.
@@ -910,45 +879,6 @@ fn resolve_azure_endpoint(
     )))
 }
 
-/// Validates that a provider with a fixed endpoint isn't configured with a different URL.
-///
-/// Some providers (Groq, Cohere, OpenRouter) have hardcoded base URLs in their model
-/// implementations and don't support custom endpoints. If the catalog specifies a URL
-/// that differs from the expected one, this returns a configuration error.
-fn validate_fixed_endpoint(
-    provider_key: &str,
-    provider_name: &str,
-    api_url: Option<&str>,
-    expected_url: &str,
-) -> Result<(), ModelError> {
-    if let Some(api_url) = api_url
-        && !urls_equal_ignoring_slash(api_url, expected_url)
-    {
-        return Err(ModelError::configuration(format!(
-            "provider `{provider_key}` mapped to serdes `{provider_name}` uses catalog api url `{api_url}`, but the SerdesAI `{provider_name}` model does not support overriding its built-in endpoint `{expected_url}`"
-        )));
-    }
-    Ok(())
-}
-
-/// Constructs a full Azure endpoint URL from a resource name.
-///
-/// If the input is already a full URL (starts with http:// or https://), it's normalized.
-/// Otherwise, the resource name is converted to the standard Azure format:
-/// `https://{resource_name}.openai.azure.com`
-fn azure_endpoint_from_resource(resource_name: &str) -> String {
-    let trimmed = resource_name.trim().trim_end_matches('/');
-    if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-        return normalize_azure_endpoint(trimmed);
-    }
-
-    let mut endpoint = String::with_capacity(trimmed.len() + 27);
-    endpoint.push_str("https://");
-    endpoint.push_str(trimmed);
-    endpoint.push_str(".openai.azure.com");
-    endpoint
-}
-
 /// Finds the first environment variable matching a predicate that has a non-empty value.
 ///
 /// The catalog lists possible environment variable names for a provider. This function
@@ -971,17 +901,29 @@ where
 }
 
 // =============================================================================
-// Azure OpenAI
+// ChatGPT OAuth
 // =============================================================================
 
-/// Checks if an environment variable name represents an Azure resource name.
+/// Checks if an environment variable name represents a ChatGPT OAuth account ID.
 ///
-/// Azure OpenAI can be identified by either a full endpoint URL or just the resource
-/// name (e.g., "my-resource" becomes `https://my-resource.openai.azure.com`).
-/// This identifies catalog env vars that contain resource names rather than full URLs.
+/// ChatGPT OAuth supports multiple accounts; this identifies env vars containing
+/// an account ID to associate requests with a specific account.
 #[inline]
-fn is_azure_resource_name_env_var(env_var: &str) -> bool {
-    env_var.ends_with("_RESOURCE_NAME")
+fn is_chatgpt_oauth_account_id_env_var(env_var: &str) -> bool {
+    env_var.ends_with("_ACCOUNT_ID")
+}
+
+// =============================================================================
+// Antigravity
+// =============================================================================
+
+/// Checks if an environment variable name represents an Antigravity project ID.
+///
+/// Antigravity organizes resources into projects; this identifies env vars containing
+/// the project ID for scoping API requests. Falls back to a default if not provided.
+#[inline]
+fn is_antigravity_project_id_env_var(env_var: &str) -> bool {
+    env_var.ends_with("_PROJECT_ID")
 }
 
 // =============================================================================
@@ -995,6 +937,38 @@ fn is_azure_resource_name_env_var(env_var: &str) -> bool {
 #[inline]
 fn urls_equal_ignoring_slash(lhs: &str, rhs: &str) -> bool {
     lhs.trim_end_matches('/') == rhs.trim_end_matches('/')
+}
+
+// =============================================================================
+// Azure OpenAI
+// =============================================================================
+
+/// Checks if an environment variable name represents an Azure resource name.
+///
+/// Azure OpenAI can be identified by either a full endpoint URL or just the resource
+/// name (e.g., "my-resource" becomes `https://my-resource.openai.azure.com`).
+/// This identifies catalog env vars that contain resource names rather than full URLs.
+#[inline]
+fn is_azure_resource_name_env_var(env_var: &str) -> bool {
+    env_var.ends_with("_RESOURCE_NAME")
+}
+
+/// Constructs a full Azure endpoint URL from a resource name.
+///
+/// If the input is already a full URL (starts with http:// or https://), it's normalized.
+/// Otherwise, the resource name is converted to the standard Azure format:
+/// `https://{resource_name}.openai.azure.com`
+fn azure_endpoint_from_resource(resource_name: &str) -> String {
+    let trimmed = resource_name.trim().trim_end_matches('/');
+    if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+        return normalize_azure_endpoint(trimmed);
+    }
+
+    let mut endpoint = String::with_capacity(trimmed.len() + 27);
+    endpoint.push_str("https://");
+    endpoint.push_str(trimmed);
+    endpoint.push_str(".openai.azure.com");
+    endpoint
 }
 
 /// Normalizes an Azure endpoint URL by removing common redundant path suffixes.
@@ -1012,4 +986,31 @@ fn normalize_azure_endpoint(endpoint: &str) -> String {
     } else {
         trimmed.to_owned()
     }
+}
+
+/// Formats a comma-separated list of environment variable names matching a predicate.
+///
+/// Used in error messages to tell users which environment variables they can set
+/// to provide a required value (credential, endpoint, etc.).
+///
+/// Preallocates 64 bytes, enough for ~3 typical env var names (e.g., `OPENROUTER_API_KEY`).
+fn matching_env_names<P>(env_vars: &[&str], mut predicate: P) -> String
+where
+    P: FnMut(&str) -> bool,
+{
+    let mut names = String::with_capacity(64);
+    for env_var in env_vars
+        .iter()
+        .copied()
+        .filter(|env_var| predicate(env_var))
+    {
+        if !names.is_empty() {
+            names.push_str(", ");
+        }
+        names.push_str(env_var);
+    }
+    if names.is_empty() {
+        names.push_str("<none listed in catalog>");
+    }
+    names
 }

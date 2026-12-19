@@ -18,6 +18,7 @@ pub enum ModelCatalogBuildError {
         /// Maximum supported provider count.
         max: usize,
     },
+
     /// Unique model configuration count exceeds the `u16` index address space.
     #[error("model configuration count {count} exceeds supported maximum {max}")]
     TooManyModelConfigurations {
@@ -26,6 +27,7 @@ pub enum ModelCatalogBuildError {
         /// Maximum supported unique model configuration count.
         max: usize,
     },
+
     /// One provider has too many env vars for the packed count field (max 7).
     #[error("provider env-var count {count} exceeds supported maximum {max}")]
     TooManyProviderEnvVarsForOneProvider {
@@ -34,6 +36,7 @@ pub enum ModelCatalogBuildError {
         /// Maximum supported env vars for one provider.
         max: usize,
     },
+
     /// A provider model source references a provider index that does not exist.
     #[error("provider model source references out-of-range provider_idx={} for model_key={model_key:?}", provider_idx.as_usize())]
     ProviderIdxOutOfRangeForModel {
@@ -42,6 +45,7 @@ pub enum ModelCatalogBuildError {
         /// Model key from the provider model source.
         model_key: String,
     },
+
     /// Model output token limit exceeds packed-entry capacity.
     #[error("max_output {max_output} exceeds supported maximum {max}")]
     MaxOutputTokensOutOfRange {
@@ -50,6 +54,7 @@ pub enum ModelCatalogBuildError {
         /// Maximum representable output token value in packed entries.
         max: u32,
     },
+
     /// Model input token limit exceeds packed-entry capacity.
     #[error("max_input {max_input} exceeds supported maximum {max}")]
     MaxInputTokensOutOfRange {
@@ -58,6 +63,7 @@ pub enum ModelCatalogBuildError {
         /// Maximum representable input token value in packed entries.
         max: u32,
     },
+
     /// A hash collision was detected in one lookup table for the selected seed.
     #[error(
         "hash collision detected in {table} table for seed {seed}; reset builder and try next seed"
@@ -68,12 +74,14 @@ pub enum ModelCatalogBuildError {
         /// Seed used by the builder when the collision was detected.
         seed: u8,
     },
+
     /// Collisions remained after all reseed attempts.
     #[error("hash collisions remain after {attempts} reseed attempts")]
     HashCollisionExhausted {
         /// Number of seeds attempted.
         attempts: u16,
     },
+
     /// Duplicate key detected during catalog construction.
     #[error("duplicate key in {table} table: {key}")]
     DuplicateKey {
@@ -82,6 +90,7 @@ pub enum ModelCatalogBuildError {
         /// The duplicate key (provider_key or "provider_key/model_key").
         key: String,
     },
+
     /// Total env-var keys across all providers exceeds packed range capacity.
     #[error("total env-var keys {count} exceeds packed range capacity {max}")]
     TooManyEnvVarKeys {
@@ -90,9 +99,11 @@ pub enum ModelCatalogBuildError {
         /// Maximum representable env var keys count.
         max: usize,
     },
+
     /// String table capacity exceeded during construction.
     #[error("string table capacity exceeded: {0}")]
     StringTableCapacityExceeded(String),
+
     /// Invalid sampling value (negative or too large).
     #[error("invalid sampling value {field}={value}: must be >= 0.0 and <= 6.5535")]
     InvalidSamplingValue {
@@ -123,8 +134,10 @@ pub struct ProviderModelSource<'a> {
     ///
     /// [`ModelCatalog::build`]: crate::models::catalog::ModelCatalog::build
     pub provider_idx: ProviderIdx,
+
     /// Borrowed model identifier used by lookups (for example, `"gpt-4"`).
     pub model_key: &'a str,
+
     /// Model metadata associated with [`Self::model_key`].
     pub model: ModelInfo,
 }
@@ -137,6 +150,7 @@ pub struct ProviderModelSource<'a> {
 pub struct ProviderSource {
     /// Provider identifier used by lookups (for example, `"openai"`).
     pub provider_key: String,
+
     /// Provider metadata associated with [`Self::provider_key`].
     pub provider: ProviderInfo,
 }
@@ -146,6 +160,7 @@ pub struct ProviderSource {
 pub enum LookupTableKind {
     /// Provider-key lookup table.
     Provider,
+
     /// Provider model lookup table.
     ProviderModel,
 }
@@ -155,12 +170,16 @@ pub enum LookupTableKind {
 pub struct ModelInfo {
     /// Content modalities this model can handle as input and/or output.
     pub modalities: Modality,
+
     /// Max input tokens.
     pub max_input: u32,
+
     /// Max output tokens.
     pub max_output: u32,
+
     /// Default sampling temperature, or `None` if unspecified.
     pub temperature: Option<f32>,
+
     /// Default sampling `top_p`, or `None` if unspecified.
     pub top_p: Option<f32>,
 }
@@ -170,10 +189,12 @@ pub struct ModelInfo {
 pub struct ProviderInfo {
     /// Base URL for this provider. Empty when unspecified.
     pub api_url: String,
+
     /// Candidate environment variables used to resolve API keys.
     ///
     /// Order matters: callers may check these in order and use the first match.
     pub env_vars: Vec<String>,
+
     /// Type of API used by the provider.
     pub api_type: ProviderType,
 }

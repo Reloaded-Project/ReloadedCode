@@ -94,6 +94,25 @@ pub fn to_serdes_result(
         .map_err(|err| core_error_to_serdes(tool_name, err))
 }
 
+/// Convert [`ToolOutput`] to [`ToolReturn`] (serdesAI).
+///
+/// - Non-truncated output: `ToolReturn::text(content)`
+/// - Truncated output: `ToolReturn::json({ "content": ..., "truncated": true })`
+///
+/// [`ToolOutput`]: reloaded_code_core::ToolOutput
+/// [`ToolReturn`]: serdes_ai::tools::ToolReturn
+#[inline]
+pub(crate) fn output_to_return(output: ToolOutput) -> ToolReturn {
+    if output.truncated {
+        ToolReturn::json(json!({
+            "content": output.content,
+            "truncated": true
+        }))
+    } else {
+        ToolReturn::text(output.content)
+    }
+}
+
 /// Convert core [`ToolError`][core] to serdesAI [`ToolError`][serdes] with tool name context.
 ///
 /// [core]: reloaded_code_core::ToolError
@@ -127,25 +146,6 @@ pub(crate) fn core_error_to_serdes(tool_name: &str, err: CoreError) -> SerdesErr
         | CoreError::TimeoutWithKillFailure { .. } => {
             SerdesError::execution_failed(err.to_string())
         }
-    }
-}
-
-/// Convert [`ToolOutput`] to [`ToolReturn`] (serdesAI).
-///
-/// - Non-truncated output: `ToolReturn::text(content)`
-/// - Truncated output: `ToolReturn::json({ "content": ..., "truncated": true })`
-///
-/// [`ToolOutput`]: reloaded_code_core::ToolOutput
-/// [`ToolReturn`]: serdes_ai::tools::ToolReturn
-#[inline]
-pub(crate) fn output_to_return(output: ToolOutput) -> ToolReturn {
-    if output.truncated {
-        ToolReturn::json(json!({
-            "content": output.content,
-            "truncated": true
-        }))
-    } else {
-        ToolReturn::text(output.content)
     }
 }
 

@@ -14,6 +14,7 @@ pub enum ProviderConfigError {
         /// Underlying I/O error.
         source: std::io::Error,
     },
+
     /// A config file contains invalid YAML.
     #[error("failed to parse config file `{path}`: {source}")]
     YamlParse {
@@ -22,6 +23,7 @@ pub enum ProviderConfigError {
         /// Underlying YAML parse error.
         source: serde_yaml::Error,
     },
+
     /// A provider entry is missing required fields.
     #[error("provider `{provider_key}` is missing required field: {field}")]
     MissingField {
@@ -30,6 +32,7 @@ pub enum ProviderConfigError {
         /// Name of the missing field.
         field: &'static str,
     },
+
     /// A model entry is missing required fields.
     #[error("provider `{provider_key}` model `{model_key}` is missing required field: {field}")]
     ModelMissingField {
@@ -40,6 +43,7 @@ pub enum ProviderConfigError {
         /// Name of the missing field.
         field: &'static str,
     },
+
     /// A modality string is not recognized.
     #[error("provider `{provider_key}` model `{model_key}` has unrecognized modality `{value}`; expected one of: text, image, audio, video")]
     UnrecognizedModality {
@@ -50,6 +54,7 @@ pub enum ProviderConfigError {
         /// The unrecognized modality string.
         value: String,
     },
+
     /// An `api_type` string is not recognized.
     #[error("provider `{provider_key}` has unrecognized api_type `{value}`")]
     UnrecognizedApiType {
@@ -58,6 +63,7 @@ pub enum ProviderConfigError {
         /// The unrecognized api_type string.
         value: String,
     },
+
     /// Provider count exceeds the `u16` provider-index address space.
     #[error("provider count {count} exceeds supported maximum {max}")]
     TooManyProviders {

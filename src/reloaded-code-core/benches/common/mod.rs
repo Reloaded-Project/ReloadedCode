@@ -38,8 +38,10 @@ const CORPUS_SMALL_RAW: &str = include_str!("corpus_small.rs");
 pub enum CorpusSize {
     /// Small corpus (plan handler).
     Small,
+
     /// Medium corpus (outgoing message handling).
     Medium,
+
     /// Large corpus (session manager).
     Large,
 }

@@ -300,6 +300,23 @@ fn extract_tool_return_text(tr: &serdes_ai::core::ToolReturnPart) -> String {
     serde_json::to_string_pretty(&val).unwrap_or_else(|_| format!("{:?}", tr.content))
 }
 
+/// Emits a tool-call response: a short text part, then the call that
+/// triggers the real tool.
+///
+/// The call id is `call_mock_{turn + 1}`, where `turn` is the 0-based
+/// scripted turn number, so each scripted call correlates separately in
+/// streamed events and transcripts.
+fn tool_call_response(tool_name: &str, args: &serde_json::Value, turn: usize) -> ModelResponse {
+    ModelResponse::with_parts(vec![
+        ModelResponsePart::text(format!("Calling {tool_name}...")),
+        ModelResponsePart::ToolCall(
+            ToolCallPart::new(tool_name, args.clone())
+                .with_tool_call_id(format!("call_mock_{}", turn + 1)),
+        ),
+    ])
+    .with_finish_reason(FinishReason::ToolCall)
+}
+
 fn response_to_stream_events(response: ModelResponse) -> Vec<ModelResponseStreamEvent> {
     // Estimate: two boundary events per part plus one delta per chunk
     // (byte length bounds the char-chunk count from above).
@@ -334,23 +351,6 @@ fn response_to_stream_events(response: ModelResponse) -> Vec<ModelResponseStream
     }
 
     events
-}
-
-/// Emits a tool-call response: a short text part, then the call that
-/// triggers the real tool.
-///
-/// The call id is `call_mock_{turn + 1}`, where `turn` is the 0-based
-/// scripted turn number, so each scripted call correlates separately in
-/// streamed events and transcripts.
-fn tool_call_response(tool_name: &str, args: &serde_json::Value, turn: usize) -> ModelResponse {
-    ModelResponse::with_parts(vec![
-        ModelResponsePart::text(format!("Calling {tool_name}...")),
-        ModelResponsePart::ToolCall(
-            ToolCallPart::new(tool_name, args.clone())
-                .with_tool_call_id(format!("call_mock_{}", turn + 1)),
-        ),
-    ])
-    .with_finish_reason(FinishReason::ToolCall)
 }
 
 /// Pushes one `text_delta` event per [`STREAM_CHUNK_CHARS`] character chunk

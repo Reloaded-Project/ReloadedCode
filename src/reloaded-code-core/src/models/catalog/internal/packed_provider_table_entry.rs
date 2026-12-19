@@ -23,6 +23,7 @@ pub const PROVIDER_TABLE_HASH_BITS: u32 = 48;
 pub struct PackedProviderTableEntry {
     #[bits(48)]
     hash48: u64,
+
     provider_idx: u16,
 }
 

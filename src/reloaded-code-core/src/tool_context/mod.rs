@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 pub struct ToolBuildContext<'a> {
     /// Canonicalized root directory of the workspace.
     workspace_root: PathBuf,
+
     /// Optional permission ruleset for tool access control.
     pub permission: Option<&'a Ruleset>,
 }

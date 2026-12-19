@@ -9,6 +9,7 @@ pub enum LinuxBwrapError {
     /// or tmp backing directory) is invalid or unreachable inside the sandbox.
     #[error("{0}")]
     InvalidPath(String),
+
     /// The `bwrap` binary could not be found on `PATH` or no usable host shell
     /// is visible inside the sandbox.
     #[error("{0}")]

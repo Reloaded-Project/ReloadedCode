@@ -21,69 +21,70 @@ pub(super) fn tool_definitions_for_case(case: PromptCase) -> Vec<Value> {
     definitions
 }
 
-fn boolean_schema(description: &str) -> Value {
-    json!({
-        "type": "boolean",
-        "description": description,
-    })
-}
-
-fn enum_schema(description: &str, values: &[&str]) -> Value {
-    json!({
-        "type": "string",
-        "description": description,
-        "enum": values,
-    })
-}
-
-fn integer_schema(description: &str, minimum: Option<i64>, maximum: Option<i64>) -> Value {
-    let mut schema = Map::with_capacity(4);
-    schema.insert("type".to_string(), Value::String("integer".to_string()));
-    schema.insert(
-        "description".to_string(),
-        Value::String(description.to_string()),
-    );
-    if let Some(min) = minimum {
-        schema.insert("minimum".to_string(), Value::from(min));
-    }
-    if let Some(max) = maximum {
-        schema.insert("maximum".to_string(), Value::from(max));
-    }
-    Value::Object(schema)
-}
-
-fn push_bash_definition(definitions: &mut Vec<Value>, case: PromptCase) {
-    if !case.bash {
+fn push_read_definition(definitions: &mut Vec<Value>, case: PromptCase) {
+    let Some(read) = case.read else {
         return;
-    }
+    };
+
+    let file_path = match read.path_mode {
+        PathMode::Absolute => tool_metadata::read::param::FILE_PATH_ABSOLUTE,
+        PathMode::Allowed => tool_metadata::read::param::FILE_PATH_ALLOWED,
+    };
+    let description = match read.path_mode {
+        PathMode::Absolute => tool_metadata::read::description::absolute(read.line_numbers),
+        PathMode::Allowed => tool_metadata::read::description::allowed(read.line_numbers),
+    };
 
     definitions.push(tool_definition(
-        tool_metadata::bash::NAME,
-        tool_metadata::bash::DESCRIPTION,
+        tool_metadata::read::NAME,
+        description,
         object_schema(
             vec![
+                (file_path.name, string_schema(file_path.description)),
                 (
-                    tool_metadata::bash::param::COMMAND.name,
-                    string_schema_constrained(
-                        tool_metadata::bash::param::COMMAND.description,
+                    tool_metadata::read::param::OFFSET.name,
+                    integer_schema(
+                        tool_metadata::read::param::OFFSET.description,
                         Some(1),
                         None,
                     ),
                 ),
                 (
-                    tool_metadata::bash::param::WORKDIR.name,
-                    string_schema(tool_metadata::bash::param::WORKDIR.description),
-                ),
-                (
-                    tool_metadata::bash::param::TIMEOUT_MS.name,
-                    integer_schema(
-                        tool_metadata::bash::param::TIMEOUT_MS.description,
-                        Some(1),
-                        Some(tool_metadata::bash::MAX_TIMEOUT_MS as i64),
-                    ),
+                    tool_metadata::read::param::LIMIT.name,
+                    integer_schema(tool_metadata::read::param::LIMIT.description, Some(1), None),
                 ),
             ],
-            &[tool_metadata::bash::param::COMMAND.name],
+            &[file_path.name],
+        ),
+    ));
+}
+
+fn push_write_definition(definitions: &mut Vec<Value>, case: PromptCase) {
+    let Some(write) = case.write else {
+        return;
+    };
+
+    let file_path = match write {
+        PathMode::Absolute => tool_metadata::write::param::FILE_PATH_ABSOLUTE,
+        PathMode::Allowed => tool_metadata::write::param::FILE_PATH_ALLOWED,
+    };
+    let description = match write {
+        PathMode::Absolute => tool_metadata::write::description::ABSOLUTE,
+        PathMode::Allowed => tool_metadata::write::description::ALLOWED,
+    };
+
+    definitions.push(tool_definition(
+        tool_metadata::write::NAME,
+        description,
+        object_schema(
+            vec![
+                (file_path.name, string_schema(file_path.description)),
+                (
+                    tool_metadata::write::param::CONTENT.name,
+                    string_schema(tool_metadata::write::param::CONTENT.description),
+                ),
+            ],
+            &[file_path.name, tool_metadata::write::param::CONTENT.name],
         ),
     ));
 }
@@ -126,6 +127,42 @@ fn push_edit_definition(definitions: &mut Vec<Value>, case: PromptCase) {
                 tool_metadata::edit::param::OLD_STRING.name,
                 tool_metadata::edit::param::NEW_STRING.name,
             ],
+        ),
+    ));
+}
+
+fn push_bash_definition(definitions: &mut Vec<Value>, case: PromptCase) {
+    if !case.bash {
+        return;
+    }
+
+    definitions.push(tool_definition(
+        tool_metadata::bash::NAME,
+        tool_metadata::bash::DESCRIPTION,
+        object_schema(
+            vec![
+                (
+                    tool_metadata::bash::param::COMMAND.name,
+                    string_schema_constrained(
+                        tool_metadata::bash::param::COMMAND.description,
+                        Some(1),
+                        None,
+                    ),
+                ),
+                (
+                    tool_metadata::bash::param::WORKDIR.name,
+                    string_schema(tool_metadata::bash::param::WORKDIR.description),
+                ),
+                (
+                    tool_metadata::bash::param::TIMEOUT_MS.name,
+                    integer_schema(
+                        tool_metadata::bash::param::TIMEOUT_MS.description,
+                        Some(1),
+                        Some(tool_metadata::bash::MAX_TIMEOUT_MS as i64),
+                    ),
+                ),
+            ],
+            &[tool_metadata::bash::param::COMMAND.name],
         ),
     ));
 }
@@ -202,89 +239,31 @@ fn push_grep_definition(definitions: &mut Vec<Value>, case: PromptCase) {
     ));
 }
 
-fn push_read_definition(definitions: &mut Vec<Value>, case: PromptCase) {
-    let Some(read) = case.read else {
+fn push_webfetch_definition(definitions: &mut Vec<Value>, case: PromptCase) {
+    if !case.webfetch {
         return;
-    };
-
-    let file_path = match read.path_mode {
-        PathMode::Absolute => tool_metadata::read::param::FILE_PATH_ABSOLUTE,
-        PathMode::Allowed => tool_metadata::read::param::FILE_PATH_ALLOWED,
-    };
-    let description = match read.path_mode {
-        PathMode::Absolute => tool_metadata::read::description::absolute(read.line_numbers),
-        PathMode::Allowed => tool_metadata::read::description::allowed(read.line_numbers),
-    };
+    }
 
     definitions.push(tool_definition(
-        tool_metadata::read::NAME,
-        description,
+        tool_metadata::webfetch::NAME,
+        tool_metadata::webfetch::DESCRIPTION,
         object_schema(
             vec![
-                (file_path.name, string_schema(file_path.description)),
                 (
-                    tool_metadata::read::param::OFFSET.name,
+                    tool_metadata::webfetch::param::URL.name,
+                    string_schema(tool_metadata::webfetch::param::URL.description),
+                ),
+                (
+                    tool_metadata::webfetch::param::TIMEOUT_MS.name,
                     integer_schema(
-                        tool_metadata::read::param::OFFSET.description,
+                        tool_metadata::webfetch::param::TIMEOUT_MS.description,
                         Some(1),
-                        None,
+                        Some(tool_metadata::webfetch::MAX_TIMEOUT_MS as i64),
                     ),
                 ),
-                (
-                    tool_metadata::read::param::LIMIT.name,
-                    integer_schema(tool_metadata::read::param::LIMIT.description, Some(1), None),
-                ),
             ],
-            &[file_path.name],
+            &[tool_metadata::webfetch::param::URL.name],
         ),
-    ));
-}
-
-fn push_task_definition(definitions: &mut Vec<Value>, case: PromptCase) {
-    if case.task_targets.is_empty() {
-        return;
-    }
-
-    definitions.push(tool_definition(
-        tool_metadata::task::NAME,
-        &task_description(case.task_targets),
-        object_schema(
-            vec![
-                (
-                    tool_metadata::task::param::DESCRIPTION.name,
-                    string_schema(tool_metadata::task::param::DESCRIPTION.description),
-                ),
-                (
-                    tool_metadata::task::param::PROMPT.name,
-                    string_schema(tool_metadata::task::param::PROMPT.description),
-                ),
-                (
-                    tool_metadata::task::param::SUBAGENT_TYPE.name,
-                    string_schema(tool_metadata::task::param::SUBAGENT_TYPE.description),
-                ),
-                (
-                    tool_metadata::task::param::COMMAND.name,
-                    string_schema(tool_metadata::task::param::COMMAND.description),
-                ),
-            ],
-            &[
-                tool_metadata::task::param::DESCRIPTION.name,
-                tool_metadata::task::param::PROMPT.name,
-                tool_metadata::task::param::SUBAGENT_TYPE.name,
-            ],
-        ),
-    ));
-}
-
-fn push_todo_read_definition(definitions: &mut Vec<Value>, case: PromptCase) {
-    if !case.todo_read {
-        return;
-    }
-
-    definitions.push(tool_definition(
-        tool_metadata::todo_read::NAME,
-        tool_metadata::todo_read::DESCRIPTION,
-        object_schema(Vec::new(), &[]),
     ));
 }
 
@@ -324,89 +303,60 @@ fn push_todo_write_definition(definitions: &mut Vec<Value>, case: PromptCase) {
     ));
 }
 
-fn push_webfetch_definition(definitions: &mut Vec<Value>, case: PromptCase) {
-    if !case.webfetch {
+fn push_todo_read_definition(definitions: &mut Vec<Value>, case: PromptCase) {
+    if !case.todo_read {
         return;
     }
 
     definitions.push(tool_definition(
-        tool_metadata::webfetch::NAME,
-        tool_metadata::webfetch::DESCRIPTION,
-        object_schema(
-            vec![
-                (
-                    tool_metadata::webfetch::param::URL.name,
-                    string_schema(tool_metadata::webfetch::param::URL.description),
-                ),
-                (
-                    tool_metadata::webfetch::param::TIMEOUT_MS.name,
-                    integer_schema(
-                        tool_metadata::webfetch::param::TIMEOUT_MS.description,
-                        Some(1),
-                        Some(tool_metadata::webfetch::MAX_TIMEOUT_MS as i64),
-                    ),
-                ),
-            ],
-            &[tool_metadata::webfetch::param::URL.name],
-        ),
+        tool_metadata::todo_read::NAME,
+        tool_metadata::todo_read::DESCRIPTION,
+        object_schema(Vec::new(), &[]),
     ));
 }
 
-fn push_write_definition(definitions: &mut Vec<Value>, case: PromptCase) {
-    let Some(write) = case.write else {
+fn push_task_definition(definitions: &mut Vec<Value>, case: PromptCase) {
+    if case.task_targets.is_empty() {
         return;
-    };
-
-    let file_path = match write {
-        PathMode::Absolute => tool_metadata::write::param::FILE_PATH_ABSOLUTE,
-        PathMode::Allowed => tool_metadata::write::param::FILE_PATH_ALLOWED,
-    };
-    let description = match write {
-        PathMode::Absolute => tool_metadata::write::description::ABSOLUTE,
-        PathMode::Allowed => tool_metadata::write::description::ALLOWED,
-    };
+    }
 
     definitions.push(tool_definition(
-        tool_metadata::write::NAME,
-        description,
+        tool_metadata::task::NAME,
+        &task_description(case.task_targets),
         object_schema(
             vec![
-                (file_path.name, string_schema(file_path.description)),
                 (
-                    tool_metadata::write::param::CONTENT.name,
-                    string_schema(tool_metadata::write::param::CONTENT.description),
+                    tool_metadata::task::param::DESCRIPTION.name,
+                    string_schema(tool_metadata::task::param::DESCRIPTION.description),
+                ),
+                (
+                    tool_metadata::task::param::PROMPT.name,
+                    string_schema(tool_metadata::task::param::PROMPT.description),
+                ),
+                (
+                    tool_metadata::task::param::SUBAGENT_TYPE.name,
+                    string_schema(tool_metadata::task::param::SUBAGENT_TYPE.description),
+                ),
+                (
+                    tool_metadata::task::param::COMMAND.name,
+                    string_schema(tool_metadata::task::param::COMMAND.description),
                 ),
             ],
-            &[file_path.name, tool_metadata::write::param::CONTENT.name],
+            &[
+                tool_metadata::task::param::DESCRIPTION.name,
+                tool_metadata::task::param::PROMPT.name,
+                tool_metadata::task::param::SUBAGENT_TYPE.name,
+            ],
         ),
     ));
 }
 
-fn string_schema(description: &str) -> Value {
+fn tool_definition(name: &str, description: &str, parameters: Value) -> Value {
     json!({
-        "type": "string",
+        "name": name,
         "description": description,
+        "parameters": parameters,
     })
-}
-
-fn string_schema_constrained(
-    description: &str,
-    min_length: Option<usize>,
-    max_length: Option<usize>,
-) -> Value {
-    let mut schema = Map::with_capacity(4);
-    schema.insert("type".to_string(), Value::String("string".to_string()));
-    schema.insert(
-        "description".to_string(),
-        Value::String(description.to_string()),
-    );
-    if let Some(min) = min_length {
-        schema.insert("minLength".to_string(), Value::from(min));
-    }
-    if let Some(max) = max_length {
-        schema.insert("maxLength".to_string(), Value::from(max));
-    }
-    Value::Object(schema)
 }
 
 fn object_schema(properties: Vec<(&str, Value)>, required: &[&str]) -> Value {
@@ -447,10 +397,60 @@ fn task_description(targets: &[TaskTarget]) -> String {
     description
 }
 
-fn tool_definition(name: &str, description: &str, parameters: Value) -> Value {
+fn boolean_schema(description: &str) -> Value {
     json!({
-        "name": name,
+        "type": "boolean",
         "description": description,
-        "parameters": parameters,
     })
+}
+
+fn enum_schema(description: &str, values: &[&str]) -> Value {
+    json!({
+        "type": "string",
+        "description": description,
+        "enum": values,
+    })
+}
+
+fn integer_schema(description: &str, minimum: Option<i64>, maximum: Option<i64>) -> Value {
+    let mut schema = Map::with_capacity(4);
+    schema.insert("type".to_string(), Value::String("integer".to_string()));
+    schema.insert(
+        "description".to_string(),
+        Value::String(description.to_string()),
+    );
+    if let Some(min) = minimum {
+        schema.insert("minimum".to_string(), Value::from(min));
+    }
+    if let Some(max) = maximum {
+        schema.insert("maximum".to_string(), Value::from(max));
+    }
+    Value::Object(schema)
+}
+
+fn string_schema(description: &str) -> Value {
+    json!({
+        "type": "string",
+        "description": description,
+    })
+}
+
+fn string_schema_constrained(
+    description: &str,
+    min_length: Option<usize>,
+    max_length: Option<usize>,
+) -> Value {
+    let mut schema = Map::with_capacity(4);
+    schema.insert("type".to_string(), Value::String("string".to_string()));
+    schema.insert(
+        "description".to_string(),
+        Value::String(description.to_string()),
+    );
+    if let Some(min) = min_length {
+        schema.insert("minLength".to_string(), Value::from(min));
+    }
+    if let Some(max) = max_length {
+        schema.insert("maxLength".to_string(), Value::from(max));
+    }
+    Value::Object(schema)
 }

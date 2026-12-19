@@ -62,16 +62,6 @@ fn benchmark_builder_construction(c: &mut Criterion) {
     group.finish();
 }
 
-fn construct_batch(providers: &[ProviderSource], provider_models: &[ProviderModelSource<'_>]) {
-    let catalog = ModelCatalog::build(providers, provider_models).expect("batch build");
-
-    black_box((
-        catalog.provider_count(),
-        catalog.provider_model_count(),
-        catalog.model_config_count(),
-    ));
-}
-
 fn make_dataset(provider_count: usize, model_count: usize, with_env_vars: bool) -> Dataset {
     debug_assert!(provider_count > 0);
 
@@ -128,4 +118,14 @@ fn make_dataset(provider_count: usize, model_count: usize, with_env_vars: bool) 
         providers,
         provider_models,
     }
+}
+
+fn construct_batch(providers: &[ProviderSource], provider_models: &[ProviderModelSource<'_>]) {
+    let catalog = ModelCatalog::build(providers, provider_models).expect("batch build");
+
+    black_box((
+        catalog.provider_count(),
+        catalog.provider_model_count(),
+        catalog.model_config_count(),
+    ));
 }

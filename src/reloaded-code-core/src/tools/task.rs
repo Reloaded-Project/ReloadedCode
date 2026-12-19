@@ -14,10 +14,13 @@ use serde_json::Value;
 pub struct TaskInput {
     /// Short description (3-5 words) of the task.
     pub description: String,
+
     /// The prompt/task for the agent to perform.
     pub prompt: String,
+
     /// The subagent type/name to invoke.
     pub subagent_type: String,
+
     /// Optional command that triggered this task (for context).
     pub command: Option<String>,
 }
@@ -27,6 +30,7 @@ pub struct TaskInput {
 pub struct TaskOutput {
     /// The text summary/response from the agent.
     pub summary: String,
+
     /// Optional metadata from the execution.
     pub metadata: Option<Value>,
 }

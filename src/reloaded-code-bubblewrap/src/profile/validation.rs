@@ -116,6 +116,15 @@ pub(crate) fn validate_mount_paths(
     Ok(())
 }
 
+/// Validates that `path` is an absolute existing path.
+pub(crate) fn validate_existing_path(path: &Path, label: &str) -> Result<(), LinuxBwrapError> {
+    validate_absolute_path(path, label)?;
+    fs::metadata(path).map_err(|_| {
+        LinuxBwrapError::InvalidPath(format!("{label} does not exist: {}", path.display()))
+    })?;
+    Ok(())
+}
+
 /// Validates that an optional directory path is absolute, exists, and is a directory.
 pub(crate) fn validate_optional_directory_path(
     path: Option<&Path>,
@@ -171,14 +180,6 @@ pub(crate) fn validate_tmp_backing(tmp_backing: &TmpBacking) -> Result<(), Linux
     }
 }
 
-/// Validates tmpfs overlay destinations.
-pub(crate) fn validate_tmpfs_overlays(overlays: &[Box<Path>]) -> Result<(), LinuxBwrapError> {
-    for overlay in overlays {
-        validate_absolute_path(overlay, "tmpfs overlay path")?;
-    }
-    Ok(())
-}
-
 /// Validates that `path` is an absolute existing directory.
 pub(crate) fn validate_directory_path(path: &Path, label: &str) -> Result<(), LinuxBwrapError> {
     validate_absolute_path(path, label)?;
@@ -195,12 +196,11 @@ pub(crate) fn validate_directory_path(path: &Path, label: &str) -> Result<(), Li
     }
 }
 
-/// Validates that `path` is an absolute existing path.
-pub(crate) fn validate_existing_path(path: &Path, label: &str) -> Result<(), LinuxBwrapError> {
-    validate_absolute_path(path, label)?;
-    fs::metadata(path).map_err(|_| {
-        LinuxBwrapError::InvalidPath(format!("{label} does not exist: {}", path.display()))
-    })?;
+/// Validates tmpfs overlay destinations.
+pub(crate) fn validate_tmpfs_overlays(overlays: &[Box<Path>]) -> Result<(), LinuxBwrapError> {
+    for overlay in overlays {
+        validate_absolute_path(overlay, "tmpfs overlay path")?;
+    }
     Ok(())
 }
 

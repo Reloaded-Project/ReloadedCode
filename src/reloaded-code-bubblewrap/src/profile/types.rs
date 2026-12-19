@@ -57,8 +57,10 @@ pub struct Profile {
 pub enum Availability {
     /// Availability has not been checked yet.
     Unknown,
+
     /// Bubblewrap is available.
     Available,
+
     /// Bubblewrap cannot run.
     Unavailable {
         /// Why bubblewrap is unavailable.
@@ -109,6 +111,7 @@ pub enum NetworkPolicy {
     /// Network access is disabled (default).
     #[default]
     Disabled,
+
     /// Network access is enabled.
     Enabled,
 }
@@ -125,6 +128,7 @@ pub enum Preset {
     /// home, `/dev`, `/proc`, and `/tmp`. It does not expose the real home
     /// directory or inherited env vars.
     PublicBot,
+
     /// Broader defaults for trusted jobs.
     ///
     /// This preset keeps network access enabled and exposes the host root
@@ -148,6 +152,7 @@ pub enum TmpBacking {
     /// Mount `/tmp` as tmpfs inside the sandbox.
     #[default]
     Tmpfs,
+
     /// Mount a host directory at sandbox `/tmp`.
     ///
     /// You create and clean up the directory.

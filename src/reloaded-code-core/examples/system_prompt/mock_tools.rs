@@ -150,6 +150,34 @@ pub(super) fn track_case_tools(builder: &mut SystemPromptBuilder, case: PromptCa
     }
 }
 
+fn track_read(builder: &mut SystemPromptBuilder, config: ReadConfig) {
+    match (config.path_mode, config.line_numbers) {
+        (PathMode::Absolute, true) => {
+            let _ = builder.track(MockReadTool::<false, true>);
+        }
+        (PathMode::Absolute, false) => {
+            let _ = builder.track(MockReadTool::<false, false>);
+        }
+        (PathMode::Allowed, true) => {
+            let _ = builder.track(MockReadTool::<true, true>);
+        }
+        (PathMode::Allowed, false) => {
+            let _ = builder.track(MockReadTool::<true, false>);
+        }
+    }
+}
+
+fn track_write(builder: &mut SystemPromptBuilder, path_mode: PathMode) {
+    match path_mode {
+        PathMode::Absolute => {
+            let _ = builder.track(MockWriteTool::<false>);
+        }
+        PathMode::Allowed => {
+            let _ = builder.track(MockWriteTool::<true>);
+        }
+    }
+}
+
 fn track_edit(builder: &mut SystemPromptBuilder, path_mode: PathMode) {
     match path_mode {
         PathMode::Absolute => {
@@ -185,34 +213,6 @@ fn track_grep(builder: &mut SystemPromptBuilder, config: GrepConfig) {
         }
         (PathMode::Allowed, false) => {
             let _ = builder.track(MockGrepTool::<true, false>);
-        }
-    }
-}
-
-fn track_read(builder: &mut SystemPromptBuilder, config: ReadConfig) {
-    match (config.path_mode, config.line_numbers) {
-        (PathMode::Absolute, true) => {
-            let _ = builder.track(MockReadTool::<false, true>);
-        }
-        (PathMode::Absolute, false) => {
-            let _ = builder.track(MockReadTool::<false, false>);
-        }
-        (PathMode::Allowed, true) => {
-            let _ = builder.track(MockReadTool::<true, true>);
-        }
-        (PathMode::Allowed, false) => {
-            let _ = builder.track(MockReadTool::<true, false>);
-        }
-    }
-}
-
-fn track_write(builder: &mut SystemPromptBuilder, path_mode: PathMode) {
-    match path_mode {
-        PathMode::Absolute => {
-            let _ = builder.track(MockWriteTool::<false>);
-        }
-        PathMode::Allowed => {
-            let _ = builder.track(MockWriteTool::<true>);
         }
     }
 }

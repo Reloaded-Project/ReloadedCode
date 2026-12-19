@@ -25,12 +25,16 @@ pub(crate) const INLINE_PROVIDER_ENV_VARS: usize = 2;
 pub struct Model {
     /// Index into model metadata/config sidecar tables.
     pub model_config_idx: ModelIdx,
+
     /// Content modalities this model can handle as input and/or output.
     pub modalities: Modality,
+
     /// Max input tokens.
     pub max_input: u32,
+
     /// Max output tokens.
     pub max_output: u32,
+
     temperature: Fixed4,
     top_p: Fixed4,
 }
@@ -40,10 +44,13 @@ pub struct Model {
 pub struct Provider<'a> {
     /// Index into provider metadata tables.
     pub provider_idx: ProviderIdx,
+
     /// Provider base URL.
     pub api_url: &'a str,
+
     /// Candidate environment variables used to resolve API keys.
     env_vars: ProviderEnvVars<'a>,
+
     /// Type of API used by the provider.
     pub api_type: ProviderType,
 }

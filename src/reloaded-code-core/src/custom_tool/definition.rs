@@ -11,10 +11,13 @@ use serde::{Deserialize, Serialize};
 pub struct CustomToolDefinition {
     /// Tool name exposed to the model.
     pub name: String,
+
     /// Human-readable description of what the tool does.
     pub description: String,
+
     /// JSON Schema object describing accepted arguments.
     pub parameters_json_schema: serde_json::Value,
+
     /// Optional strict-schema flag for frameworks/providers that support it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub strict: Option<bool>,

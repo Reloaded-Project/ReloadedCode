@@ -349,6 +349,28 @@ fn build_serdes_model_covers_every_provider_mapping() {
     }
 }
 
+fn resolve_case(case: &Case) -> ResolvedSerdesModel {
+    let catalog = build_catalog(
+        vec![(case.provider_key, case.provider.clone())],
+        vec![(
+            case.provider_key,
+            case.model_name,
+            model_info(128_000, 16_384),
+        )],
+    );
+    let model = format!("{}/{}", case.provider_key, case.model_name);
+    let defaults = AgentDefaults::with_model(&*model);
+    let agent = config_with_model("planner", None);
+    let mut credentials = CredentialResolver::without_env();
+    for (name, value) in case.credential_updates {
+        if let Some(value) = value {
+            credentials.set_override(*name, *value);
+        }
+    }
+    let resolved = resolve_model(&catalog, &defaults, &agent).expect("model should resolve");
+    build_serdes_model(&catalog, &resolved, &credentials).expect("model should build")
+}
+
 #[test]
 fn build_serdes_model_rejects_unknown_provider_type() {
     let catalog = build_catalog(
@@ -430,38 +452,6 @@ fn build_serdes_model_skips_empty_credential_env_vars() {
     assert_eq!(serdes_model.spec.as_ref(), "openai:hf:zai-org/GLM-4.7");
 }
 
-fn model_info(max_input: u32, max_output: u32) -> ModelInfo {
-    ModelInfo {
-        modalities: Modality::TEXT,
-        max_input,
-        max_output,
-        temperature: Some(1.0),
-        top_p: Some(0.95),
-    }
-}
-
-fn resolve_case(case: &Case) -> ResolvedSerdesModel {
-    let catalog = build_catalog(
-        vec![(case.provider_key, case.provider.clone())],
-        vec![(
-            case.provider_key,
-            case.model_name,
-            model_info(128_000, 16_384),
-        )],
-    );
-    let model = format!("{}/{}", case.provider_key, case.model_name);
-    let defaults = AgentDefaults::with_model(&*model);
-    let agent = config_with_model("planner", None);
-    let mut credentials = CredentialResolver::without_env();
-    for (name, value) in case.credential_updates {
-        if let Some(value) = value {
-            credentials.set_override(*name, *value);
-        }
-    }
-    let resolved = resolve_model(&catalog, &defaults, &agent).expect("model should resolve");
-    build_serdes_model(&catalog, &resolved, &credentials).expect("model should build")
-}
-
 fn build_catalog(
     providers: Vec<(&str, ProviderInfo)>,
     provider_models: Vec<(&str, &str, ModelInfo)>,
@@ -510,5 +500,15 @@ fn provider(api_url: &str, env_vars: &[&str], api_type: ProviderType) -> Provide
             .map(|env_var| (*env_var).to_string())
             .collect(),
         api_type,
+    }
+}
+
+fn model_info(max_input: u32, max_output: u32) -> ModelInfo {
+    ModelInfo {
+        modalities: Modality::TEXT,
+        max_input,
+        max_output,
+        temperature: Some(1.0),
+        top_p: Some(0.95),
     }
 }

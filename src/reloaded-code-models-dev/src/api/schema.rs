@@ -50,10 +50,13 @@ use std::collections::HashMap;
 pub(crate) struct ApiProviderEntry {
     #[serde(default)]
     pub(crate) npm: Option<String>,
+
     #[serde(default)]
     pub(crate) api: Option<String>,
+
     #[serde(default)]
     pub(crate) env: Vec<String>,
+
     #[serde(default)]
     pub(crate) models: HashMap<String, ApiModelEntry>,
 }
@@ -63,6 +66,7 @@ pub(crate) struct ApiProviderEntry {
 pub(crate) struct ApiModelEntry {
     #[serde(default)]
     pub(crate) limit: Option<ApiModelLimit>,
+
     #[serde(default)]
     pub(crate) modalities: Option<ApiModelModalities>,
 }
@@ -72,8 +76,10 @@ pub(crate) struct ApiModelEntry {
 pub(crate) struct ApiModelLimit {
     #[serde(default)]
     pub(crate) context: u32,
+
     #[serde(default)]
     pub(crate) input: u32,
+
     #[serde(default)]
     pub(crate) output: u32,
 }
@@ -83,6 +89,7 @@ pub(crate) struct ApiModelLimit {
 pub(crate) struct ApiModelModalities {
     #[serde(default)]
     pub(crate) input: Vec<String>,
+
     #[serde(default)]
     pub(crate) output: Vec<String>,
 }

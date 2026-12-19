@@ -24,6 +24,7 @@ pub(crate) const COMMON_RULES_SECTION_MAX_SIZE: usize = 475;
 pub enum ToolPrompt {
     /// Uses a fixed guidance string as-is.
     Static(&'static str),
+
     /// Writes guidance for `bash`.
     Bash {
         /// Whether network access is disabled for the bash execution.
@@ -41,28 +42,37 @@ pub enum ToolPrompt {
         /// `sandboxed` has no effect.
         sandboxed: bool,
     },
+
     /// Writes guidance for `read`.
     Read {
         path_mode: PathMode,
         line_numbers: bool,
     },
+
     /// Writes guidance for `write`.
     Write { path_mode: PathMode },
+
     /// Writes guidance for `edit`.
     Edit { path_mode: PathMode },
+
     /// Writes guidance for `glob`.
     Glob { path_mode: PathMode },
+
     /// Writes guidance for `grep`.
     Grep {
         path_mode: PathMode,
         line_numbers: bool,
     },
+
     /// Writes guidance for `webfetch`.
     WebFetch,
+
     /// Writes guidance for `todoread`.
     TodoRead,
+
     /// Writes guidance for `todowrite`.
     TodoWrite,
+
     /// Writes guidance for `task`.
     Task,
 }
@@ -85,6 +95,7 @@ pub(crate) struct ToolPromptFacts {
 pub enum PathMode {
     /// The tool accepts absolute filesystem paths.
     Absolute,
+
     /// The tool accepts paths within allowed directories.
     Allowed,
 }

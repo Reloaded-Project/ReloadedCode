@@ -32,8 +32,10 @@ pub struct AgentRuntime {
 pub struct AgentDefaults {
     /// Default model in `provider/model-id` format.
     pub model: Option<Box<str>>,
+
     /// Default sampling temperature.
     pub temperature: Option<f32>,
+
     /// Default nucleus sampling top-p.
     pub top_p: Option<f32>,
 }

@@ -14,15 +14,19 @@ pub enum EditError {
     /// I/O or path validation error.
     #[error(transparent)]
     Tool(#[from] ToolError),
+
     /// The old_string parameter was empty.
     #[error("old_string must not be empty")]
     EmptyOldString,
+
     /// The old_string and new_string are identical.
     #[error("old_string and new_string must be different")]
     IdenticalStrings,
+
     /// The old_string was not found in the file.
     #[error("old_string not found in file content")]
     NotFound,
+
     /// Multiple matches found when replace_all is false.
     ///
     /// This variant intentionally does not include an exact count so single-replace
@@ -39,6 +43,7 @@ pub struct EditRequest {
     pub file_path: String,
     pub old_string: String,
     pub new_string: String,
+
     #[serde(default = "edit_meta::default_replace_all")]
     pub replace_all: bool,
 }

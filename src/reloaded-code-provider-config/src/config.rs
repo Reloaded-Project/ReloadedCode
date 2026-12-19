@@ -37,12 +37,15 @@ use serde::Deserialize;
 pub struct ProviderConfig {
     /// Base URL for the provider API. Required for openai-compatible providers.
     pub api_url: Option<String>,
+
     /// API type string, mapped via [`crate::api_type::api_type_from_str`].
     /// Defaults to `"openai-compatible"` when omitted.
     #[allow(rustdoc::private_intra_doc_links)]
     pub api_type: Option<String>,
+
     /// Environment variable names checked by `CredentialResolver`, in order.
     pub env: Option<Vec<String>>,
+
     /// Models offered by this provider. Key is the model identifier.
     pub models: Option<IndexMap<String, ModelConfig>>,
 }
@@ -55,13 +58,17 @@ pub struct ProviderConfig {
 pub struct ModelConfig {
     /// Maximum input token count. Required.
     pub max_input: u32,
+
     /// Maximum output token count. Required.
     pub max_output: u32,
+
     /// Content modalities this model supports. Defaults to `["text"]`.
     #[serde(default = "default_modalities")]
     pub modalities: Vec<String>,
+
     /// Default sampling temperature. Maps to `ModelInfo::temperature`.
     pub default_temperature: Option<f32>,
+
     /// Default nucleus sampling value. Maps to `ModelInfo::top_p`.
     pub default_top_p: Option<f32>,
 }

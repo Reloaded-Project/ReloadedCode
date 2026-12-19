@@ -18,8 +18,10 @@ pub struct Fixed4(u16);
 impl Fixed4 {
     /// Scale factor (`10_000 => 1.0000`).
     pub const SCALE: u16 = 10_000;
+
     /// Sentinel representing `None` in packed optional fields.
     pub const NONE_SENTINEL: u16 = u16::MAX;
+
     /// Maximum encodable value (excludes the `None` sentinel).
     pub const MAX_ENCODED: u16 = u16::MAX - 1;
 

@@ -29,8 +29,10 @@ use std::sync::Arc;
 pub struct SerdesTestFactory {
     /// Tool name passed to `ToolContext::name()` and `ToolDefinition::new()`.
     pub name: &'static str,
+
     /// Prompt text passed to `ToolContext::context()`.
     pub prompt: &'static str,
+
     /// Text returned by `SerdesTestTool::call()`.
     pub response: &'static str,
 }

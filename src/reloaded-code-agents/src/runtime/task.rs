@@ -17,6 +17,7 @@ use std::sync::Arc;
 pub struct TaskTargetSummary {
     /// Stable target name.
     pub name: Box<str>,
+
     /// Human-readable target description.
     pub description: Box<str>,
 }
@@ -126,6 +127,38 @@ pub(super) fn build_runtime_task_caches(
     (allowed_tools_by_caller, callable_target_summaries_by_caller)
 }
 
+fn summarize_targets(callable: Vec<&AgentConfig>) -> Vec<TaskTargetSummary> {
+    let mut summaries = Vec::with_capacity(callable.len());
+
+    for target in callable {
+        summaries.push(TaskTargetSummary {
+            name: target.name.clone(),
+            description: target.description.clone(),
+        });
+    }
+
+    summaries
+}
+
+fn sorted_agents(catalog: &AgentCatalog) -> Vec<&AgentConfig> {
+    let mut agents: Vec<_> = catalog.iter().collect();
+    agents.sort_unstable_by(|left, right| left.name.as_ref().cmp(right.name.as_ref()));
+    agents
+}
+
+fn filter_callable_targets<'a>(
+    agents: &[&'a AgentConfig],
+    caller: &AgentConfig,
+    task_rules: &Ruleset,
+) -> Vec<&'a AgentConfig> {
+    let has_explicit_task_permission = caller.permission.contains_key(task_meta::NAME);
+    agents
+        .iter()
+        .copied()
+        .filter(|t| target_is_callable(t, task_rules, has_explicit_task_permission))
+        .collect()
+}
+
 fn collect_allowed_tools(
     tools: &[ToolCatalogEntry],
     task_rules: &Ruleset,
@@ -146,38 +179,6 @@ fn collect_allowed_tools(
     }
 
     allowed
-}
-
-fn filter_callable_targets<'a>(
-    agents: &[&'a AgentConfig],
-    caller: &AgentConfig,
-    task_rules: &Ruleset,
-) -> Vec<&'a AgentConfig> {
-    let has_explicit_task_permission = caller.permission.contains_key(task_meta::NAME);
-    agents
-        .iter()
-        .copied()
-        .filter(|t| target_is_callable(t, task_rules, has_explicit_task_permission))
-        .collect()
-}
-
-fn sorted_agents(catalog: &AgentCatalog) -> Vec<&AgentConfig> {
-    let mut agents: Vec<_> = catalog.iter().collect();
-    agents.sort_unstable_by(|left, right| left.name.as_ref().cmp(right.name.as_ref()));
-    agents
-}
-
-fn summarize_targets(callable: Vec<&AgentConfig>) -> Vec<TaskTargetSummary> {
-    let mut summaries = Vec::with_capacity(callable.len());
-
-    for target in callable {
-        summaries.push(TaskTargetSummary {
-            name: target.name.clone(),
-            description: target.description.clone(),
-        });
-    }
-
-    summaries
 }
 
 fn target_is_callable(

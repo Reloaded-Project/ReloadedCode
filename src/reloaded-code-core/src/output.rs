@@ -9,6 +9,7 @@ use serde::Serialize;
 pub struct ToolOutput {
     /// The main content returned by the tool.
     pub content: String,
+
     /// Whether the output was truncated due to size limits.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub truncated: bool,

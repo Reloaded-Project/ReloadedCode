@@ -258,6 +258,32 @@ pub(crate) fn create_fake_shell(dir: &Path) -> PathBuf {
     write_script(dir, "bash", DEFAULT_FAKE_SHELL)
 }
 
+/// Writes an executable script inside `dir` and returns its path.
+///
+/// # Panics
+/// Propagates any I/O error.
+pub(crate) fn write_script(dir: &Path, name: &str, body: &str) -> PathBuf {
+    let path = dir.join(name);
+    write_executable(&path, body.as_bytes());
+    path
+}
+
+/// Writes `contents` to `path` and marks it executable on Unix.
+///
+/// # Panics
+/// Propagates any I/O error from the write or permission change.
+pub(crate) fn write_executable(path: &Path, contents: impl AsRef<[u8]>) {
+    fs::write(path, contents).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+
+        let mut perms = fs::metadata(path).unwrap().permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(path, perms).unwrap();
+    }
+}
+
 /// Prepends `path` to `PATH` and returns a [`PathGuard`] that restores it.
 ///
 /// If the current `PATH` is empty or unset, the result is just `path`.
@@ -291,30 +317,4 @@ pub(crate) fn replace_path(path: &Path) -> PathGuard {
     let guard = PathGuard::capture();
     unsafe { env::set_var("PATH", path) };
     guard
-}
-
-/// Writes an executable script inside `dir` and returns its path.
-///
-/// # Panics
-/// Propagates any I/O error.
-pub(crate) fn write_script(dir: &Path, name: &str, body: &str) -> PathBuf {
-    let path = dir.join(name);
-    write_executable(&path, body.as_bytes());
-    path
-}
-
-/// Writes `contents` to `path` and marks it executable on Unix.
-///
-/// # Panics
-/// Propagates any I/O error from the write or permission change.
-pub(crate) fn write_executable(path: &Path, contents: impl AsRef<[u8]>) {
-    fs::write(path, contents).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-
-        let mut perms = fs::metadata(path).unwrap().permissions();
-        perms.set_mode(0o755);
-        fs::set_permissions(path, perms).unwrap();
-    }
 }

@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 pub(crate) enum PathMapping<'config, 'path> {
     /// The path appears at the same absolute location in the sandbox.
     SamePath,
+
     /// The path appears under a different prefix inside the sandbox.
     ///
     /// The sandbox path is `dest_prefix` joined with `relative`.

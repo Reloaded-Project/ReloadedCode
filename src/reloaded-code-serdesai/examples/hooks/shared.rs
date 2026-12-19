@@ -37,11 +37,14 @@ LOG_LEVEL=debug
 pub struct TempWorkspace {
     /// Temp directory guard; dropping it deletes the workspace and its files.
     pub dir: TempDir,
+
     /// Workspace root, ready to pass to [`AgentBuildContext::new`] or
     /// [`build_agent_context_in_workspace`].
     pub root: Arc<Path>,
+
     /// Config fixture whose `API_KEY=`/`TOKEN=` lines the redaction demo scrubs.
     pub secrets_file: PathBuf,
+
     /// Write target that no example reads first; the fixture never creates it.
     pub unread_target: PathBuf,
 }
@@ -76,6 +79,29 @@ pub fn agent_config_with_tools(
     AgentConfig {
         permission,
         ..agent_config(name, description, prompt)
+    }
+}
+
+/// Builds an `AgentConfig` fixture.
+///
+/// # Arguments
+///
+/// - `name` - the agent name.
+/// - `description` - the agent description.
+/// - `prompt` - the agent system prompt.
+pub fn agent_config(name: &str, description: &str, prompt: &str) -> AgentConfig {
+    AgentConfig {
+        name: name.into(),
+        mode: AgentMode::Primary,
+        description: description.into(),
+        model: None,
+        hidden: false,
+        temperature: None,
+        top_p: None,
+        permission: Default::default(),
+        options: Default::default(),
+        tool_settings: Default::default(),
+        prompt: prompt.into(),
     }
 }
 
@@ -136,6 +162,42 @@ pub fn build_agent_context_in_workspace(
     )
 }
 
+/// Returns a model catalog with a single OpenRouter mock model.
+pub fn model_catalog() -> ModelCatalog {
+    let providers = vec![ProviderSource::new(
+        "openrouter",
+        ProviderInfo {
+            api_url: "https://openrouter.ai/api/v1".into(),
+            env_vars: vec!["OPENROUTER_API_KEY".into()],
+            api_type: ProviderType::OpenRouter,
+        },
+    )];
+    let info = ModelInfo {
+        modalities: Modality::TEXT,
+        max_input: 128_000,
+        max_output: 16_384,
+        temperature: Some(1.0),
+        top_p: Some(0.95),
+    };
+    let models: Vec<ProviderModelSource<'_>> = [("cutie/patootie", info)]
+        .into_iter()
+        .map(|(key, i)| ProviderModelSource::new(ProviderIdx::new(0), key, i))
+        .collect();
+    ModelCatalog::build(&providers, &models).expect("catalog fixture should build")
+}
+
+/// Returns a credential resolver with a dummy OpenRouter key.
+pub fn mock_credentials() -> Arc<CredentialResolver> {
+    let mut creds = CredentialResolver::new();
+    creds.set_override("OPENROUTER_API_KEY", "dummy-key-for-mock");
+    Arc::new(creds)
+}
+
+/// Resolves the repository workspace root.
+pub fn workspace_root() -> Arc<Path> {
+    Arc::from(resolve_workspace_root().expect("resolve workspace root"))
+}
+
 /// Returns a mock model that streams deterministic output.
 pub fn mock_model() -> Streamed<MockModel> {
     Streamed::new(MockModel::new("mock-model"))
@@ -161,63 +223,4 @@ pub fn temp_workspace() -> TempWorkspace {
         secrets_file,
         unread_target,
     }
-}
-
-/// Builds an `AgentConfig` fixture.
-///
-/// # Arguments
-///
-/// - `name` - the agent name.
-/// - `description` - the agent description.
-/// - `prompt` - the agent system prompt.
-pub fn agent_config(name: &str, description: &str, prompt: &str) -> AgentConfig {
-    AgentConfig {
-        name: name.into(),
-        mode: AgentMode::Primary,
-        description: description.into(),
-        model: None,
-        hidden: false,
-        temperature: None,
-        top_p: None,
-        permission: Default::default(),
-        options: Default::default(),
-        tool_settings: Default::default(),
-        prompt: prompt.into(),
-    }
-}
-
-/// Returns a credential resolver with a dummy OpenRouter key.
-pub fn mock_credentials() -> Arc<CredentialResolver> {
-    let mut creds = CredentialResolver::new();
-    creds.set_override("OPENROUTER_API_KEY", "dummy-key-for-mock");
-    Arc::new(creds)
-}
-
-/// Returns a model catalog with a single OpenRouter mock model.
-pub fn model_catalog() -> ModelCatalog {
-    let providers = vec![ProviderSource::new(
-        "openrouter",
-        ProviderInfo {
-            api_url: "https://openrouter.ai/api/v1".into(),
-            env_vars: vec!["OPENROUTER_API_KEY".into()],
-            api_type: ProviderType::OpenRouter,
-        },
-    )];
-    let info = ModelInfo {
-        modalities: Modality::TEXT,
-        max_input: 128_000,
-        max_output: 16_384,
-        temperature: Some(1.0),
-        top_p: Some(0.95),
-    };
-    let models: Vec<ProviderModelSource<'_>> = [("cutie/patootie", info)]
-        .into_iter()
-        .map(|(key, i)| ProviderModelSource::new(ProviderIdx::new(0), key, i))
-        .collect();
-    ModelCatalog::build(&providers, &models).expect("catalog fixture should build")
-}
-
-/// Resolves the repository workspace root.
-pub fn workspace_root() -> Arc<Path> {
-    Arc::from(resolve_workspace_root().expect("resolve workspace root"))
 }

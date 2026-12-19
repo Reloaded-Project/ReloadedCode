@@ -184,6 +184,26 @@ fn inherited_path(preset: Preset) -> String {
     }
 }
 
+/// Checks whether a `PATH` entry is safe to include for the given [`Preset`].
+///
+/// The caller must pass an absolute, normalized path. For [`Preset::PublicBot`]
+/// only entries under [`PUBLIC_BOT_PREFIXES`] are allowed. For
+/// [`Preset::TrustedMaintenance`] everything is allowed except entries under
+/// [`TRUSTED_DENY_PREFIXES`].
+fn path_entry_allowed(preset: Preset, entry: &Path) -> bool {
+    match preset {
+        Preset::PublicBot => PUBLIC_BOT_PREFIXES
+            .iter()
+            .any(|prefix| entry.starts_with(prefix)),
+        Preset::TrustedMaintenance => {
+            entry.is_absolute()
+                && !TRUSTED_DENY_PREFIXES
+                    .iter()
+                    .any(|prefix| entry.starts_with(prefix))
+        }
+    }
+}
+
 /// Collects compatibility symlinks for [`Preset::PublicBot`].
 ///
 /// On systems without a merged `/usr` layout, `/bin`, `/lib`, and `/sbin` may
@@ -217,26 +237,6 @@ fn public_bot_read_only_mounts() -> Arc<[Box<Path>]> {
         }
     }
     mounts.into()
-}
-
-/// Checks whether a `PATH` entry is safe to include for the given [`Preset`].
-///
-/// The caller must pass an absolute, normalized path. For [`Preset::PublicBot`]
-/// only entries under [`PUBLIC_BOT_PREFIXES`] are allowed. For
-/// [`Preset::TrustedMaintenance`] everything is allowed except entries under
-/// [`TRUSTED_DENY_PREFIXES`].
-fn path_entry_allowed(preset: Preset, entry: &Path) -> bool {
-    match preset {
-        Preset::PublicBot => PUBLIC_BOT_PREFIXES
-            .iter()
-            .any(|prefix| entry.starts_with(prefix)),
-        Preset::TrustedMaintenance => {
-            entry.is_absolute()
-                && !TRUSTED_DENY_PREFIXES
-                    .iter()
-                    .any(|prefix| entry.starts_with(prefix))
-        }
-    }
 }
 
 #[cfg(test)]

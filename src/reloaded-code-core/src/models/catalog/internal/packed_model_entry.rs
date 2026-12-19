@@ -25,8 +25,10 @@ pub const MAX_OUTPUT_BITS: u32 = 27;
 #[derive(PartialEq, Eq, Hash)]
 pub struct PackedModelEntry {
     modalities: u8,
+
     #[bits(27)]
     max_output: u32,
+
     #[bits(29)]
     max_input: u32,
 }

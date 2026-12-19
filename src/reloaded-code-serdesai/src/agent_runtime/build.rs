@@ -51,12 +51,14 @@ pub enum AgentBuildError {
         /// The missing agent name.
         name: Box<str>,
     },
+
     /// A custom tool catalog entry has no matching registered factory.
     #[error("no factory registered for custom tool `{name}`")]
     UnknownCustomTool {
         /// The tool name with no registered factory.
         name: Box<str>,
     },
+
     /// A custom tool factory failed while creating the tool.
     #[error("failed to create custom tool `{name}`: {source}")]
     CustomToolCreateFailed {
@@ -66,6 +68,7 @@ pub enum AgentBuildError {
         #[source]
         source: ToolError,
     },
+
     /// A custom tool's own name or definition name does not match the catalog entry.
     #[error("custom tool catalog entry `{catalog_name}` produced tool named `{actual_name}`")]
     CustomToolNameMismatch {
@@ -74,18 +77,22 @@ pub enum AgentBuildError {
         /// The mismatched name returned by the custom tool.
         actual_name: Box<str>,
     },
+
     /// The runtime contains a tool kind this adapter cannot materialise.
     #[error("tool `{name}` is not supported")]
     UnsupportedToolKind {
         /// The unsupported tool name.
         name: Box<str>,
     },
+
     /// Resolving or validating the model configuration failed.
     #[error(transparent)]
     ModelResolution(#[from] ModelResolutionError),
+
     /// Initializing the SerdesAI model failed.
     #[error("failed to initialise model: {0}")]
     ModelInit(#[from] serdes_ai_models::ModelError),
+
     /// Tool settings validation failed during agent build.
     #[error("invalid settings for tool `{tool}`: {source}")]
     ToolSettingsValidation {
@@ -101,26 +108,36 @@ pub enum AgentBuildError {
 pub(super) struct PreparedBuild<'a> {
     /// Agent name for [`AgentBuilder::name`].
     agent_name: Box<str>,
+
     /// Concrete SerdesAI model.
     model: BoxedModel,
+
     /// Normalised SerdesAI `provider:model` specification for diagnostics.
     #[cfg_attr(not(test), allow(dead_code))]
     model_spec: Box<str>,
+
     /// Agent system prompt template.
     prompt: Box<str>,
+
     /// Sampling temperature, if specified at agent or defaults level.
     temperature: Option<f64>,
+
     /// Top-p sampling parameter, if specified at agent or defaults level.
     top_p: Option<f64>,
+
     /// Permission-filtered tool entries to materialise.
     tools: Vec<ToolCatalogEntry>,
+
     /// Tool settings controlling tool behaviour.
     tool_settings: AgentToolSettings,
+
     /// Pre-computed callable Task target summaries for the Task tool description.
     callable_target_summaries: Vec<TaskTargetSummary>,
+
     /// Pre-built permission ruleset for tool access control.
     /// None if agent has no permissions (backward compatibility).
     permission: Option<Arc<Ruleset>>,
+
     /// Raw permission config for file-tool resolver selection.
     permission_config: &'a IndexMap<String, PermissionRule>,
 }
@@ -470,6 +487,16 @@ where
     })
 }
 
+fn build_read_settings(
+    settings: &reloaded_code_agents::ReadToolSettings,
+) -> Result<ReadSettings, AgentBuildError> {
+    ReadSettings::new()
+        .with_limits(settings.limit, settings.limit)
+        .and_then(|value| value.with_max_line_length(settings.max_line_length))
+        .map(|value| value.with_line_numbers(settings.line_numbers))
+        .with_tool(read_meta::NAME)
+}
+
 fn build_glob_settings(
     settings: &reloaded_code_agents::GlobToolSettings,
 ) -> Result<GlobSettings, AgentBuildError> {
@@ -491,16 +518,6 @@ fn build_grep_settings(
         .with_tool(grep_meta::NAME)?;
 
     Ok((search_settings, formatting_settings))
-}
-
-fn build_read_settings(
-    settings: &reloaded_code_agents::ReadToolSettings,
-) -> Result<ReadSettings, AgentBuildError> {
-    ReadSettings::new()
-        .with_limits(settings.limit, settings.limit)
-        .and_then(|value| value.with_max_line_length(settings.max_line_length))
-        .map(|value| value.with_line_numbers(settings.line_numbers))
-        .with_tool(read_meta::NAME)
 }
 
 fn build_webfetch_settings(
