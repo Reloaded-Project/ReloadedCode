@@ -1,5 +1,4 @@
-//! Run event types: the framework-owned streaming item type, plus the
-//! hook that intercepts each event before publication.
+//! Events and hooks for streaming runs.
 //!
 //! [`RunEvent`] is the item type a run stream yields. Adapters
 //! translate their vendor-specific stream events into it, so consumers
@@ -7,14 +6,14 @@
 //!
 //! # Run-event hooks
 //!
-//! [`RunEventHook`] sees each streamed event before publication:
-//! observe, rewrite, or suppress. It fires only on the streaming
-//! path; the run boundary hook [`RunHook`] fires only on `run()`.
+//! [`RunEventHook`] can observe, rewrite or suppress streamed events.
+//! [`RunHook`] only intercepts non-streaming `run()` calls.
 //!
 //! # Transcript distillation
 //!
 //! [`RunEvent::RunComplete`] carries a transcript for display and audit.
 //! Each [`RunMessage`] records a role, text and tool summaries.
+//!
 //! For replay, use the underlying agent directly.
 //!
 //! # Extensibility
@@ -261,9 +260,8 @@ pub struct RunToolResultSummary {
 
 /// Mode-scoped hook for streamed run events.
 ///
-/// Fires only on the streaming path: each event a run stream yields
-/// passes every registered run-event hook, in registration order,
-/// before the stream consumer sees it.
+/// Only streaming runs invoke these hooks.
+/// Hooks run in registration order before the consumer sees each event.
 ///
 /// Per event, a hook may:
 /// - observe: return the event unchanged,

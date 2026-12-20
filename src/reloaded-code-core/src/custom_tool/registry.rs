@@ -30,7 +30,11 @@ impl SharedToolRegistry {
         }
     }
 
-    /// Creates a shared registry from a populated [`CustomToolRegistry`].
+    /// Shares a registry across clones.
+    ///
+    /// # Arguments
+    ///
+    /// - `registry`: registry to wrap without copying its factories.
     #[inline]
     #[must_use]
     pub fn from_registry(registry: CustomToolRegistry) -> Self {
@@ -50,7 +54,9 @@ impl CustomToolRegistry {
 
     /// Inserts a custom tool factory, keyed by [`ToolContext::name`].
     ///
-    /// If a factory with the same name already exists, it is replaced.
+    /// # Arguments
+    ///
+    /// - `factory`: factory to register in place of any with the same name.
     ///
     /// [`ToolContext::name`]: crate::ToolContext::name
     pub fn insert(&mut self, factory: impl ToolFactory + 'static) {
@@ -59,7 +65,13 @@ impl CustomToolRegistry {
 
     /// Looks up a factory by tool name.
     ///
-    /// Returns `None` when no factory is registered under `name`.
+    /// # Arguments
+    ///
+    /// - `name`: exact tool name to look up.
+    ///
+    /// # Returns
+    ///
+    /// The registered factory, or [`None`] if the name is unknown.
     #[inline]
     pub fn get(&self, name: &str) -> Option<&dyn ToolFactory> {
         self.factories.get(name).map(|f| f.as_ref())
@@ -71,7 +83,11 @@ impl CustomToolRegistry {
         self.factories.is_empty()
     }
 
-    /// Returns the number of registered factories.
+    /// Counts registered factories.
+    ///
+    /// # Returns
+    ///
+    /// The number of distinct tool names.
     #[inline]
     pub fn len(&self) -> usize {
         self.factories.len()

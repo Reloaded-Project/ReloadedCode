@@ -60,28 +60,44 @@ impl HookSet {
         self.run_event_hooks.is_empty()
     }
 
-    /// Returns registered tool hooks in dispatch order.
+    /// Borrows the tool call chain.
+    ///
+    /// # Returns
+    ///
+    /// Tool hooks in dispatch order, outermost first.
     #[inline]
     #[must_use]
     pub fn tool_hooks(&self) -> &[Arc<dyn ToolHook>] {
         &self.tool_hooks
     }
 
-    /// Returns registered run-config hooks in dispatch order.
+    /// Borrows the run configuration chain.
+    ///
+    /// # Returns
+    ///
+    /// Hooks in the order they update the configuration.
     #[inline]
     #[must_use]
     pub fn run_config_hooks(&self) -> &[Arc<dyn RunConfigHook>] {
         &self.run_config_hooks
     }
 
-    /// Returns registered run hooks in dispatch order.
+    /// Borrows the run hook chain.
+    ///
+    /// # Returns
+    ///
+    /// Run hooks in dispatch order, outermost first.
     #[inline]
     #[must_use]
     pub fn run_hooks(&self) -> &[Arc<dyn RunHook>] {
         &self.run_hooks
     }
 
-    /// Returns a new builder for constructing a `HookSet`.
+    /// Starts building a [`HookSet`].
+    ///
+    /// # Returns
+    ///
+    /// A builder with no registered hooks.
     #[inline]
     #[must_use]
     pub fn builder() -> crate::hooks::builder::HookSetBuilder {
@@ -90,7 +106,22 @@ impl HookSet {
 
     /// Dispatches a tool call through the hook chain.
     ///
-    /// If no tool hooks are registered, this calls the real tool directly.
+    /// # Arguments
+    ///
+    /// - `ctx`: identifies the tool, agent and run.
+    /// - `req`: JSON arguments for the call.
+    /// - `real_tool`: executor to call after the last hook or directly
+    ///   if the chain is empty.
+    ///
+    /// # Returns
+    ///
+    /// A future yielding the tool output or a hook's replacement output.
+    ///
+    /// # Errors
+    ///
+    /// The future yields a [`ToolError`] if dispatch fails.
+    ///
+    /// [`ToolError`]: crate::ToolError
     #[inline]
     pub fn dispatch_tool<'a>(
         &'a self,
@@ -106,13 +137,18 @@ impl HookSet {
 
     /// Applies the run-config hook chain to `config`.
     ///
-    /// Hooks run in registration order, each mutating the same
-    /// [`RunConfig`]. If no run-config hooks are registered, `config`
-    /// is returned unchanged without entering the chain.
+    /// # Arguments
+    ///
+    /// - `ctx`: identifies the agent, run and model.
+    /// - `config`: initial settings for hooks to update in registration order.
+    ///
+    /// # Returns
+    ///
+    /// The final configuration, unchanged if the chain is empty.
     ///
     /// # Errors
-    /// Returns [`ToolError`] if any hook in the chain returns an error;
-    /// dispatch stops at the first error.
+    ///
+    /// The first [`ToolError`] stops the chain.
     ///
     /// [`ToolError`]: crate::ToolError
     #[inline]
@@ -129,14 +165,21 @@ impl HookSet {
 
     /// Dispatches a run through the config and run hook chains.
     ///
-    /// Config hooks run first, amending `config`. The run chain then
-    /// runs with a shared view of the final config, which the executor
-    /// receives as an owned clone. Empty chains are skipped.
+    /// # Arguments
+    ///
+    /// - `ctx`: identifies the agent, run and model.
+    /// - `config`: settings that config hooks update before run hooks read them.
+    /// - `real_run`: executor that receives the final settings if the run
+    ///   hooks pass the call through.
+    ///
+    /// # Returns
+    ///
+    /// A future yielding the run output or a hook's replacement output.
     ///
     /// # Errors
-    /// Returns [`ToolError`] if a config hook, any run hook in the
-    /// chain, or the executor returns an error. A config-hook error
-    /// stops dispatch before the run chain or executor starts.
+    ///
+    /// - A config hook's [`ToolError`] prevents run hooks and execution.
+    /// - The future also propagates errors from the run hook chain or executor.
     ///
     /// [`ToolError`]: crate::ToolError
     #[inline]
@@ -163,16 +206,19 @@ impl HookSet {
 
     /// Dispatches one streamed run event through the run-event hook chain.
     ///
-    /// Hooks apply in registration order; each hook receives the previous
-    /// hook's output event.
-    /// A suppression from any hook ends the chain for that event.
+    /// # Arguments
     ///
-    /// If no run-event hooks are registered, the event is returned unchanged
-    /// without entering the chain.
+    /// - `ctx`: identifies the agent and model producing the stream.
+    /// - `event`: event to pass from hook to hook in registration order.
+    ///
+    /// # Returns
+    ///
+    /// - `Ok(Some(event))`: final event, unchanged if the chain is empty.
+    /// - `Ok(None)`: a hook suppressed the event and stopped the chain.
     ///
     /// # Errors
-    /// Returns [`ToolError`] if any hook in the chain returns an error;
-    /// dispatch stops at the first error.
+    ///
+    /// The first [`ToolError`] stops the chain.
     ///
     /// [`ToolError`]: crate::ToolError
     #[inline]
@@ -193,7 +239,11 @@ impl HookSet {
         Ok(Some(event))
     }
 
-    /// Dispatches compact events. Name preserved - compact is its own concept, distinct from "run".
+    /// Calls session compaction callbacks separately from run hooks.
+    ///
+    /// # Arguments
+    ///
+    /// - `ctx`: run context to pass to each callback in registration order.
     #[inline]
     pub fn dispatch_session_compact(&self, ctx: &HookRunContext<'_>) {
         for event in self.session_compact.iter().flatten() {

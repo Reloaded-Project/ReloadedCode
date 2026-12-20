@@ -18,17 +18,22 @@ impl HookSetBuilder {
         Self::default()
     }
 
-    /// Registers a game-style tool hook.
+    /// Appends a hook to the tool call chain.
     ///
-    /// Hooks run in registration order. Each hook's `original` handle calls
-    /// the next registered hook, or the real tool at the end of the chain.
+    /// # Arguments
+    ///
+    /// - `hook`: intercepts a tool call and can pass it on via `original`.
     #[inline]
     #[must_use]
     pub fn tool_hook(self, hook: impl ToolHook) -> Self {
         self.shared_tool_hook(Arc::new(hook))
     }
 
-    /// Registers an already shared game-style tool hook.
+    /// Appends a shared hook to the tool call chain.
+    ///
+    /// # Arguments
+    ///
+    /// - `hook`: shared instance that intercepts tool calls.
     #[inline]
     #[must_use]
     pub fn shared_tool_hook(mut self, hook: Arc<dyn ToolHook>) -> Self {
@@ -36,7 +41,11 @@ impl HookSetBuilder {
         self
     }
 
-    /// Registers a compaction event separately from run events.
+    /// Registers a session compaction callback separately from run events.
+    ///
+    /// # Arguments
+    ///
+    /// - `event`: function to call with the run context on compaction.
     #[inline]
     #[must_use]
     pub fn on_session_compact(mut self, event: SessionCompactFn) -> Self {
@@ -44,17 +53,22 @@ impl HookSetBuilder {
         self
     }
 
-    /// Registers a run-config hook.
+    /// Appends a hook that configures the run before run hooks start.
     ///
-    /// Hooks run in registration order before the run hook chain,
-    /// each mutating the run config in place.
+    /// # Arguments
+    ///
+    /// - `hook`: updates the configuration in place after earlier hooks.
     #[inline]
     #[must_use]
     pub fn run_config_hook(self, hook: impl RunConfigHook) -> Self {
         self.shared_run_config_hook(Arc::new(hook))
     }
 
-    /// Registers an already shared run-config hook.
+    /// Appends a shared hook to the run configuration chain.
+    ///
+    /// # Arguments
+    ///
+    /// - `hook`: shared instance that updates the configuration in place.
     #[inline]
     #[must_use]
     pub fn shared_run_config_hook(mut self, hook: Arc<dyn RunConfigHook>) -> Self {
@@ -62,17 +76,22 @@ impl HookSetBuilder {
         self
     }
 
-    /// Registers a game-style run hook.
+    /// Appends a hook to the non-streaming run chain.
     ///
-    /// Hooks run in registration order. Each hook's `original` handle calls
-    /// the next registered hook, or the real run executor at the end of the chain.
+    /// # Arguments
+    ///
+    /// - `hook`: intercepts a run and can pass it on via `original`.
     #[inline]
     #[must_use]
     pub fn run_hook(self, hook: impl RunHook) -> Self {
         self.shared_run_hook(Arc::new(hook))
     }
 
-    /// Registers an already shared game-style run hook.
+    /// Appends a shared hook to the non-streaming run chain.
+    ///
+    /// # Arguments
+    ///
+    /// - `hook`: shared instance that intercepts runs.
     #[inline]
     #[must_use]
     pub fn shared_run_hook(mut self, hook: Arc<dyn RunHook>) -> Self {
@@ -80,18 +99,22 @@ impl HookSetBuilder {
         self
     }
 
-    /// Registers a run-event hook.
+    /// Appends a hook that sees streamed events before the consumer does.
     ///
-    /// Hooks run in registration order on every streamed event,
-    /// before the stream consumer sees it. Streaming path only:
-    /// run-event hooks never fire during a non-streaming `run()`.
+    /// # Arguments
+    ///
+    /// - `hook`: observes, rewrites or suppresses each event it receives.
     #[inline]
     #[must_use]
     pub fn run_event_hook(self, hook: impl RunEventHook) -> Self {
         self.shared_run_event_hook(Arc::new(hook))
     }
 
-    /// Registers an already shared run-event hook.
+    /// Appends a shared hook to the streamed event chain.
+    ///
+    /// # Arguments
+    ///
+    /// - `hook`: shared instance that intercepts streamed events.
     #[inline]
     #[must_use]
     pub fn shared_run_event_hook(mut self, hook: Arc<dyn RunEventHook>) -> Self {
@@ -99,7 +122,11 @@ impl HookSetBuilder {
         self
     }
 
-    /// Builds the `HookSet` from the configured hooks.
+    /// Finishes hook registration.
+    ///
+    /// # Returns
+    ///
+    /// A [`HookSet`] with each chain in registration order.
     #[inline]
     #[must_use]
     pub fn build(self) -> HookSet {

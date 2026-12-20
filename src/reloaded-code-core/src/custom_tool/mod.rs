@@ -1,10 +1,9 @@
 //! Custom tool registration primitives.
 //!
-//! Embedders implement [`CustomTool`] and [`ToolFactory`] to provide portable
-//! custom tools that integrate with framework adapters, permission rules, and
-//! system prompt builders without depending on a specific LLM framework.
+//! Implement [`CustomTool`] and [`ToolFactory`] to share tools across frameworks.
+//! The tools work with framework adapters, permission rules, and prompt builders.
 //!
-//! # Public API
+//! ## Re-exports
 //!
 //! - [`CustomTool`] - Framework-neutral trait for tool definition and execution.
 //! - [`CustomToolDefinition`] - Framework-neutral name, description, and schema.

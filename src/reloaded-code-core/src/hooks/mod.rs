@@ -1,7 +1,6 @@
-//! Hook infrastructure for tool hooks, run lifecycle hooks, and run
-//! event hooks.
+//! Hooks for tool calls, agent runs and streamed events.
 //!
-//! # Public API
+//! ## Re-exports
 //!
 //! Tool hook types:
 //! - [`ToolHook`] - Intercepts a tool call and may call [`ToolOriginal`]
@@ -13,11 +12,11 @@
 //!
 //! Run hook types:
 //! - [`RunConfigHook`] - Amends a run's config before the run starts
-//! - [`RunConfigHookFuture`] - Boxed future returned by [`RunConfigHook::configure`]
+//! - [`RunConfigHookFuture`] - Future from [`RunConfigHook::configure`]
 //! - [`RunHook`] - Intercepts a run and may call [`RunOriginal`]
 //! - [`RunHookFuture`] - Boxed future returned by [`RunHook::hook`]
 //! - [`RunOriginal`] - Managed trampoline to the next hook or real run executor
-//! - [`RunConfig`] - Config a run config hook amends before a run; the run chain observes it read-only
+//! - [`RunConfig`] - Settings that config hooks update and run hooks read
 //! - [`RunOutput`] - Result of a completed run
 //! - [`RunExecutor`] - Final callable used at the end of the run hook chain
 //! - [`HookRunContext`] - Context given to hook run lifecycle events
@@ -43,9 +42,8 @@
 //!
 //! # Design
 //!
-//! Tool and run hooks receive an `original` handle.
-//! Call it to invoke the next hook or, at the end of the chain, the real implementation.
-//! Skip it to block or replace the call.
+//! Tool and run hooks can use `original` to invoke the next hook or executor.
+//! Skip `original` to block or replace the call.
 
 pub use self::builder::HookSetBuilder;
 pub use self::hook_set::HookSet;

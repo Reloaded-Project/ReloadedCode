@@ -25,6 +25,11 @@ pub struct CustomToolDefinition {
 
 impl CustomToolDefinition {
     /// Creates a definition with an empty object parameter schema.
+    ///
+    /// # Arguments
+    ///
+    /// - `name`: name the model uses to call the tool.
+    /// - `description`: guidance for the model on when to use the tool.
     #[must_use]
     pub fn new(name: impl Into<String>, description: impl Into<String>) -> Self {
         Self {
@@ -36,6 +41,10 @@ impl CustomToolDefinition {
     }
 
     /// Replaces the parameters JSON Schema.
+    ///
+    /// # Arguments
+    ///
+    /// - `schema`: JSON Schema describing the accepted tool arguments.
     #[must_use]
     pub fn with_parameters(mut self, schema: impl Into<serde_json::Value>) -> Self {
         self.parameters_json_schema = schema.into();
@@ -43,6 +52,10 @@ impl CustomToolDefinition {
     }
 
     /// Sets the optional strict-schema flag.
+    ///
+    /// # Arguments
+    ///
+    /// - `strict`: whether to request strict validation from the provider.
     #[must_use]
     pub fn with_strict(mut self, strict: bool) -> Self {
         self.strict = Some(strict);

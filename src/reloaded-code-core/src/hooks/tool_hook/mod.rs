@@ -1,10 +1,9 @@
-//! Tool hook types: intercept trait, context, request, and chain trampoline.
+//! Hooks for intercepting individual tool calls.
 //!
 //! # What a tool call is
 //!
-//! One tool call = one invocation of a single tool. The model requests
-//! the tool with JSON arguments, the tool runs, a result goes back to
-//! the model. Each request during a run is its own call.
+//! Each model request to invoke a tool counts as one call.
+//! The model supplies JSON arguments and receives the result.
 //!
 //! Tool hooks fire inside a run, once per tool call, under the same
 //! `run_id` as the enclosing run.
@@ -17,9 +16,8 @@
 //! [`ToolOriginal::call`] sees the raw [`ToolRequest`]: inspect the
 //! JSON arguments or rewrite them.
 //!
-//! Code after [`ToolOriginal::call`] sees the result returned by the next hook
-//! in the chain, or the real tool if none remain: an inner hook may wrap or
-//! replace it.
+//! [`ToolOriginal::call`] yields the result from the next hook or the tool.
+//! An inner hook may wrap or replace the tool's result.
 //!
 //! Skipping `original` blocks the call: the real tool never runs and the hook's
 //! return value becomes the result.
@@ -89,11 +87,11 @@ pub trait ToolExecutor: Send + Sync {
     fn execute<'a>(&'a self, ctx: &'a ToolCallContext<'a>, req: ToolRequest) -> ToolHookFuture<'a>;
 }
 
-/// Game-style tool hook.
+/// Intercepts one tool call.
 ///
-/// A hook may inspect or change the request, call [`ToolOriginal::call`] to
-/// continue, inspect or change the response, or skip `original` entirely to
-/// block/replace the tool call.
+/// Inspect or change the request before [`ToolOriginal::call`] and the
+/// response afterwards.
+/// Skip `original` to block or replace the call.
 pub trait ToolHook: Send + Sync + 'static {
     /// Intercepts a tool call.
     fn hook<'a>(
@@ -105,7 +103,12 @@ pub trait ToolHook: Send + Sync + 'static {
 }
 
 impl<'a> ToolOriginal<'a> {
-    /// Creates a trampoline over the provided hook chain and real tool.
+    /// Creates a handle to the start of a tool hook chain.
+    ///
+    /// # Arguments
+    ///
+    /// - `chain`: tool hooks in dispatch order.
+    /// - `real_tool`: executor to call when no hooks remain.
     #[inline]
     #[must_use]
     pub fn new(chain: &'a [Arc<dyn ToolHook>], real_tool: &'a dyn ToolExecutor) -> Self {
@@ -117,6 +120,21 @@ impl<'a> ToolOriginal<'a> {
     }
 
     /// Calls the next hook, or the real tool when no hooks remain.
+    ///
+    /// # Arguments
+    ///
+    /// - `ctx`: identifies the tool, agent and run.
+    /// - `req`: original or revised tool arguments.
+    ///
+    /// # Returns
+    ///
+    /// A future yielding the next hook's or tool's output.
+    ///
+    /// # Errors
+    ///
+    /// [`ToolError`] if the next hook or tool fails.
+    ///
+    /// [`ToolError`]: crate::ToolError
     #[inline]
     pub fn call(self, ctx: &'a ToolCallContext<'a>, req: ToolRequest) -> ToolHookFuture<'a> {
         if let Some(hook) = self.chain.get(self.index) {
@@ -137,6 +155,10 @@ impl<'a> ToolOriginal<'a> {
 
 impl ToolRequest {
     /// Creates a request from JSON arguments.
+    ///
+    /// # Arguments
+    ///
+    /// - `args`: JSON value to forward without validation.
     #[inline]
     #[must_use]
     pub fn new(args: Value) -> Self {
