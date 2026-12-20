@@ -1,8 +1,7 @@
 # Extra Sandboxing Notes
 
-Detailed mount tables, environment variables, and design rationale for the two
-built-in sandbox profiles. For profile descriptions, comparison, and setup
-instructions, see [Sandboxing].
+Check what each sandbox profile mounts and which variables it sets.
+See [Sandboxing] to compare profiles and set one up.
 
 ## Profile details
 
@@ -39,23 +38,19 @@ Disabled (`--unshare-net`).
 
 #### Cache root
 
-Not mounted. A cache root is an optional host directory for storing build
-artifacts and other reusable data between sandbox runs. The Public Bot profile
-intentionally leaves it out so nothing persists across sessions.
+A cache root is an optional host directory for reusing data between runs.
+Public Bot leaves it unmounted so cached builds don't carry over.
 
 #### Why these mounts
 
-- **System runtime roots**: mounted read-only so the resolved host shell plus
-  common distro/[Nix] binaries remain available without exposing the full host
-  root.
-- **`/dev`, `/proc`, sandbox `/tmp`**: provide the minimum runtime surface for
-  common tools.
+- **Read-only runtime roots**: expose the host shell and common system or
+  [Nix] binaries without mounting the entire host filesystem.
+- **`/dev`, `/proc`, sandbox `/tmp`**: provide what common tools need.
 - **Real home directory hidden**: prevents accidental secret disclosure from
   `~/.ssh` and similar directories.
 - **`/etc` omitted**: avoids host-configuration coupling and credential
   exposure (no `/etc/passwd` visible).
-- **Inherited env cleared**: prevents credential leakage through environment
-  variables.
+- **Cleared environment**: keeps credentials in host variables private.
 - **User-specific and volatile roots hidden**: minimizes attack surface and
   information disclosure while still allowing common system binaries.
 
@@ -128,9 +123,8 @@ sandbox.
 
 ### Network isolation
 
-The `--unshare-net` flag removes all network access inside the sandbox by
-placing it in its own network namespace with no network interfaces. This is
-a kernel-level isolation, not just a firewall rule.
+The `--unshare-net` flag puts the sandbox in a separate network namespace.
+The kernel blocks network access without relying on firewall rules.
 
 ### Process lifecycle
 

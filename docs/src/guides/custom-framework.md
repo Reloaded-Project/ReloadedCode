@@ -1,9 +1,7 @@
 # Custom Framework Integration
 
-Integrate reloaded-code into any Rust LLM framework. Wrap tool
-functions, generate system prompts, and configure path security in three
-steps. You only need this if you're using a framework other than
-[SerdesAI] (an LLM agent framework).
+Use reloaded-code with a Rust LLM framework other than [SerdesAI].
+Wrap tool functions, generate system prompts, and restrict file access.
 
 If you're using SerdesAI, see [Getting Started]
 instead.

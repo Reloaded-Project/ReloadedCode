@@ -1,14 +1,12 @@
 # Models Catalog
 
-The `reloaded-code-models-dev` crate syncs the online
-[models.dev](https://models.dev) catalog into a compact `ModelCatalog` that
-can be used for provider/model lookups, validation, and display.
+`reloaded-code-models-dev` syncs [models.dev](https://models.dev) data into
+a compact `ModelCatalog` for lookup, validation, and display.
 
 ## Why this exists
 
-If you run coding agents against many LLM providers, you need up-to-date
-information about available models, their capabilities, and API endpoints.
-[models.dev](https://models.dev) aggregates this data for 75+ providers.
+Models, capabilities, and API endpoints change over time.
+[models.dev](https://models.dev) tracks them for 75+ providers.
 
 This crate downloads from [models.dev], keeps only the fields needed, and builds
 a `ModelCatalog` optimized for fast lookups.
@@ -115,8 +113,8 @@ Exactly one must be enabled.
 
 ## Custom providers
 
-You can define additional providers via YAML configuration files that extend
-the models.dev catalog. See [Custom Providers] for the full schema and API reference.
+Use YAML files to add providers to the models.dev catalog.
+See [Custom Providers] for the full schema and API reference.
 
 [models.dev]: https://models.dev
 [tokio]: https://tokio.rs

@@ -1,6 +1,6 @@
 # Examples
 
-Runnable examples live in the repository under each crate's `examples/` directory.
+Each crate's `examples/` directory contains runnable examples.
 
 ## SerdesAI Integration
 
