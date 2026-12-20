@@ -6,7 +6,7 @@ Framework-agnostic core tools for building coding agents - file operations,
 search, shell execution, sandboxing, permissions, custom tool registries, and
 system prompt generation.
 
-Headless, TUI, or anything in between. Production-grade implementations with minimal overhead.
+Use these tools in a headless agent or a terminal UI.
 
 [Documentation] · [API Reference]
 
@@ -42,7 +42,7 @@ reloaded-code-core = { version = "0.2", default-features = false, features = ["b
 - `tokio` (default): async runtime support
 - `blocking`: sync/blocking mode
 - `async`: internal base async feature (enabled by runtimes, not directly)
-- `linux-bubblewrap`: Sandboxing support for Linux, by leveraging `bwrap` tool.
+- `linux-bubblewrap`: Sandboxing support on Linux with `bwrap`.
 
 `tokio` and `blocking` are mutually exclusive.
 
@@ -53,25 +53,35 @@ that adapters such as [SerdesAI] use.
 
 ### Standard tools
 
-- [`read`] ([`read_file`]) - Read a file window (`offset`/`limit`) with const-generic line numbers (`read_file::<_, true>` or `read_file::<_, false>`).
+Files and search:
+
+- [`read`] ([`read_file`]) - Read a file window (`offset`/`limit`).
+  Use `read_file::<_, true>` for line numbers or `read_file::<_, false>`
+  to omit them.
 - [`write`] ([`write_file`]) - Create or overwrite a file at a resolved path.
-- [`edit`] ([`edit_file`]) - Apply exact text replacements with structured edit errors.
+- [`edit`] ([`edit_file`]) - Replace exact text with structured edit errors.
 - [`glob`] ([`glob_files`]) - Match filesystem paths by glob pattern.
-- [`grep`] ([`grep_search`]) - Search file contents by regex with match metadata.
-- [`bash`] ([`execute_command`]) - Execute shell commands with timeout and captured output.
-- [`webfetch`] ([`fetch_url`]) - Fetch URL content as text, markdown, or html (requires `tokio` or `blocking`).
+- [`grep`] ([`grep_search`]) - Search by regex and get match metadata.
+
+Commands, web requests, and task coordination:
+
+- [`bash`] ([`execute_command`]) - Capture output and enforce a timeout.
+- [`webfetch`] ([`fetch_url`]) - Fetch text, Markdown, or HTML.
+  Requires `tokio` or `blocking`.
 - [`todoread`] ([`read_todos`]) - Read shared todo state.
 - [`todowrite`] ([`write_todos`]) - Write and validate shared todo state.
-- [`task`] ([`TaskInput`], [`TaskOutput`], [`TaskSettings`]) - Standard task payload types and shared delegation limits used by runtime wrappers.
+- [`task`] ([`TaskInput`], [`TaskOutput`], [`TaskSettings`]) - Share task
+  payloads and delegation limits across runtime wrappers.
 
 ### Path safety and sandboxing
 
-Path-based tools are generic over [`PathResolver`], so wrappers can choose unrestricted access or sandboxed access.
+Choose a [`PathResolver`] to control which paths a tool can access.
 
 - [`AbsolutePathResolver`] enforces absolute-path inputs (unrestricted mode).
-- [`AllowedPathResolver`] constrains operations to configured directories (sandbox mode).
-- [`AllowedGlobResolver`] constrains to a workspace root with glob pattern filtering (fine-grained sandbox mode).
-- Failed resolution rejects traversal and out-of-sandbox paths before tool execution.
+- [`AllowedPathResolver`] limits access to configured directories.
+- [`AllowedGlobResolver`] filters paths under a workspace root with globs.
+
+Resolution rejects paths outside the sandbox before the tool runs.
 
 ```rust,no_run
 use reloaded_code_core::{
@@ -107,20 +117,23 @@ fn demo() -> ToolResult<()> {
 
 #### Permission glob semantics
 
-- `*` matches any characters within a single path component (e.g., `*.rs` matches `lib.rs` but not `src/lib.rs`).
-- `**` matches any number of path components, relative to the workspace root (e.g., `src/**/*.rs` matches `src/deep/nested/mod.rs`).
-- `/**` matches any absolute path on the system (e.g., matches `/etc/passwd`, `C:/Windows/system32`).
+- `*` matches within a single path component.
+  For example, `*.rs` matches `lib.rs` but not `src/lib.rs`.
+- `**` matches any number of path components under the workspace root.
+  For example, `src/**/*.rs` matches `src/deep/nested/mod.rs`.
+- `/**` matches any absolute path, including `/etc/passwd` and `C:/Windows`.
 - Bare `allow` maps to `**` (all files under the workspace root).
-- Relative patterns are implicitly joined with the workspace root at construction time.
+- Relative patterns resolve against the workspace root at construction time.
 - Absolute patterns (leading `/` or drive-root like `C:/`) are treated as-is.
 
-Last-match-wins: both deny-then-allow and allow-then-deny orders work depending on whether you want a default-deny or default-allow posture.
+The last matching rule wins.
+Put the default first and exceptions last.
 
 #### Linux shell sandboxing
 
-Enable the `linux-bubblewrap` feature flag to sandbox [`bash`] ([`execute_command`])
-via Linux `bwrap`. This limits visible filesystem, environment, and network
-access for executed commands.
+Enable `linux-bubblewrap` to sandbox [`bash`] ([`execute_command`]) via `bwrap`.
+
+This limits filesystem, environment, and network access for commands.
 
 Two profiles are available:
 
@@ -223,22 +236,23 @@ guidance in sync.
 
 [`SystemPromptBuilder`] builds one prompt string for agent runtimes.
 
-- [`track(&mut self, tool: T)`] records tool guidance and returns the tool unchanged.
-- [`track_entry(&mut self, name, prompt)`] records a raw context entry without wrapping a
-  tool. Use this when you have name and prompt but no tool instance to wrap via
-  [`SystemPromptBuilder::track`].
-- [`working_directory(self, path)`] and [`allowed_paths(self, resolver)`] add environment metadata.
-- [`add_context(self, name, context)`] appends supplemental sections (for example `GIT_WORKFLOW`).
-- [`system_prompt(self, prompt)`] prepends custom instructions; [`build(self)`] renders the final prompt.
+- [`track(&mut self, tool: T)`] records guidance and returns the tool unchanged.
+- Use [`track_entry(&mut self, name, prompt)`] instead of
+  [`SystemPromptBuilder::track`] when you have a prompt but no tool instance.
+- [`working_directory(self, path)`] and [`allowed_paths(self, resolver)`] add
+  environment metadata.
+- [`add_context(self, name, context)`] adds sections such as `GIT_WORKFLOW`.
+- [`system_prompt(self, prompt)`] prepends custom instructions.
+- [`build(self)`] renders the final prompt.
 
-You usually build framework wrappers from these primitives (`ToolContext` + `SystemPromptBuilder`).
+Use `ToolContext` and `SystemPromptBuilder` to build framework wrappers.
 
 If tools are selected from a catalog or created later, use [`ToolFactory`],
 [`ToolCatalogEntry`], and [`CustomToolRegistry`] from core.
 
 ### Typical wrapper integration (serdesAI)
 
-For example with `reloaded-code-serdesai`, wrappers are built from these primitives.
+This example builds wrappers with `reloaded-code-serdesai`.
 
 ```rust,no_run
 # #[cfg(any())]
@@ -260,27 +274,27 @@ let agent = AgentBuilder::<(), String>::new(model)
 # }
 ```
 
-To preview the built-in guidelines and their static cost, run the `system_prompt_preview` example (and its variants).
+Run `system_prompt_preview` or one of its variants to see the built-in
+instructions and their static cost.
 
-The system prompt is auto-optimized: cross-tool references e.g.
-`prefer X tool over Y for Z` are ommitted unless all tools are present.
-Currently uses ~2000 tokens for full toolset, ~560 tokens for search-only.
+The prompt only mentions other tools when all referenced tools are present.
+It uses about 2,000 tokens for the full toolset or 560 for search alone.
 
 ## Custom tool registry
 
-Core provides framework-agnostic plumbing for user-defined tools:
+Build tools once and reuse them across adapters:
 
-- [`ToolFactory`] - builds a tool from context, returning a portable [`CustomTool`].
-- [`CustomToolDefinition`] - framework-neutral name, description, and JSON Schema.
-- [`ToolRunContext`] - optional framework metadata for tool calls.
-- [`ToolBuildContext`] - shared build-time info passed to every factory (workspace
-  root, permissions). Create once, reuse.
-- [`CustomToolRegistry`] - stores factories by tool name. Insert, lookup, iterate.
-- [`SharedToolRegistry`] - same as above, wrapped in `Arc`. Cheap to clone and
-  pass around runtime builders.
-- [`ToolCatalogEntry`] - pairs a model-facing tool name with its [`ToolCatalogKind`].
-- [`ToolCatalogKind`] - enum listing every tool type (Read, Write, Bash, etc.).
-  Adapters use this to know which tools to build.
+- [`ToolFactory`] builds a portable [`CustomTool`] from context.
+- [`CustomToolDefinition`] holds the name, description, and JSON Schema.
+- [`ToolRunContext`] carries optional framework metadata for a call.
+- [`ToolBuildContext`] shares the workspace root and permissions with factories.
+
+Register tools and select which ones to build:
+
+- [`CustomToolRegistry`] stores factories by tool name.
+- [`SharedToolRegistry`] wraps the registry in `Arc` for cheap cloning.
+- [`ToolCatalogEntry`] pairs a model-facing name with its [`ToolCatalogKind`].
+- [`ToolCatalogKind`] tells adapters which tool to build (Read, Write, Bash).
 
 Adapters wrap the [`CustomTool`] from [`ToolFactory::create`] in their
 framework's native tool trait, keeping core framework-free and enabling reuse
@@ -288,10 +302,10 @@ across adapters.
 
 ## Permissions
 
-[`permissions`] provides ordered allow/deny rules for tool access and delegation.
+Use [`permissions`] to control tool access and delegation with ordered rules.
 
 - [`Rule`] stores `(permission_key, subject_pattern, action)`.
-- [`Ruleset`] uses last-match-wins; no match defaults to [`PermissionAction::Deny`].
+- [`Ruleset`] applies the last match and defaults to [`PermissionAction::Deny`].
 - Both fields support patterns:
   - `*` means any number of characters (including none)
   - `?` means exactly one character
@@ -308,7 +322,7 @@ permission:
     "*": deny              # → ("task", "*", deny)
 ```
 
-With last-match-wins, the final `"*": deny` rule overrides earlier `task` matches.
+The final `"*": deny` rule overrides earlier `task` matches.
 
 ```rust
 use reloaded_code_core::permissions::{ExpandError, PermissionAction, Rule, Ruleset};
@@ -328,11 +342,11 @@ assert_eq!(rules.evaluate("task", "other-agent"), PermissionAction::Deny); // no
 
 ## Credentials
 
-[`CredentialResolver`] looks up named credentials (like API keys) from overrides or environment variables.
+[`CredentialResolver`] looks up named credentials such as API keys.
 
-- [`CredentialResolver::new()`] checks overrides first, then falls back to environment variables.
+- [`CredentialResolver::new()`] checks overrides, then environment variables.
 - [`CredentialResolver::without_env()`] only uses explicit overrides.
-- [`set_override`] stores a value that takes precedence over environment variables.
+- [`set_override`] gives a value precedence over environment variables.
 
 ```rust,no_run
 use reloaded_code_core::{CredentialLookup, CredentialResolver};

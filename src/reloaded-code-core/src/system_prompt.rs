@@ -238,9 +238,7 @@ impl SystemPromptBuilder {
     /// ```
     #[inline]
     pub fn allowed_paths(mut self, resolver: &AllowedPathResolver) -> Self {
-        // AllowedPathResolver::allowed_paths() returns &[PathBuf] where paths
-        // are already canonicalized (absolute, symlinks resolved) during
-        // AllowedPathResolver::new() construction.
+        // The resolver already provides canonical paths with symlinks resolved.
         self.allowed_paths = Some(
             resolver
                 .allowed_paths()

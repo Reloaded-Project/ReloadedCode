@@ -70,6 +70,10 @@ pub enum ToolError {
 
 impl ToolError {
     /// Create a validation error without a specific field.
+    ///
+    /// # Arguments
+    ///
+    /// - `message`: explanation of why the input is invalid.
     #[must_use]
     pub fn validation(message: impl Into<String>) -> Self {
         Self::Validation {
@@ -79,6 +83,11 @@ impl ToolError {
     }
 
     /// Create a validation error for a specific field.
+    ///
+    /// # Arguments
+    ///
+    /// - `field`: name of the invalid field.
+    /// - `message`: explanation of why the field value is invalid.
     #[must_use]
     pub fn validation_for(field: impl Into<String>, message: impl Into<String>) -> Self {
         Self::Validation {
