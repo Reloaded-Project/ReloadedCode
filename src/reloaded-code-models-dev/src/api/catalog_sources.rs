@@ -24,10 +24,9 @@ use reloaded_code_core::models::{Modality, ModelCatalogBuildError, ProviderIdx, 
 /// Parses models.dev API JSON bytes into a cache payload.
 ///
 /// # Errors
-/// - Returns [`CatalogError::Json`] when `json_bytes` cannot be parsed as valid
-///   models.dev API JSON.
-/// - Returns [`CatalogError::ModelCatalogBuild`] with [`ModelCatalogBuildError::TooManyProviders`]
-///   when the number of providers exceeds `u16::MAX + 1` (65,536).
+/// - [`CatalogError::Json`]: invalid models.dev API JSON.
+/// - [`CatalogError::ModelCatalogBuild`] wraps
+///   [`ModelCatalogBuildError::TooManyProviders`] above 65,536 providers.
 pub(crate) fn cache_payload_from_api_json_bytes(
     json_bytes: &[u8],
 ) -> CatalogResult<CatalogCachePayload> {
@@ -538,9 +537,8 @@ mod tests {
         );
     }
 
-    /// Verifies that npm package names from AI SDK providers are correctly mapped
-    /// to their corresponding ProviderType variants. Tests both known provider
-    /// packages and the fallback case for unknown/missing packages.
+    /// Checks how AI SDK packages map to [`ProviderType`], including the
+    /// fallback for unknown or missing packages.
     #[rstest]
     #[case::openai_package(Some("@ai-sdk/openai"), ProviderType::OpenAiCompletions)]
     #[case::openai_compatible_package(

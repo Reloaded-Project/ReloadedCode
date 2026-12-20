@@ -24,16 +24,14 @@
 //!
 //! models.dev changes infrequently, so cache hits are expected to be common.
 //!
-//! [`crate::cache::payload`] documents typical compressed payload sizes of
-//! about 23-32 kB, which keeps the whole container small enough that a single
-//! sequential read is generally the faster, simpler hot path on modern
-//! NVMe-backed systems.
+//! Compressed payloads typically occupy [23-32 kB][crate::cache::payload].
+//! At that size, a single sequential read avoids the overhead of streaming.
 //!
 //! ## Safety
 //!
-//! Not a 'safe' parser. We assume the file was created by the user.
-//! There's no validation for erroneous data; e.g. maliciously crafted headers.
-//! Only validation for accidental corruption/truncation (e.g., from partial writes) is included.
+//! Only read trusted cache files.
+//! Length checks catch accidental damage such as partial writes, but do not
+//! protect against malicious headers.
 
 use crate::{
     error::{CatalogError, CatalogResult},
@@ -140,19 +138,14 @@ impl CacheFileData {
 ///
 /// # Performance
 ///
-/// This intentionally performs one whole-file read. models.dev changes
-/// infrequently, so cache hits are expected to be common, and
-/// [`crate::cache::payload`] documents typical compressed payload sizes of
-/// about 23-32 kB.
-///
-/// That is generally faster in practice than a streaming path while remaining
-/// effectively negligible on modern NVMe-backed systems.
+/// One read covers both the ETag and the small compressed payload.
+/// The caller can reuse the payload if the server confirms the ETag.
 ///
 /// # Errors
 ///
-/// Returns [`CatalogError::CacheFormat`] when the prelude is truncated, when
-/// encoded lengths overflow platform limits, or when declared block lengths do not
-/// match file contents.
+/// - [`CatalogError::Io`]: the cache file cannot be read.
+/// - [`CatalogError::CacheFormat`]: the prelude is truncated or its lengths
+///   overflow `usize` or disagree with the file size.
 #[maybe_async::maybe_async]
 pub(crate) async fn read_cache_file(path: &Path) -> CatalogResult<CacheFileData> {
     let file_bytes = fs::read(path).await?;

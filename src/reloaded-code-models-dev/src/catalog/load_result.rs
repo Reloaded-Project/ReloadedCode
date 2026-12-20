@@ -35,7 +35,11 @@ impl CatalogLoadSource {
         matches!(self, CatalogLoadSource::Downloaded)
     }
 
-    /// Returns true if the catalog was loaded from cache (either fresh cache or fallback).
+    /// Checks whether the catalog came from the cache.
+    ///
+    /// # Returns
+    ///
+    /// `true` for both a confirmed cache hit and a fallback.
     #[inline]
     pub fn is_cached(&self) -> bool {
         matches!(

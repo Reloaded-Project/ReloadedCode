@@ -38,17 +38,8 @@ static TEST_MODELS_DEV_API_URL: std::sync::Mutex<Option<String>> = std::sync::Mu
 /// Loads the catalog at `path` using the default models.dev endpoint.
 ///
 /// # Errors
-/// - Returns [`CatalogError::CachePathNotFound`] when the environment variable is not set
-///   and the platform cache directory cannot be determined.
-/// - Returns [`CatalogError::Configuration`] when the environment variable is set but empty.
-/// - Returns [`CatalogError::Io`] when cache file I/O fails without a usable fallback.
-/// - Returns [`CatalogError::Reqwest`] when the HTTP request fails and no cache is available.
-/// - Returns [`CatalogError::CacheFormat`] when the cache file is truncated, has length
-///   mismatches, or contains invalid data.
-/// - Returns [`CatalogError::Zstd`] when zstd decompression of cached data fails.
-/// - Returns [`CatalogError::BitcodeDecode`] when the cached payload cannot be decoded.
-/// - Returns [`CatalogError::ModelCatalogBuild`] when catalog reconstruction from cached
-///   or downloaded data fails.
+///
+/// Propagates download, cache and catalog errors from [`load_catalog_from_url`].
 pub(crate) async fn load_catalog_at_path(path: &Path) -> CatalogResult<CatalogLoadResult> {
     let url = models_dev_api_url();
     load_catalog_from_url(path, url.as_ref()).await
@@ -57,37 +48,27 @@ pub(crate) async fn load_catalog_at_path(path: &Path) -> CatalogResult<CatalogLo
 #[maybe_async::maybe_async]
 /// Synchronizes the cache at `path` against `url` and returns a catalog.
 ///
-/// The sync flow is:
-/// - read any existing cache file in one whole-file read
-/// - send `If-None-Match` when the cache includes an ETag
-/// - on `200 OK`, decode the response and schedule a background cache update
-/// - on `304 Not Modified`, load the existing cache
-/// - on request, response-body, or transient status failure, fall back to cache when available
+/// The request sends the cached ETag in `If-None-Match` when available.
+/// The response determines which catalog to use:
 ///
-/// # Performance
-///
-/// [`read_cache_file`] reads the entire cache once.
-/// We expect frequent cache hits because models.dev changes infrequently.
-/// Compressed payloads typically take [23-32 kB][crate::cache::payload].
-///
-/// That makes a single sequential read generally the faster hot path on modern
-/// NVMe-backed systems.
+/// - `200 OK`: build the downloaded catalog and update the cache in the background.
+/// - `304 Not Modified`: use the cached catalog.
+/// - Request or body read failure, `429` or `5xx`: try the cache as a fallback.
 ///
 /// # Errors
-/// - Returns [`CatalogError::Io`] when cache file read fails without a usable fallback.
-/// - Returns [`CatalogError::CacheFormat`] when the existing cache file is truncated,
-///   has size mismatches, or contains invalid prelude data.
-/// - Returns [`CatalogError::Reqwest`] when the HTTP request fails and no valid cache
-///   is available for fallback.
-/// - Returns [`CatalogError::Json`] when the response body cannot be parsed as valid
-///   models.dev API JSON.
-/// - Returns [`CatalogError::ModelCatalogBuild`] when there are too many providers in
-///   the API response or catalog reconstruction fails.
-/// - Returns [`CatalogError::Zstd`] when cached data cannot be decompressed.
-/// - Returns [`CatalogError::BitcodeDecode`] when decoding the cached or downloaded
-///   payload fails.
-/// - Returns [`CatalogError::Configuration`] when the server returns an unexpected
-///   HTTP status code (not 200, 304, or a recognized transient status).
+///
+/// A successful download can replace an unreadable cache.
+/// If a response requires the cache, any cache error takes precedence.
+///
+/// - [`CatalogError::Reqwest`]: request or body read failed without a cache.
+/// - [`CatalogError::Configuration`]: unexpected status, or `429` or `5xx`
+///   without a cache.
+/// - [`CatalogError::Json`]: invalid models.dev JSON.
+/// - [`CatalogError::ModelCatalogBuild`]: too many providers or invalid rows.
+/// - [`CatalogError::Io`]: cache read failed.
+/// - [`CatalogError::CacheFormat`]: invalid cache lengths or `304` without a cache.
+/// - [`CatalogError::Zstd`]: cache decompression failed.
+/// - [`CatalogError::BitcodeDecode`]: cached rows could not be decoded.
 pub(crate) async fn load_catalog_from_url(
     path: &Path,
     url: &str,
