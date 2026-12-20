@@ -63,13 +63,21 @@ pub const MAX_LINE_LENGTH: usize = 2000;
 /// Canonical tool name.
 pub const NAME: &str = "read";
 
-/// Serde-friendly default line limit helper.
+/// Supplies a missing `limit` during deserialization.
+///
+/// # Returns
+///
+/// [`DEFAULT_LIMIT`], the maximum number of lines to read by default.
 #[must_use]
 pub const fn default_limit() -> usize {
     DEFAULT_LIMIT
 }
 
-/// Serde-friendly default offset helper.
+/// Supplies a missing `offset` during deserialization.
+///
+/// # Returns
+///
+/// [`DEFAULT_OFFSET`], the one-based starting line.
 #[must_use]
 pub const fn default_offset() -> usize {
     DEFAULT_OFFSET

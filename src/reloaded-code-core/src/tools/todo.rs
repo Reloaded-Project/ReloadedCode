@@ -73,18 +73,26 @@ pub enum TodoStatus {
 }
 
 impl TodoReadRequest {
-    /// Parses a raw JSON tool payload into a todo-read request.
+    /// Parses a request to read the task list.
+    ///
+    /// # Arguments
+    ///
+    /// - `args`: JSON object with no required fields.
+    ///
+    /// # Returns
+    ///
+    /// An empty request for [`read_todos`].
     ///
     /// # Errors
-    /// - Returns [`ToolError::Json`] when the JSON payload cannot be deserialized
-    ///   into a [`TodoReadRequest`].
+    ///
+    /// [`ToolError::Json`] if `args` does not match [`TodoReadRequest`].
     pub fn parse(args: Value) -> ToolResult<Self> {
         serde_json::from_value(args).map_err(ToolError::from)
     }
 }
 
 impl TodoState {
-    /// Creates a new empty todo state.
+    /// Creates an empty shared task list.
     #[inline]
     pub fn new() -> Self {
         Self::default()
@@ -92,19 +100,31 @@ impl TodoState {
 }
 
 impl TodoWriteRequest {
-    /// Parses a raw JSON tool payload into a todo-write request.
+    /// Parses a request to replace the task list.
+    ///
+    /// # Arguments
+    ///
+    /// - `args`: JSON object with a `todos` array of tasks.
+    ///
+    /// # Returns
+    ///
+    /// The complete task list for [`write_todos`] to validate and store.
     ///
     /// # Errors
-    /// - Returns [`ToolError::Json`] when the JSON payload cannot be deserialized
-    ///   into a [`TodoWriteRequest`] (e.g., missing `todos` field or invalid todo
-    ///   structure).
+    ///
+    /// [`ToolError::Json`] if `args` does not match [`TodoWriteRequest`].
     pub fn parse(args: Value) -> ToolResult<Self> {
         serde_json::from_value(args).map_err(ToolError::from)
     }
 }
 
 impl TodoStatus {
-    /// Returns the status indicator icon.
+    /// Formats a task status for display.
+    ///
+    /// # Returns
+    ///
+    /// `[ ]` for pending, `[>]` for active, `[x]` for complete or `[-]` for
+    /// cancelled tasks.
     #[inline]
     pub const fn icon(self) -> &'static str {
         match self {
@@ -119,9 +139,13 @@ impl TodoStatus {
 /// Reads and formats the current list of tracked tasks.
 ///
 /// # Arguments
-/// - `state`: Shared state holding the task list to read.
-/// - `_request`: Placeholder request required by the tool dispatch signature;
-///   it carries no fields.
+///
+/// - `state`: shared task list to read.
+/// - `_request`: empty request from the tool dispatcher.
+///
+/// # Returns
+///
+/// A task count and one entry per task, or `No tasks.` for an empty list.
 pub fn read_todos(state: &TodoState, _request: TodoReadRequest) -> String {
     let todos = state.todos.read();
 
@@ -147,15 +171,19 @@ pub fn read_todos(state: &TodoState, _request: TodoReadRequest) -> String {
 
 /// Replaces the current task list with new items.
 ///
-/// Validates that all todos have non-empty id and content.
-///
 /// # Arguments
-/// - `state`: Shared state whose task list is replaced by the new items.
-/// - `request`: Request carrying the new list of todos to store.
+///
+/// - `state`: shared task list to update.
+/// - `request`: complete replacement list, or an empty list to clear it.
+///
+/// # Returns
+///
+/// A message with the number of tasks stored.
 ///
 /// # Errors
-/// - Returns [`ToolError::Validation`] when any task has an empty or whitespace-only `id`.
-/// - Returns [`ToolError::Validation`] when any task has empty or whitespace-only `content`.
+///
+/// [`ToolError::Validation`] if any `id` or `content` is blank after trimming.
+/// The existing list stays intact on failure.
 pub fn write_todos(state: &TodoState, request: TodoWriteRequest) -> ToolResult<String> {
     for todo in &request.todos {
         if todo.id.trim().is_empty() {

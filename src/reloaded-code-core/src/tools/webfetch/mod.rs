@@ -145,11 +145,19 @@ impl<'a> ResponseBody<'a> {
 }
 
 impl WebFetchRequest {
-    /// Parses a raw JSON tool payload into a webfetch request.
+    /// Parses a fetch request.
+    ///
+    /// # Arguments
+    ///
+    /// - `args`: JSON with a `url` string and optional `timeout_ms`.
+    ///
+    /// # Returns
+    ///
+    /// The URL and requested timeout for [`fetch_url`].
     ///
     /// # Errors
-    /// - Returns [`ToolError::Json`] when the JSON payload cannot be deserialized
-    ///   into a [`WebFetchRequest`] (e.g., missing `url` field or invalid field types).
+    ///
+    /// [`ToolError::Json`] if `args` does not match [`WebFetchRequest`].
     pub fn parse(args: Value) -> ToolResult<Self> {
         serde_json::from_value(args).map_err(ToolError::from)
     }
@@ -190,18 +198,19 @@ impl WebFetchSettings {
 
     /// Sets the default and maximum request timeout in one validated step.
     ///
-    /// The default timeout is used when the request doesn't specify one; the
-    /// max timeout caps any explicitly requested duration. Both must be at
-    /// least [`MIN_TIMEOUT_MS`], and `default_timeout_ms` must not exceed
-    /// `max_timeout_ms`.
-    ///
     /// # Arguments
-    /// - `default_timeout_ms`: Timeout used when the request omits `timeout_ms`.
-    /// - `max_timeout_ms`: Upper bound on request duration regardless of the request.
+    ///
+    /// - `default_timeout_ms`: fallback duration in milliseconds.
+    /// - `max_timeout_ms`: longest allowed duration in milliseconds.
+    ///
+    /// # Returns
+    ///
+    /// Settings with both timeouts updated and the size limit unchanged.
     ///
     /// # Errors
-    /// - Returns an error when either timeout is below [`MIN_TIMEOUT_MS`] or
-    ///   `default_timeout_ms > max_timeout_ms`.
+    ///
+    /// [`ToolError::Validation`] if either timeout is below [`MIN_TIMEOUT_MS`]
+    /// or the default exceeds the maximum.
     ///
     /// [`MIN_TIMEOUT_MS`]: crate::util::MIN_TIMEOUT_MS
     pub fn with_timeouts(
@@ -217,35 +226,57 @@ impl WebFetchSettings {
 
     /// Sets the timeout used when the request doesn't specify one.
     ///
-    /// The new value must not exceed the current max timeout.
+    /// # Arguments
+    ///
+    /// - `default_timeout_ms`: fallback duration in milliseconds.
+    ///
+    /// # Returns
+    ///
+    /// Settings with the new default and the same maximum timeout.
     ///
     /// # Errors
-    /// - Returns an error when `default_timeout_ms` is below
-    ///   [`MIN_TIMEOUT_MS`] or exceeds the current max timeout.
+    ///
+    /// [`ToolError::Validation`] if the default falls below [`MIN_TIMEOUT_MS`]
+    /// or exceeds the maximum.
     ///
     /// [`MIN_TIMEOUT_MS`]: crate::util::MIN_TIMEOUT_MS
     pub fn with_default_timeout_ms(self, default_timeout_ms: u32) -> ToolResult<Self> {
         self.with_timeouts(default_timeout_ms, self.max_timeout_ms)
     }
 
-    /// Sets the hard cap on request duration regardless of what the caller
-    /// specifies.
+    /// Limits request duration.
     ///
-    /// The new value must be at least as large as the current default timeout.
+    /// # Arguments
+    ///
+    /// - `max_timeout_ms`: longest allowed duration in milliseconds.
+    ///
+    /// # Returns
+    ///
+    /// Settings with the new maximum and the same default timeout.
     ///
     /// # Errors
-    /// - Returns an error when `max_timeout_ms` is below
-    ///   [`MIN_TIMEOUT_MS`] or below the current default timeout.
+    ///
+    /// [`ToolError::Validation`] if the maximum falls below [`MIN_TIMEOUT_MS`]
+    /// or the default timeout.
     ///
     /// [`MIN_TIMEOUT_MS`]: crate::util::MIN_TIMEOUT_MS
     pub fn with_max_timeout_ms(self, max_timeout_ms: u32) -> ToolResult<Self> {
         self.with_timeouts(self.default_timeout_ms, max_timeout_ms)
     }
 
-    /// Updates the maximum response size in bytes.
+    /// Limits the response body size.
+    ///
+    /// # Arguments
+    ///
+    /// - `max_response_size`: byte limit before formatting the response.
+    ///
+    /// # Returns
+    ///
+    /// Settings with the new size limit and unchanged timeouts.
     ///
     /// # Errors
-    /// - Returns an error when `max_response_size` is below [`MIN_LIMIT`].
+    ///
+    /// [`ToolError::Validation`] if the limit falls below [`MIN_LIMIT`].
     ///
     /// [`MIN_LIMIT`]: crate::util::MIN_LIMIT
     pub fn with_max_response_size(mut self, max_response_size: usize) -> ToolResult<Self> {
@@ -259,19 +290,31 @@ impl WebFetchSettings {
         Ok(self)
     }
 
-    /// Returns the timeout used when the request doesn't specify one.
+    /// Reads the default timeout.
+    ///
+    /// # Returns
+    ///
+    /// Duration in milliseconds for requests that omit `timeout_ms`.
     #[must_use]
     pub const fn default_timeout_ms(self) -> u32 {
         self.default_timeout_ms
     }
 
-    /// Returns the hard cap on request duration regardless of the request.
+    /// Reads the timeout limit.
+    ///
+    /// # Returns
+    ///
+    /// Longest timeout a request can specify, in milliseconds.
     #[must_use]
     pub const fn max_timeout_ms(self) -> u32 {
         self.max_timeout_ms
     }
 
-    /// Returns the maximum response size in bytes.
+    /// Reads the response size limit.
+    ///
+    /// # Returns
+    ///
+    /// Maximum body size in bytes before formatting.
     #[must_use]
     pub const fn max_response_size(self) -> usize {
         self.max_response_size
@@ -286,10 +329,13 @@ impl Default for WebFetchSettings {
 
 /// Formats JSON content for readability.
 ///
-/// Invalid JSON is returned unchanged.
-///
 /// # Arguments
+///
 /// - `json_str`: JSON text to pretty-print.
+///
+/// # Returns
+///
+/// Indented JSON, or the original text if parsing or formatting fails.
 pub fn format_json(json_str: &str) -> String {
     match serde_json::from_str::<serde_json::Value>(json_str) {
         Ok(value) => serde_json::to_string_pretty(&value).unwrap_or_else(|_| json_str.to_string()),
@@ -297,12 +343,15 @@ pub fn format_json(json_str: &str) -> String {
     }
 }
 
-/// Converts HTML to markdown for LLM-friendly output.
-///
-/// Unparseable input is returned unchanged.
+/// Converts HTML to Markdown, filtering out navigation and forms.
 ///
 /// # Arguments
+///
 /// - `html`: HTML source to convert.
+///
+/// # Returns
+///
+/// Markdown, or the original HTML if conversion fails or yields no content.
 pub fn html_to_markdown(html: &str) -> String {
     let options = ConversionOptions {
         preprocessing: PreprocessingOptions {

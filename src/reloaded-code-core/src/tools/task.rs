@@ -39,9 +39,8 @@ pub struct TaskOutput {
 ///
 /// # Delegation depth
 ///
-/// `current_depth` starts at `0` for the root agent and increments by `1` for
-/// each Task hop. With the default [`TaskSettings::DEFAULT_MAX_DEPTH`] of `3`, three
-/// delegated hops are allowed before Task must stop delegating further.
+/// Depth starts at `0` for the root agent and increases by `1` per delegation.
+/// [`TaskSettings::DEFAULT_MAX_DEPTH`] allows three hops:
 ///
 /// | `current_depth` | Allowed? |
 /// | --------------- | -------- |
@@ -59,7 +58,11 @@ pub struct TaskSettings {
 }
 
 impl TaskOutput {
-    /// Creates a new task output with just a summary.
+    /// Creates a task result without metadata.
+    ///
+    /// # Arguments
+    ///
+    /// - `summary`: text response from the delegated agent.
     #[inline]
     pub fn new(summary: impl Into<String>) -> Self {
         Self {
@@ -68,7 +71,11 @@ impl TaskOutput {
         }
     }
 
-    /// Sets metadata.
+    /// Sets or replaces the task metadata.
+    ///
+    /// # Arguments
+    ///
+    /// - `metadata`: JSON execution details to include alongside the summary.
     #[inline]
     pub fn with_metadata(mut self, metadata: serde_json::Value) -> Self {
         self.metadata = Some(metadata);
@@ -82,19 +89,33 @@ impl TaskSettings {
 
     /// Creates settings with a custom maximum delegation depth.
     ///
-    /// A value of `0` disables further Task delegation.
+    /// # Arguments
+    ///
+    /// - `max_depth`: maximum hops from the root, or `0` to disable delegation.
     #[inline]
     pub const fn with_max_depth(max_depth: u8) -> Self {
         Self { max_depth }
     }
 
-    /// Returns the maximum number of Task delegation hops.
+    /// Reads the delegation limit.
+    ///
+    /// # Returns
+    ///
+    /// Maximum hops from the root agent.
     #[inline]
     pub const fn max_depth(self) -> u8 {
         self.max_depth
     }
 
-    /// Returns whether another Task hop is allowed at `current_depth`.
+    /// Checks whether the agent can delegate again.
+    ///
+    /// # Arguments
+    ///
+    /// - `current_depth`: hops from the root agent, starting at `0`.
+    ///
+    /// # Returns
+    ///
+    /// `true` only below the maximum depth.
     #[inline]
     pub const fn allows_delegation(self, current_depth: u8) -> bool {
         current_depth < self.max_depth

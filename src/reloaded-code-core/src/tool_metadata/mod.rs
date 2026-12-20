@@ -46,7 +46,17 @@ pub struct ParamMetadata {
 }
 
 impl ParamMetadata {
-    /// Creates parameter metadata.
+    /// Describes a parameter in a tool's schema.
+    ///
+    /// # Arguments
+    ///
+    /// - `name`: property name in the JSON arguments.
+    /// - `description`: guidance for the model on the expected value.
+    /// - `required`: whether the caller must supply the property.
+    ///
+    /// # Returns
+    ///
+    /// Metadata for one schema property.
     #[must_use]
     pub const fn new(name: &'static str, description: &'static str, required: bool) -> Self {
         Self {

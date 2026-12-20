@@ -51,12 +51,19 @@ pub struct GlobSettings {
 }
 
 impl GlobRequest {
-    /// Parses a raw JSON tool payload into a glob request.
+    /// Parses a file search request.
+    ///
+    /// # Arguments
+    ///
+    /// - `args`: JSON with `pattern` and `path` strings.
+    ///
+    /// # Returns
+    ///
+    /// The glob pattern and search directory for [`glob_files`].
     ///
     /// # Errors
-    /// - Returns [`ToolError::Json`] when the JSON payload cannot be deserialized
-    ///   into a [`GlobRequest`] (e.g., missing required `pattern` or `path` fields,
-    ///   or invalid field types).
+    ///
+    /// [`ToolError::Json`] if `args` does not match [`GlobRequest`].
     pub fn parse(args: Value) -> ToolResult<Self> {
         serde_json::from_value(args).map_err(ToolError::from)
     }
@@ -71,10 +78,19 @@ impl GlobSettings {
         }
     }
 
-    /// Updates the maximum number of files returned.
+    /// Limits the number of matching files.
+    ///
+    /// # Arguments
+    ///
+    /// - `limit`: maximum paths to return per search.
+    ///
+    /// # Returns
+    ///
+    /// Settings that keep the newest matches up to `limit`.
     ///
     /// # Errors
-    /// - Returns an error when `limit` is below [`MIN_LIMIT`].
+    ///
+    /// [`ToolError::Validation`] if `limit` is below [`MIN_LIMIT`].
     ///
     /// [`MIN_LIMIT`]: crate::util::MIN_LIMIT
     pub fn with_limit(mut self, limit: usize) -> ToolResult<Self> {
@@ -104,25 +120,24 @@ impl Default for GlobSettings {
     }
 }
 
-/// Finds files matching a glob pattern in the given directory.
-///
-/// Results are sorted by modification time (newest first) and respect `.gitignore`.
-/// The `limit` parameter controls the maximum number of files returned.
+/// Finds files matching a glob pattern, respecting `.gitignore` rules.
 ///
 /// # Arguments
-/// - `resolver` - [`PathResolver`] used to resolve `request.path` to an absolute directory
-///   and to filter walked entries via [`PathResolver::is_path_allowed`].
-/// - `request` - The glob request containing the pattern and search directory.
-/// - `settings` - Runtime settings including result limit.
+///
+/// - `resolver`: resolves the search directory and filters disallowed paths.
+/// - `request`: search directory and glob to match against relative paths.
+/// - `settings`: maximum number of files to return.
 ///
 /// # Returns
-/// - [`GlobOutput`] with matched file paths, sorted newest-first, plus truncation and
-///   error metadata.
+///
+/// Relative paths in descending order of modification time.
+/// [`GlobOutput`] also reports truncation and traversal errors.
 ///
 /// # Errors
-/// - Returns [`ToolError::InvalidPath`] when the resolved path is not a directory.
-/// - Returns [`ToolError::InvalidPattern`] when the glob pattern fails to compile.
-/// - Returns [`ToolError::InvalidPath`] when path resolution fails.
+///
+/// - The resolver's error if it rejects the search path.
+/// - [`ToolError::InvalidPath`] if the path does not name a directory.
+/// - [`ToolError::InvalidPattern`] if the glob fails to compile.
 pub fn glob_files<R: PathResolver>(
     resolver: &R,
     request: GlobRequest,
@@ -342,16 +357,8 @@ mod tests {
         );
     }
 
-    /// Verifies that optional JSON fields are only serialized when they contain
-    /// meaningful data. GlobOutput uses `#[serde(skip_serializing_if)]` to omit
-    /// `partial` when false and `errors` when empty, producing cleaner JSON output.
-    ///
-    /// Test matrix:
-    /// - Case 1: partial=true, has errors → both fields appear in JSON
-    /// - Case 2: partial=false, no errors → neither field appears in JSON
-    ///
-    /// We verify this behaviour specifically to ensure the LLM does not receive
-    /// unnecessary tokens for default values that provide no information.
+    /// Checks that JSON includes `partial` and `errors` for partial results
+    /// but omits their defaults to save tokens on clean searches.
     #[rstest]
     #[case::partial_with_errors(true, vec!["walk error: permission denied"])]
     #[case::clean_results_no_optional_fields(false, vec![])]
@@ -550,9 +557,8 @@ mod tests {
         dir
     }
 
-    /// Verifies that the root `.gitignore` (`build/`) prevents `build/output.rs`
-    /// from appearing in results even when the glob pattern (`**/*.rs`) would
-    /// otherwise match it, while non-ignored `.rs` files remain visible.
+    /// The root `.gitignore` excludes `build/output.rs` from `**/*.rs`.
+    /// The search still finds `src/main.rs`.
     #[test]
     fn glob_root_gitignore_excludes_build_dir_with_rs_pattern() {
         let dir = create_nested_gitignore_tree();
@@ -570,9 +576,8 @@ mod tests {
         );
     }
 
-    /// Verifies that a nested `.gitignore` (`src/subdir/.gitignore` with `*.tmp`)
-    /// excludes matching files in that subtree, while sibling files not matching
-    /// the pattern (`keep.rs`) remain in the results.
+    /// The `*.tmp` rule in `src/subdir/.gitignore` excludes `test.tmp`
+    /// but keeps its sibling `keep.rs`.
     #[test]
     fn glob_nested_gitignore_excludes_tmp_files() {
         let dir = create_nested_gitignore_tree();

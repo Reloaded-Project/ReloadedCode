@@ -1,9 +1,14 @@
 //! Run shell commands on the host or inside a Linux bubblewrap sandbox.
 //!
 //! # Public API
-//! - [`execute_command`] / [`execute_command_with_mode`] - Run a shell command with host or sandbox mode.
-//! - [`BashExecutionMode`] - Select `Host` or `LinuxBwrap` execution.
-//! - [`BashOutput`] - Captured stdout, stderr, and exit code.
+//!
+//! - [`BashExecutionMode`] selects host or sandbox execution.
+//! - [`BashOutput`] holds stdout, stderr and the exit code.
+//!
+//! ## Re-exports
+//!
+//! - [`execute_command`] applies request settings and permission rules.
+//! - [`execute_command_with_mode`] runs a command with explicit limits.
 //!
 //! # Linux Sandbox
 #![cfg_attr(
@@ -25,12 +30,6 @@
 //!
 //! See <https://reloaded-project.github.io/ReloadedCode/sandboxing/>
 //! for the full operator guide.
-//!
-//! # Errors
-//! - [`ToolError::PermissionDenied`] when the command is blocked by [`BashSettings::permission`].
-//! - [`ToolError::InvalidPath`] when the working directory is not absolute or does not exist.
-//! - [`ToolError::Execution`] when the process cannot start, or when `bwrap` is missing or unusable in sandbox mode.
-//! - [`ToolError::Timeout`] / [`ToolError::TimeoutWithKillFailure`] when the command exceeds the deadline.
 
 use crate::error::{ToolError, ToolResult};
 use crate::permissions::Ruleset;
@@ -134,10 +133,12 @@ pub struct BashSettings<'a> {
 }
 
 impl BashOutput {
-    /// Formats the bash output into a [`ToolOutput`] for LLM consumption.
+    /// Formats command output for the model.
     ///
-    /// Combines stdout, stderr (with `[stderr]` label), and non-zero exit codes
-    /// into a single formatted string.
+    /// # Returns
+    ///
+    /// [`ToolOutput`] with stdout, any stderr under `[stderr]` and any
+    /// nonzero exit code.
     pub fn format_output(&self) -> ToolOutput {
         // Pre-allocate: stdout + stderr + labels overhead (~34 bytes)
         // 34 bytes assumes the exit code is up to 10 digits, i.e. int32 range.
@@ -171,11 +172,19 @@ impl BashOutput {
 }
 
 impl BashRequest {
-    /// Parses a raw JSON tool payload into a bash request.
+    /// Parses a shell command request.
+    ///
+    /// # Arguments
+    ///
+    /// - `args`: JSON with `command` and optional `workdir` and `timeout_ms`.
+    ///
+    /// # Returns
+    ///
+    /// The request for [`execute_command`] to check and run.
     ///
     /// # Errors
-    /// - Returns [`ToolError::Json`] when the JSON payload cannot be deserialized
-    ///   into a [`BashRequest`] (e.g., missing `command` field or invalid field types).
+    ///
+    /// [`ToolError::Json`] if `args` does not match [`BashRequest`].
     pub fn parse(args: Value) -> ToolResult<Self> {
         serde_json::from_value(args).map_err(ToolError::from)
     }

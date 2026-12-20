@@ -29,25 +29,22 @@ enum WaitOutcome {
     WaitError(std::io::Error),
 }
 
-/// Executes a shell command with optional working directory and timeout.
-///
-/// Uses bash on Unix, cmd on Windows. Process tree is killed on timeout via:
-/// - Windows: Job Objects
-/// - Unix: Process groups
+/// Checks permissions and runs a shell command.
 ///
 /// # Arguments
-/// - `mode`: The execution mode (host or Linux sandbox).
-/// - `request`: The bash request carrying the command, optional working directory, and
-///   optional timeout.
-/// - `settings`: The bash settings providing permission checks, default working directory,
-///   and timeout limits.
+///
+/// - `mode`: host or Linux sandbox.
+/// - `request`: command with optional working directory and timeout.
+/// - `settings`: permission rules, default directory and timeout limits.
+///
+/// # Returns
+///
+/// Captured stdout, stderr and exit code, even for a nonzero exit.
 ///
 /// # Errors
-/// - Returns [`ToolError::PermissionDenied`] when the command is blocked by `settings.permission`.
-/// - Returns `ToolError::Validation` if timeout is 0 or exceeds max_timeout_ms.
-/// - Returns [`ToolError::InvalidPath`] if workdir is not absolute or doesn't exist.
-/// - Returns [`ToolError::Execution`] for sandbox mode when bwrap is missing or unusable.
-/// - Returns [`ToolError::Timeout`] or [`ToolError::TimeoutWithKillFailure`] on timeout.
+///
+/// - [`ToolError::PermissionDenied`] if the rules block the command.
+/// - Errors from [`execute_command_with_mode`] after permission checks.
 pub fn execute_command(
     mode: &BashExecutionMode,
     request: super::BashRequest,
@@ -73,20 +70,31 @@ pub fn execute_command(
     )
 }
 
-/// Executes a shell command with explicit mode selection.
+/// Runs a shell command without checking permission rules.
 ///
 /// # Arguments
-/// - `mode`: The execution mode (host or Linux sandbox).
-/// - `command`: The shell command to execute.
-/// - `workdir`: Optional working directory (must be absolute if provided).
-/// - `timeout_ms`: Timeout in milliseconds (must be >= 1 and <= max_timeout_ms).
-/// - `max_timeout_ms`: Maximum allowed timeout in milliseconds.
+///
+/// - `mode`: host or Linux sandbox.
+/// - `command`: shell input for Bash on Unix or `cmd` on Windows.
+/// - `workdir`: optional absolute path to an existing directory.
+/// - `timeout_ms`: time to allow the command, in milliseconds.
+/// - `max_timeout_ms`: longest allowed timeout in milliseconds.
+///
+/// # Returns
+///
+/// Captured stdout, stderr and exit code, even for a nonzero exit.
 ///
 /// # Errors
-/// - Returns `ToolError::Validation` if timeout_ms is 0 or exceeds max_timeout_ms.
-/// - Returns [`ToolError::InvalidPath`] if workdir is not absolute or doesn't exist.
-/// - Returns [`ToolError::Execution`] for sandbox mode when bwrap is missing or unusable.
-/// - Returns [`ToolError::Timeout`] or [`ToolError::TimeoutWithKillFailure`] on timeout.
+///
+/// - [`ToolError::Validation`] if the timeout is zero or exceeds the maximum.
+/// - [`ToolError::InvalidPath`] for an invalid working directory.
+/// - [`ToolError::Execution`] if process handling fails or `bwrap` is unusable.
+/// - [`ToolError::Timeout`] if the command exceeds its deadline.
+/// - [`ToolError::TimeoutWithKillFailure`] if termination also fails.
+///
+/// # Remarks
+///
+/// On timeout, termination targets the Unix process group or Windows job.
 pub fn execute_command_with_mode(
     mode: &BashExecutionMode,
     command: &str,
@@ -123,9 +131,7 @@ pub fn execute_command_with_mode(
     run_wrapped_command(wrap, timeout)
 }
 
-/// Runs a wrapped command with timeout, concurrent pipe draining, and proper cleanup.
-///
-/// This is the shared implementation for both host and sandbox execution in blocking mode.
+/// Drains both pipes while waiting for a host or sandbox command to finish.
 pub(in crate::tools::bash) fn run_wrapped_command(
     mut wrap: CommandWrap,
     timeout: Duration,
@@ -134,14 +140,7 @@ pub(in crate::tools::bash) fn run_wrapped_command(
         .spawn()
         .map_err(|e| ToolError::Execution(e.to_string()))?;
 
-    // Take stdout/stderr handles to drain them in separate threads.
-    // If the child produces more output than the pipe buffer can hold (~64KB on
-    // Linux, ~4KB on Windows), it blocks waiting for the parent to read.
-    //
-    // Without concurrent draining, the child would never exit and we'd always hit the
-    // timeout.
-    // By draining pipes concurrently with polling try_wait(), the child
-    // can always make progress.
+    // Drain both pipes while polling so a full pipe cannot block the child.
     let mut stdout_handle = child.stdout().take().expect("stdout was piped");
     let mut stderr_handle = child.stderr().take().expect("stderr was piped");
 
@@ -409,10 +408,8 @@ mod tests {
         assert_eq!(result.exit_code, Some(42));
     }
 
-    /// Test that large output (exceeding pipe buffer) doesn't deadlock.
-    /// Pipe buffers are typically 64KB on Linux, 4KB on Windows.
-    /// This test would hang/timeout with the old implementation that
-    /// waited for process exit before reading pipes.
+    /// Checks that output larger than a typical pipe buffer cannot deadlock
+    /// the parent waiting for the child to exit.
     #[test]
     fn large_output_does_not_deadlock() {
         // Create a temp file with large content, then cat/type it
