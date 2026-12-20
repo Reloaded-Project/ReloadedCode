@@ -1,3 +1,5 @@
+//! Describes the kinds of content a model accepts and produces.
+
 bitflags! {
     /// Content modalities supported by a model.
     ///
@@ -37,10 +39,17 @@ bitflags! {
 use bitflags::bitflags;
 
 impl Modality {
-    /// Parse a combined modality label.
+    /// Parses a label for both input and output capabilities.
     ///
-    /// Recognized: `"text"`, `"image"`, `"audio"`, `"video"`.
-    /// Returns `None` for unrecognized strings.
+    /// # Arguments
+    ///
+    /// - `label`: one of `"text"`, `"image"`, `"audio"` or `"video"`.
+    ///
+    /// # Returns
+    ///
+    /// Both flags for the label, or [`None`] for any other string.
+    ///
+    /// # Remarks
     ///
     /// When adding a new combined flag to the `bitflags!` block above,
     /// add the corresponding label here and to the test below.

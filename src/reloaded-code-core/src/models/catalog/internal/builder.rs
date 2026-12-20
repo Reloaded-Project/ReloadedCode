@@ -1,3 +1,5 @@
+//! Builds compact lookup tables for providers and models.
+
 use crate::models::catalog::internal::{
     hash_provider_key, hash_provider_model_key, hash_state_for_seed,
     provider_model_table_entry_hash, provider_table_entry_hash, ModelConfigEntry, PackedEnvRange,

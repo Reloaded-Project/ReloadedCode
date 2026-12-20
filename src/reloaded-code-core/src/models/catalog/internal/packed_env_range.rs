@@ -25,11 +25,17 @@ pub struct PackedEnvRange {
 }
 
 impl PackedEnvRange {
-    /// Creates one packed env-var range entry.
+    /// Packs the range of environment variable names for one provider.
     ///
-    /// SAFETY: The `start` parameter is not validated here. The caller must ensure
-    /// `start` fits within 13 bits (max 8191). This invariant is enforced in
-    /// `analyze_provider_sources` before `populate_tables_once` calls this function.
+    /// # Arguments
+    ///
+    /// - `start`: first name's index in the string table, at most 8191.
+    /// - `count`: number of names, capped at seven.
+    ///
+    /// # Remarks
+    ///
+    /// Callers must check that `start` fits in 13 bits before packing.
+    /// `analyze_provider_sources` checks this for `populate_tables_once`.
     #[inline]
     pub fn from_parts(start: u16, count: u8) -> Self {
         let mut packed = Self::new_without_defaults();

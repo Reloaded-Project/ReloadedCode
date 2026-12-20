@@ -26,7 +26,8 @@ impl ModelConfigEntry {
     /// A row that preserves missing values.
     ///
     /// # Errors
-    /// [`ModelCatalogBuildError::InvalidSamplingValue`] if a value cannot fit in [`Fixed4`].
+    /// [`ModelCatalogBuildError::InvalidSamplingValue`] on [`Fixed4`] overflow
+    /// or negative input.
     #[inline]
     pub fn from_sampling(
         temperature: Option<f32>,

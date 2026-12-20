@@ -119,10 +119,8 @@ pub enum ModelCatalogBuildError {
 /// This wrapper keeps builder input self-documenting and avoids tuple-position
 /// ambiguity at call sites.
 ///
-/// The `model_key` is borrowed because the catalog builder hashes it during
-/// construction and does not retain it afterward. Callers must therefore keep
-/// the referenced string alive until [`crate::models::catalog::ModelCatalog::build`]
-/// returns.
+/// [`ModelCatalog::build`] borrows `model_key` only long enough to hash it.
+/// The catalog does not retain the string.
 ///
 /// The `provider_idx` must correspond to an entry in the `providers` slice passed
 /// to [`ModelCatalog::build`].
@@ -165,7 +163,7 @@ pub enum LookupTableKind {
     ProviderModel,
 }
 
-/// Distilled per-model metadata used when inserting models during catalog construction.
+/// Model capabilities, token limits and sampling defaults for the catalog.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ModelInfo {
     /// Content modalities this model can handle as input and/or output.
@@ -184,7 +182,7 @@ pub struct ModelInfo {
     pub top_p: Option<f32>,
 }
 
-/// Distilled provider metadata used when inserting providers during catalog construction.
+/// Provider connection details for the catalog.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderInfo {
     /// Base URL for this provider. Empty when unspecified.
@@ -204,7 +202,7 @@ impl<'a> ProviderModelSource<'a> {
     ///
     /// # Parameters
     ///
-    /// * `provider_idx` - Index into the `providers` slice passed to [`ModelCatalog::build`].
+    /// * `provider_idx` - Index into `providers` for [`ModelCatalog::build`].
     /// * `model_key` - Model identifier used during model lookup for this provider.
     /// * `model` - Model metadata for this provider model.
     ///

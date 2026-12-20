@@ -13,19 +13,31 @@ use lite_strtab::impl_string_index;
 pub struct ModelIdx(pub(crate) u16);
 
 impl ModelIdx {
-    /// Creates a new model index from a raw u16.
+    /// Wraps a model configuration index.
+    ///
+    /// # Arguments
+    ///
+    /// - `value`: zero-based model configuration row.
     #[inline]
     pub const fn new(value: u16) -> Self {
         Self(value)
     }
 
-    /// Returns the underlying u16 value.
+    /// Reads the packed index.
+    ///
+    /// # Returns
+    ///
+    /// The original 16-bit row number.
     #[inline]
     pub const fn as_u16(self) -> u16 {
         self.0
     }
 
-    /// Converts to usize for indexing into slices.
+    /// Converts the model index for slice access.
+    ///
+    /// # Returns
+    ///
+    /// The row number as a `usize`.
     #[inline]
     pub const fn as_usize(self) -> usize {
         self.0 as usize

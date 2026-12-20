@@ -1,3 +1,5 @@
+//! Identifies provider-specific behavior for model resolution.
+
 /// Provider behavior profile used by model resolver logic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, bitcode::Encode, bitcode::Decode)]
 #[repr(u8)]
