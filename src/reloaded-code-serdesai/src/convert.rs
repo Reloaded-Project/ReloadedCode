@@ -20,18 +20,20 @@ pub(crate) const IMAGE_RETURN_PLACEHOLDER: &str = "[tool returned image content]
 /// items, which the core [`ToolOutput`] text model cannot represent.
 pub(crate) const MULTIPLE_RETURN_PLACEHOLDER: &str = "[tool returned multiple items]";
 
-/// Convert a portable [`CustomToolDefinition`] to a SerdesAI [`ToolDefinition`].
-///
-/// Fields map 1:1. The SerdesAI `outer_typed_dict_key` field is always `None`
-/// because portable definitions do not carry framework-specific metadata.
+/// Converts a portable [`CustomToolDefinition`] for SerdesAI.
 ///
 /// # Arguments
 ///
-/// - `definition` - the portable core tool definition to convert.
+/// - `definition`: tool name, description, parameter schema and strictness.
 ///
-/// # Example
+/// # Returns
 ///
-/// ```
+/// A [`ToolDefinition`] with the same fields and `outer_typed_dict_key`
+/// set to [`None`].
+///
+/// # Examples
+///
+/// ```rust
 /// use reloaded_code_serdesai::convert::custom_definition_to_serdes;
 /// use reloaded_code_core::CustomToolDefinition;
 /// use serde_json::json;
@@ -56,17 +58,19 @@ pub fn custom_definition_to_serdes(definition: CustomToolDefinition) -> ToolDefi
     }
 }
 
-/// Convert core [`ToolResult<ToolOutput>`] to serdesAI [`ToolResult`].
-///
-/// This is the primary conversion function for tool implementations.
-/// Requires tool_name for proper error context in validation errors.
+/// Converts a core [`ToolResult<ToolOutput>`] to a SerdesAI [`ToolResult`].
 ///
 /// # Arguments
 ///
-/// - `tool_name` - the name of the tool, used for error context in validation errors.
-/// - `result` - the core tool result to convert.
+/// - `tool_name`: tool name to include in validation errors.
+/// - `result`: core tool result to convert.
 ///
-/// # Example
+/// # Returns
+///
+/// [`Ok`] with a text [`ToolReturn`] for complete output.
+/// Truncated output uses JSON with `content` and `truncated: true`.
+///
+/// # Examples
 ///
 /// ```no_run
 /// use reloaded_code_serdesai::convert::to_serdes_result;
@@ -82,8 +86,8 @@ pub fn custom_definition_to_serdes(definition: CustomToolDefinition) -> ToolDefi
 /// [`ToolResult`]: serdes_ai::tools::ToolResult
 ///
 /// # Errors
-/// - Returns [`SerdesError`] when the core [`ToolResult`] contains a [`ToolError`],
-///   converted via `core_error_to_serdes`.
+///
+/// [`SerdesError`] if the core tool returned a [`ToolError`].
 ///
 /// [`ToolError`]: reloaded_code_core::ToolError
 #[inline]
@@ -96,7 +100,8 @@ pub fn to_serdes_result(
         .map_err(|err| core_error_to_serdes(tool_name, err))
 }
 
-/// Convert core [`ToolError`][core] to serdesAI [`ToolError`][serdes] with tool name context.
+/// Converts a core [`ToolError`][core] to a SerdesAI [`ToolError`][serdes]
+/// with the tool name for validation failures.
 ///
 /// [core]: reloaded_code_core::ToolError
 /// [serdes]: serdes_ai::tools::ToolError

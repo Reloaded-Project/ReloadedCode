@@ -179,10 +179,10 @@ pub(super) fn build_serdes_model(
     }
 }
 
-/// Normalizes an API URL from the catalog by trimming whitespace and trailing slashes.
+/// Trims whitespace and trailing slashes from a catalog API URL.
 ///
-/// Returns `None` if the result is empty, allowing callers to treat missing/empty URLs
-/// uniformly as "use the provider's default endpoint".
+/// An empty result becomes `None` so callers can use the provider's default
+/// endpoint for both missing and empty URLs.
 #[inline]
 fn normalized_api_url(api_url: &str) -> Option<&str> {
     let trimmed = api_url.trim().trim_end_matches('/');
@@ -206,9 +206,8 @@ fn build_openai_chat(
 ) -> Result<ResolvedSerdesModel, ModelError> {
     #[cfg(feature = "openai")]
     {
-        // When the provider lists credential env vars, require at least one to be set.
-        // When no credential env vars are listed (e.g., local OpenAI-compatible
-        // endpoints like Ollama behind a compat layer), proceed with an empty key.
+        // Require a value for at least one listed credential variable.
+        // If the provider lists none, use an empty key (e.g., local Ollama).
         let has_credential_vars = env_vars.iter().any(|v| is_credential_env_var(v));
         let api_key = if has_credential_vars {
             // Credential env vars listed - require one to be set.
@@ -449,7 +448,8 @@ fn build_ollama(
 /// Build a Bedrock model.
 ///
 /// Bedrock reads AWS credentials through [`CredentialLookup`].
-/// The model uses its default region if neither `AWS_REGION` nor `AWS_DEFAULT_REGION` is set.
+/// The model uses its default region if neither `AWS_REGION` nor
+/// `AWS_DEFAULT_REGION` is set.
 fn build_bedrock(
     provider_key: &str,
     model_name: &str,
@@ -803,11 +803,10 @@ fn feature_disabled_error(feature: &str, provider_name: &str) -> ModelError {
     ))
 }
 
-/// Validates that a provider with a fixed endpoint isn't configured with a different URL.
+/// Checks the catalog URL against the provider's fixed endpoint.
 ///
-/// Some providers (Groq, Cohere, OpenRouter) have hardcoded base URLs in their model
-/// implementations and don't support custom endpoints. If the catalog specifies a URL
-/// that differs from the expected one, this returns a configuration error.
+/// The Groq, Cohere and OpenRouter models use fixed base URLs.
+/// A different URL in the catalog is a configuration error.
 fn validate_fixed_endpoint(
     provider_key: &str,
     provider_name: &str,
@@ -878,11 +877,10 @@ fn resolve_azure_endpoint(
     )))
 }
 
-/// Finds the first environment variable matching a predicate that has a non-empty value.
+/// Finds the first matching environment variable with a non-empty value.
 ///
-/// The catalog lists possible environment variable names for a provider. This function
-/// searches through them in order and returns the resolved value of the first one that
-/// both matches the predicate and is actually set.
+/// Checks the provider's variables in catalog order and returns the first
+/// value that resolves for a name matching the predicate.
 fn first_matching_env_value<P>(
     credentials: &impl CredentialLookup,
     env_vars: &[&str],
@@ -918,8 +916,8 @@ fn is_chatgpt_oauth_account_id_env_var(env_var: &str) -> bool {
 
 /// Checks if an environment variable name represents an Antigravity project ID.
 ///
-/// Antigravity organizes resources into projects; this identifies env vars containing
-/// the project ID for scoping API requests. Falls back to a default if not provided.
+/// Antigravity uses the project ID to scope API requests to a project's
+/// resources and falls back to a default if no ID is provided.
 #[inline]
 fn is_antigravity_project_id_env_var(env_var: &str) -> bool {
     env_var.ends_with("_PROJECT_ID")
@@ -931,8 +929,7 @@ fn is_antigravity_project_id_env_var(env_var: &str) -> bool {
 
 /// Compares two URLs for equality, ignoring trailing slashes.
 ///
-/// URLs often include or omit trailing slashes inconsistently, but represent the same
-/// endpoint. This normalizes both sides before comparison.
+/// Both URLs can point to the same endpoint even if only one ends in `/`.
 #[inline]
 fn urls_equal_ignoring_slash(lhs: &str, rhs: &str) -> bool {
     lhs.trim_end_matches('/') == rhs.trim_end_matches('/')
@@ -944,9 +941,9 @@ fn urls_equal_ignoring_slash(lhs: &str, rhs: &str) -> bool {
 
 /// Checks if an environment variable name represents an Azure resource name.
 ///
-/// Azure OpenAI can be identified by either a full endpoint URL or just the resource
-/// name (e.g., "my-resource" becomes `https://my-resource.openai.azure.com`).
-/// This identifies catalog env vars that contain resource names rather than full URLs.
+/// Azure OpenAI accepts a full endpoint URL or a resource name.
+/// This identifies catalog variables that hold names such as `my-resource`
+/// rather than URLs such as `https://my-resource.openai.azure.com`.
 #[inline]
 fn is_azure_resource_name_env_var(env_var: &str) -> bool {
     env_var.ends_with("_RESOURCE_NAME")
@@ -954,7 +951,7 @@ fn is_azure_resource_name_env_var(env_var: &str) -> bool {
 
 /// Constructs a full Azure endpoint URL from a resource name.
 ///
-/// If the input is already a full URL (starts with http:// or https://), it's normalized.
+/// Normalizes full URLs that start with `http://` or `https://`.
 /// Otherwise, the resource name is converted to the standard Azure format:
 /// `https://{resource_name}.openai.azure.com`
 fn azure_endpoint_from_resource(resource_name: &str) -> String {
@@ -985,12 +982,13 @@ fn normalize_azure_endpoint(endpoint: &str) -> String {
     }
 }
 
-/// Formats a comma-separated list of environment variable names matching a predicate.
+/// Lists matching environment variable names separated by commas.
 ///
 /// Used in error messages to tell users which environment variables they can set
 /// to provide a required value (credential, endpoint, etc.).
 ///
-/// Preallocates 64 bytes, enough for ~3 typical env var names (e.g., `OPENROUTER_API_KEY`).
+/// Preallocates 64 bytes, enough for about three typical names such as
+/// `OPENROUTER_API_KEY`.
 fn matching_env_names<P>(env_vars: &[&str], mut predicate: P) -> String
 where
     P: FnMut(&str) -> bool,

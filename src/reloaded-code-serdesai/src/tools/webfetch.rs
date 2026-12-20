@@ -33,7 +33,15 @@ impl WebFetchTool {
         Self::with_settings(WebFetchSettings::new())
     }
 
-    /// Creates a webfetch tool with a custom client and default settings.
+    /// Creates a web fetch tool with a custom HTTP client.
+    ///
+    /// # Arguments
+    ///
+    /// - `client`: client to use for all requests.
+    ///
+    /// # Returns
+    ///
+    /// A tool that uses `client` with the default [`WebFetchSettings`].
     pub fn with_client(client: reqwest::Client) -> Self {
         let settings = WebFetchSettings::new();
         Self {

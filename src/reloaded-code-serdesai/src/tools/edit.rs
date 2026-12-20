@@ -30,11 +30,19 @@ pub struct EditTool<R: PathResolver + Clone> {
 }
 
 impl<R: PathResolver + Clone> EditTool<R> {
-    /// Creates a new edit tool with the given resolver.
+    /// Creates a tool for exact string replacements.
     ///
     /// # Type Parameters
     ///
-    /// * `R` - A path resolver implementing [`PathResolver`].
+    /// - `R`: A path resolver implementing [`PathResolver`] and [`Clone`].
+    ///
+    /// # Arguments
+    ///
+    /// - `resolver`: resolves and validates the file to edit.
+    ///
+    /// # Returns
+    ///
+    /// An edit tool with the default [`EditSettings`].
     pub fn new(resolver: R) -> Self {
         Self::with_settings(resolver, EditSettings::new())
     }
@@ -55,7 +63,11 @@ impl<R: PathResolver + Clone> EditTool<R> {
         }
     }
 
-    /// Returns the path mode for this tool instance.
+    /// Checks which paths the edit tool expects.
+    ///
+    /// # Returns
+    ///
+    /// The resolver's [`PathMode`] when the tool was created.
     #[must_use]
     pub fn path_mode(&self) -> PathMode {
         self.path_mode

@@ -46,9 +46,8 @@ struct CoreToolBridge<'a, Deps> {
 /// at compile time.
 struct DynToolAsExecutor<Deps>(Box<dyn Tool<Deps> + Send + Sync>);
 
-/// Wraps a SerdesAI [`ToolExecutor`] so that [`HookSet::dispatch_tool`] is called
-/// before the inner executor when tool hooks are registered. Pass-through when
-/// no tool hooks are present.
+/// Routes tool calls through [`HookSet::dispatch_tool`] when hooks exist.
+/// Otherwise, calls the inner [`ToolExecutor`] directly.
 pub(crate) struct HookedToolExecutor<Deps> {
     inner: Arc<dyn serdes_ai::agent::ToolExecutor<Deps> + Send + Sync>,
     hooks: HookSet,
@@ -64,7 +63,8 @@ pub(crate) struct HookedToolExecutor<Deps> {
 pub(crate) struct ToolAsExecutor<T>(T);
 
 /// Keeps the original SerdesAI result when hooks leave it unchanged.
-/// This preserves structured errors, JSON, images, truncation markers and tool call IDs.
+/// This preserves structured errors, JSON, images, truncation markers and
+/// tool call IDs.
 #[derive(Default)]
 struct CapturedToolResult {
     return_value: std::sync::Mutex<Option<ToolReturn>>,
@@ -203,16 +203,12 @@ impl<Deps: Send + Sync + 'static> ToolExecutor<Deps> for DynToolAsExecutor<Deps>
     }
 }
 
-// Derived from serdes-ai trait signatures:
-//  - [`AgentBuilder::tool_with_executor`] stores a `dyn serdes_ai::agent::ToolExecutor<Deps>`.
-//  - [`ToolExecutor::execute`] receives `(args: JsonValue, ctx: &RunContext<Deps>)` and returns `Result<ToolReturn, ToolError>`.
-//  - [`HookSet::dispatch_tool`] needs a `dyn reloaded_code_core::hooks::ToolExecutor`,
-//    whose [`execute`](reloaded_code_core::hooks::ToolExecutor::execute) takes `(ctx: &ToolCallContext, req: ToolRequest)` and returns a pinned future.
+// SerdesAI passes JSON and a run context to its executor.
+// Core hooks expect a `ToolCallContext` and a `ToolRequest`.
 //
-// CoreToolBridge borrows the SerdesAI run context so hooks can call the original executor.
-//
-// When no hooks are registered, this passes through directly to `inner.execute(args, ctx)`
-// with no extra allocations.
+// `CoreToolBridge` borrows the run context so hooks can call the original
+// executor.
+// Without hooks, the direct call avoids extra allocations.
 #[async_trait]
 impl<Deps: Send + Sync + 'static> serdes_ai::agent::ToolExecutor<Deps>
     for HookedToolExecutor<Deps>
@@ -245,10 +241,9 @@ impl<Deps: Send + Sync + 'static> serdes_ai::agent::ToolExecutor<Deps>
                 Ok(crate::convert::output_after_hooks(output, original))
             }
             Err(core_err) => {
-                // Untouched inner failure: hand back the original `ToolError`
-                // so structured validation details survive. Hook-produced
-                // errors (different message) still convert through the core
-                // mapping.
+                // Restore structured validation details if the message is
+                // unchanged.
+                // Convert new hook errors through the core mapping.
                 if let Some(original) = captured.error.lock().expect("capture lock").take()
                     && crate::convert::serdes_error_to_core(&original).to_string()
                         == core_err.to_string()

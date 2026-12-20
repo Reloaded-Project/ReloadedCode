@@ -69,8 +69,15 @@ impl BashTool {
         Self::host()
     }
 
-    /// Creates a bash tool that runs commands directly on the host shell.
-    /// On Linux with the `linux-bubblewrap` feature, call `with_linux_bwrap` instead
+    /// Creates a shell tool for host execution.
+    ///
+    /// # Returns
+    ///
+    /// A tool that runs commands without a sandbox or permission checks.
+    ///
+    /// # Remarks
+    ///
+    /// On Linux, enable `linux-bubblewrap` and call `with_linux_bwrap`
     /// to sandbox commands.
     pub fn host() -> Self {
         Self {
@@ -83,7 +90,11 @@ impl BashTool {
         }
     }
 
-    /// Returns the configured execution mode.
+    /// Checks where commands run.
+    ///
+    /// # Returns
+    ///
+    /// The configured [`BashExecutionMode`] for host or sandbox execution.
     pub fn mode(&self) -> &BashExecutionMode {
         &self.mode
     }
@@ -91,10 +102,14 @@ impl BashTool {
     /// Sets the default and maximum timeouts together.
     ///
     /// # Arguments
-    /// - `default_timeout_ms`: timeout for commands without an override, or [`None`] to keep it.
-    /// - `max_timeout_ms`: upper limit for all commands, or [`None`] to keep it.
+    ///
+    /// - `default_timeout_ms`: timeout in milliseconds unless a call overrides it.
+    /// - `max_timeout_ms`: upper limit in milliseconds for all commands.
+    ///
+    /// Pass [`None`] for either timeout to keep its current value.
     ///
     /// # Returns
+    ///
     /// The tool with the updated timeouts.
     ///
     /// # Examples
@@ -113,6 +128,7 @@ impl BashTool {
     /// ```
     ///
     /// # Panics
+    ///
     /// If either timeout is zero or the default exceeds the maximum.
     pub fn with_timeouts(
         mut self,
@@ -136,7 +152,7 @@ impl BashTool {
         }
         self.default_timeout_ms = new_default;
         self.max_timeout_ms = new_max;
-        // Regenerate schema if max_timeout changed to reflect new ceiling in TIMEOUT_MS parameter
+        // Regenerate the schema to reflect the new ceiling for `timeout_ms`.
         if max_timeout_ms.is_some() {
             self.definition = build_definition(new_max);
         }
@@ -145,7 +161,13 @@ impl BashTool {
 
     /// Sets the default working directory.
     ///
-    /// This directory is used when `workdir` is not provided in the tool arguments.
+    /// # Arguments
+    ///
+    /// - `workdir`: directory to use when a command omits `workdir`.
+    ///
+    /// # Returns
+    ///
+    /// The tool with the new default directory.
     pub fn with_default_workdir(mut self, workdir: impl Into<PathBuf>) -> Self {
         self.default_workdir = Some(workdir.into());
         self
@@ -163,23 +185,25 @@ impl BashTool {
         self
     }
 
-    /// Runs commands inside a Linux sandbox using bubblewrap.
+    /// Configures a Linux bubblewrap sandbox for shell commands.
     ///
-    /// Accepts an owned [`Profile`] or `Arc<Profile>` to share one profile across
-    /// multiple tool instances.
+    /// # Arguments
+    ///
+    /// - `profile`: owned [`Profile`] or `Arc<Profile>` shared across tools.
+    ///
+    /// # Returns
+    ///
+    /// The tool configured to run commands under `profile`.
+    ///
+    /// # Remarks
+    ///
+    /// Requires Linux and the `linux-bubblewrap` feature.
+    /// Check support at startup with [`crate::profile::Availability::detect`].
     ///
     /// - [`crate::profile::Builder::public_bot`] handles untrusted input.
-    /// - [`crate::profile::Builder::trusted_maintenance`] enables network access for trusted jobs.
-    /// - [`crate::profile::Availability::detect`] checks sandbox support at startup.
-    ///
-    /// # Platform
-    ///
-    /// Only available on Linux with the `linux-bubblewrap` feature enabled.
-    ///
-    /// # Warnings
-    ///
-    /// Trusted maintenance permits network access and is unsafe for hostile commands.
-    /// Use short-lived tokens instead of forwarding the host's SSH agent.
+    /// - [`crate::profile::Builder::trusted_maintenance`] allows network access
+    ///   and is unsafe for hostile commands.
+    ///   Use short-lived tokens instead of forwarding the host's SSH agent.
     #[cfg(all(feature = "linux-bubblewrap", target_os = "linux"))]
     pub fn with_linux_bwrap(mut self, profile: impl Into<std::sync::Arc<Profile>>) -> Self {
         self.mode = BashExecutionMode::LinuxBwrap(profile.into());
@@ -203,10 +227,10 @@ impl<Deps: Send + Sync> Tool<Deps> for BashTool {
     ///
     /// # Errors
     ///
-    /// - `ToolError::ValidationFailed` if the JSON arguments fail deserialization or timeout_ms is invalid.
-    /// - `ToolError::ExecutionFailed` if the command cannot be spawned, the per-command
-    ///   workdir is invalid, or a timeout or I/O failure occurs while collecting
-    ///   output.
+    /// - `ToolError::ValidationFailed` if the JSON arguments cannot be decoded
+    ///   or `timeout_ms` is invalid.
+    /// - `ToolError::ExecutionFailed` if the working directory is invalid,
+    ///   the command cannot start, or output collection times out or fails.
     async fn call(&self, _ctx: &RunContext<Deps>, args: serde_json::Value) -> ToolResult {
         let args =
             BashRequest::parse(args).map_err(|e| core_error_to_serdes(bash_meta::NAME, e))?;

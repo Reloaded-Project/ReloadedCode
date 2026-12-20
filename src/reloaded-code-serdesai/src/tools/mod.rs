@@ -16,7 +16,7 @@
 //! - [`AllowedPathResolver`] - sandboxed directory-restricted access
 //! - [`AllowedGlobResolver`] for sandboxed access with glob pattern filtering
 //!
-//! # Public API
+//! ## Re-exports
 //!
 //! File tools (generic over [`PathResolver`]):
 //! - [`EditTool`] - exact string replacement in files

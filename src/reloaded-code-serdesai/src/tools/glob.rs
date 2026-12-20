@@ -33,13 +33,19 @@ pub struct GlobTool<R: PathResolver + Clone> {
 }
 
 impl<R: PathResolver + Clone> GlobTool<R> {
-    /// Creates a new glob tool with the given resolver and default settings.
-    ///
-    /// Uses `limit` of 1000 files.
+    /// Creates a tool for finding files by glob pattern.
     ///
     /// # Type Parameters
     ///
-    /// * `R` - A path resolver implementing [`PathResolver`].
+    /// - `R`: A path resolver implementing [`PathResolver`] and [`Clone`].
+    ///
+    /// # Arguments
+    ///
+    /// - `resolver`: resolves and validates the search directory.
+    ///
+    /// # Returns
+    ///
+    /// A glob tool limited to 1,000 files by default.
     pub fn new(resolver: R) -> Self {
         Self::with_settings(resolver, GlobSettings::new())
     }
@@ -60,7 +66,11 @@ impl<R: PathResolver + Clone> GlobTool<R> {
         }
     }
 
-    /// Returns the path mode for this tool instance.
+    /// Checks which paths the glob tool expects.
+    ///
+    /// # Returns
+    ///
+    /// The resolver's [`PathMode`] when the tool was created.
     #[must_use]
     pub fn path_mode(&self) -> PathMode {
         self.path_mode

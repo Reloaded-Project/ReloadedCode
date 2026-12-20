@@ -37,14 +37,20 @@ pub struct GrepTool<R: PathResolver + Clone> {
 }
 
 impl<R: PathResolver + Clone> GrepTool<R> {
-    /// Creates a new grep tool with the given resolver and default settings.
-    ///
-    /// Uses `max_line_length` of 2000 characters, `limit` of 100 matches,
-    /// and enables line numbers.
+    /// Creates a tool for searching file contents by regular expression.
     ///
     /// # Type Parameters
     ///
-    /// * `R` - A path resolver implementing [`PathResolver`].
+    /// - `R`: A path resolver implementing [`PathResolver`] and [`Clone`].
+    ///
+    /// # Arguments
+    ///
+    /// - `resolver`: resolves and validates the search path.
+    ///
+    /// # Returns
+    ///
+    /// A grep tool with line numbers enabled and default limits of 100 matches
+    /// and 2,000 characters per line.
     pub fn new(resolver: R) -> Self {
         Self::with_settings(resolver, GrepSettings::new(), GrepFormattingSettings::new())
     }
@@ -71,7 +77,11 @@ impl<R: PathResolver + Clone> GrepTool<R> {
         }
     }
 
-    /// Returns the path mode for this tool instance.
+    /// Checks which paths the grep tool expects.
+    ///
+    /// # Returns
+    ///
+    /// The resolver's [`PathMode`] when the tool was created.
     #[must_use]
     pub fn path_mode(&self) -> PathMode {
         self.path_mode

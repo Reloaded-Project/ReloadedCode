@@ -1,4 +1,4 @@
-//! Mock model types with streaming support for running agents without a real LLM provider.
+//! Runs agents with streaming mock models instead of a live provider.
 //!
 //! Wraps upstream [`serdes_ai_models`] mock types so they work with
 //! [`Agent::run_stream`][`serdes_ai::Agent::run_stream`].
@@ -20,7 +20,7 @@
 //! [`with_model_override`]: crate::AgentBuildContext::with_model_override
 //! [`build()`]: crate::AgentBuildContext::build
 
-// Re-export upstream mock types so users can still access the raw variants when needed.
+// Re-export upstream mock types for callers that need the raw variants.
 use async_trait::async_trait;
 use futures::stream;
 use serdes_ai::core::{
@@ -69,9 +69,15 @@ pub struct Streamed<T> {
 }
 
 impl<T> Streamed<T> {
-    /// Wrap a model to add streaming support.
+    /// Wraps a model to add streaming support.
     ///
-    /// The `name` defaults to the inner model's [`name()`].
+    /// # Arguments
+    ///
+    /// - `inner`: model that supplies complete responses.
+    ///
+    /// # Returns
+    ///
+    /// A streaming wrapper that uses the model's [`name()`].
     ///
     /// [`name()`]: ModelTrait::name
     pub fn new(inner: T) -> Self
@@ -82,7 +88,15 @@ impl<T> Streamed<T> {
         Self { inner, name }
     }
 
-    /// Set a custom name for the wrapped model.
+    /// Sets a custom name for the wrapped model.
+    ///
+    /// # Arguments
+    ///
+    /// - `name`: name the wrapper reports to callers.
+    ///
+    /// # Returns
+    ///
+    /// The renamed wrapper with its inner model unchanged.
     pub fn with_name(mut self, name: impl Into<String>) -> Self {
         self.name = name.into();
         self
@@ -132,23 +146,20 @@ impl<T: ModelTrait + Send + Sync> ModelTrait for Streamed<T> {
 // Convenience helpers
 // ============================================================================
 
-/// Build a mock model that calls `tool_name` with `args` on the **first** turn,
-/// then returns text that incorporates the real tool return on the **second** turn.
-///
-/// This prevents infinite loops when running agent examples that stream,
-/// because after the tool result is fed back the model answers with text.
-///
-/// The second-turn response includes whatever the real tool returned, so
-/// the output reflects actual tool execution rather than a canned message.
+/// Scripts a tool call followed by a text response.
 ///
 /// # Arguments
 ///
-/// - `tool_name` - name of the tool to call on the first turn.
-/// - `args` - JSON arguments passed to the tool call on the first turn.
-/// - `fallback_text` - text prefix for the second-turn response; the real tool
-///   return is appended after it.
+/// - `tool_name`: tool to call on the first turn.
+/// - `args`: JSON arguments for that call.
+/// - `fallback_text`: response prefix, used alone if the tool output is empty.
 ///
-/// # Example
+/// # Returns
+///
+/// A streaming mock that appends the tool output to `fallback_text` once
+/// the conversation contains a tool result.
+///
+/// # Examples
 ///
 /// ```rust,no_run
 /// use reloaded_code_serdesai::mock::tool_then_text;
@@ -165,9 +176,7 @@ pub fn tool_then_text(
     let fallback_text = fallback_text.into();
 
     let model = FunctionModel::new(move |messages, _settings| {
-        // Check whether the conversation already contains a tool return from a
-        // previous turn.  If it does, we are on the second call and should
-        // produce a text response incorporating the real result.
+        // A tool return in the history switches the mock to its text response.
         let has_tool_return = messages.iter().any(|m| {
             m.parts
                 .iter()
@@ -199,17 +208,20 @@ pub fn tool_then_text(
     Streamed::new(model)
 }
 
-/// Calls `first` and `second` on separate turns.
-/// The final answer includes `final_text` and both tool results so tests can inspect what the model received.
+/// Scripts two tool calls on separate turns followed by a text response.
 ///
 /// # Arguments
 ///
-/// - `first` - name and JSON arguments of the tool called on the first turn.
-/// - `second` - name and JSON arguments of the tool called on the second turn.
-/// - `final_text` - text prefix for the closing response; the real tool
-///   returns are appended after it.
+/// - `first`: tool name and JSON arguments for the first turn.
+/// - `second`: tool name and JSON arguments for the second turn.
+/// - `final_text`: prefix for the closing response.
 ///
-/// # Example
+/// # Returns
+///
+/// A streaming mock that appends both tool results to `final_text` so tests
+/// can inspect what the model received.
+///
+/// # Examples
 ///
 /// ```rust,no_run
 /// use reloaded_code_serdesai::mock::two_tools_then_text;
@@ -302,9 +314,8 @@ fn extract_tool_return_text(tr: &serdes_ai::core::ToolReturnPart) -> String {
 /// Emits a tool-call response: a short text part, then the call that
 /// triggers the real tool.
 ///
-/// The call id is `call_mock_{turn + 1}`, where `turn` is the 0-based
-/// scripted turn number, so each scripted call correlates separately in
-/// streamed events and transcripts.
+/// Each zero-based `turn` gets a unique ID, `call_mock_{turn + 1}`.
+/// Use it to match streamed calls to transcript entries.
 fn tool_call_response(tool_name: &str, args: &serde_json::Value, turn: usize) -> ModelResponse {
     ModelResponse::with_parts(vec![
         ModelResponsePart::text(format!("Calling {tool_name}...")),
