@@ -21,9 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # Check out the PR branch head, not the auto-generated merge ref:
-          # apply-mode commits on top of HEAD and pushes back to this branch,
-          # which would be a non-fast-forward from the merge commit.
+          # Apply fixes on the PR head so the push can fast-forward.
           ref: ${{ github.head_ref }}
           # Full history so the PR base diff is resolvable for changed-files.
           fetch-depth: 0
