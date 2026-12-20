@@ -33,9 +33,8 @@ pub struct LoadedProviderConfig {
 ///
 /// # Merge semantics
 ///
-/// Later sources override earlier ones per-provider-key. When a provider key
-/// appears in a later source, the entire provider entry from the earlier source
-/// is replaced (no deep merge of models).
+/// For each provider key, the last source replaces the entire entry,
+/// including its models.
 ///
 /// # Quick start
 ///
@@ -45,7 +44,7 @@ pub struct ProviderConfigLoader {
     sources: Vec<ConfigSource>,
 }
 
-/// Individual source of provider configuration: a YAML file or a programmatic entry.
+/// Provider settings from a YAML file or a programmatic entry.
 enum ConfigSource {
     /// A YAML file on disk.
     File(std::path::PathBuf),
@@ -59,17 +58,15 @@ impl LoadedProviderConfig {
     ///
     /// # Returns
     ///
-    /// - `Ok((Vec<ProviderSource>, Vec<ProviderModelSource<'_>))`: A pair where
-    ///   each model's [`ProviderModelSource::provider_idx`] (a [`ProviderIdx`] numeric
-    ///   index) corresponds to its provider's position in the first vector. The
-    ///   returned [`ProviderModelSource`] borrows `model_key` strings from `self`, so
-    ///   `self` must outlive the sources.
+    /// A pair of vectors: providers and models.
+    /// Each model's [`ProviderModelSource::provider_idx`] indexes the first vector.
+    ///
+    /// Model keys borrow their strings from `self`.
     ///
     /// # Errors
     ///
-    /// Returns [`ProviderConfigError::TooManyProviders`] when the number of
-    /// providers exceeds `u16::MAX + 1` (65,536), which is the maximum
-    /// addressable by [`ProviderIdx`].
+    /// [`ProviderConfigError::TooManyProviders`] if the provider count exceeds
+    /// the [`ProviderIdx`] limit of 65,536.
     pub fn to_catalog_sources(
         &self,
     ) -> Result<(Vec<ProviderSource>, Vec<ProviderModelSource<'_>>), ProviderConfigError> {
@@ -85,7 +82,7 @@ impl LoadedProviderConfig {
         let mut model_sources = Vec::new();
 
         for (idx, (key, config)) in self.providers.iter().enumerate() {
-            // Resolve the provider type from the api_type string, defaulting to openai-compatible.
+            // Default to openai-compatible when api_type is absent.
             let provider_type =
                 api_type_from_str(config.api_type.as_deref().unwrap_or(DEFAULT_API_TYPE));
             let provider_info = ProviderInfo {
@@ -196,18 +193,17 @@ impl ProviderConfigLoader {
     /// Merges the sources in order, then validates the result.
     ///
     /// # Returns
-    /// Later sources override earlier ones per-provider-key.
+    /// The validated config with the last entry for each provider key.
     ///
     /// # Errors
     ///
-    /// - Returns [`ProviderConfigError::FileRead`] when a config file cannot be read from disk.
-    /// - Returns [`ProviderConfigError::YamlParse`] when a config file contains invalid YAML.
-    /// - Returns [`ProviderConfigError::MissingField`] when a provider is missing `api_url`
-    ///   (for non-Ollama providers) or `models`, or when `models` is empty.
-    /// - Returns [`ProviderConfigError::UnrecognizedModality`] when a model has a modality
-    ///   string that is not one of: `text`, `image`, `audio`, `video`.
-    /// - Returns [`ProviderConfigError::UnrecognizedApiType`] when a provider has an
-    ///   `api_type` string that does not map to a known [`ProviderType`] variant.
+    /// - [`ProviderConfigError::FileRead`]: a config file cannot be read.
+    /// - [`ProviderConfigError::YamlParse`]: the YAML cannot be parsed as a config.
+    /// - [`ProviderConfigError::MissingField`]: a provider has no models or
+    ///   lacks `api_url` (optional for Ollama).
+    /// - [`ProviderConfigError::UnrecognizedModality`]: a model lists a format
+    ///   other than `text`, `image`, `audio` or `video`.
+    /// - [`ProviderConfigError::UnrecognizedApiType`]: unknown `api_type`.
     pub fn load(self) -> Result<LoadedProviderConfig, ProviderConfigError> {
         let mut merged: IndexMap<String, ProviderConfig> = IndexMap::new();
 
@@ -233,9 +229,7 @@ impl ProviderConfigLoader {
 
         // Validate all merged entries.
         for (key, config) in &merged {
-            // Validate api_type first so UnrecognizedApiType surfaces before
-            // MissingField(api_url); otherwise an invalid api_type resolves to
-            // Unknown (≠ Ollama) and the api_url check fires incorrectly.
+            // Check api_type first so a missing api_url cannot hide an unknown type.
             let api_type = config.api_type.as_deref().unwrap_or(DEFAULT_API_TYPE);
             let provider_type = api_type_from_str(api_type);
             if provider_type == ProviderType::Unknown {
@@ -290,18 +284,14 @@ impl Default for ProviderConfigLoader {
     }
 }
 
-/// Returns the conventional config file paths, in merge order.
+/// Finds user and project config files without loading them.
 ///
-/// Order (later overrides earlier):
-/// 1. `dirs::config_dir()/reloaded-code/providers.yaml` (user-global)
-/// 2. `.reloaded/providers.yaml` (project-local, relative to CWD)
+/// # Returns
 ///
-/// Only paths that exist on disk are included. If neither file exists,
-/// returns an empty vector and the application proceeds using only its
-/// pre-bundled model catalog, with no user-supplied config sources.
+/// Existing paths in merge order, or an empty vector if neither exists:
 ///
-/// The application decides whether to call this at all - the library does
-/// not auto-load config files.
+/// 1. `dirs::config_dir()/reloaded-code/providers.yaml` (user settings).
+/// 2. `.reloaded/providers.yaml` relative to the working directory (overrides).
 pub fn default_config_paths() -> Vec<PathBuf> {
     let mut paths = Vec::new();
 
