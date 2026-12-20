@@ -1,8 +1,8 @@
 //! Task delegation helpers backed by [`AgentCatalog`].
 //!
 //! # Public API
-//! - [`summarize_callable_targets`] - Builds summary rows with stable names and descriptions.
-//! - [`callable_targets`] - Returns the agents an active agent may delegate to via Task.
+//! - [`summarize_callable_targets`] - Lists target names and descriptions.
+//! - [`callable_targets`] - Lists agents the caller may delegate to.
 //! - [`TaskTargetSummary`] - Stable Task UI metadata for a callable target.
 
 use crate::{AgentCatalog, AgentConfig, AgentMode, RulesetExt};
@@ -35,20 +35,22 @@ pub struct TaskTargetSummary {
     pub description: Box<str>,
 }
 
-/// For each agent `caller_name` can delegate to, returns its name and description.
-/// Results are in consistent alphabetical order.
+/// Lists names and descriptions of the caller's Task targets.
 ///
-/// # Params
-/// - `catalog` - All registered agents.
-/// - `caller_name` - Name of the agent that wants to delegate.
+/// # Arguments
+///
+/// - `catalog`: All registered agents.
+/// - `caller_name`: Name of the agent that wants to delegate.
 ///
 /// # Returns
-/// One [`TaskTargetSummary`] per callable target, sorted by name. Empty if
-/// `caller_name` is not in the catalog or no non-primary targets are available.
+///
+/// One [`TaskTargetSummary`] per callable target, sorted by name.
+/// Empty for an unknown caller or a caller with no targets.
 ///
 /// # Errors
-/// - Returns [`ExpandError`] when any entry in the caller's `permission` map contains invalid patterns
-///   (the ruleset is built from the full map via [`Ruleset::from_permission_config`]).
+///
+/// [`ExpandError`] if [`Ruleset::from_permission_config`] cannot expand
+/// a variable in any of the caller's permission patterns.
 pub fn summarize_callable_targets(
     catalog: &AgentCatalog,
     caller_name: &str,
@@ -59,21 +61,25 @@ pub fn summarize_callable_targets(
         .collect())
 }
 
-/// Returns the agents that `caller_name` (the currently running agent) may delegate to via Task.
+/// Lists the agents that `caller_name` may delegate to via Task.
 ///
-/// # Params
-/// - `catalog` - All registered agents.
-/// - `caller_name` - Name of the agent that wants to delegate.
+/// # Arguments
+///
+/// - `catalog`: All registered agents.
+/// - `caller_name`: Name of the agent that wants to delegate.
 ///
 /// # Returns
+///
 /// Agents in alphabetical order, or an empty list for an unknown caller.
 ///
 /// # Errors
-/// - Returns [`ExpandError`] when any entry in the caller's `permission` map contains invalid patterns
-///   (the ruleset is built from the full map via [`Ruleset::from_permission_config`]).
+///
+/// [`ExpandError`] if [`Ruleset::from_permission_config`] cannot expand
+/// a variable in any of the caller's permission patterns.
 ///
 /// # Remarks
-/// For OpenCode compatibility, missing `permission.task` allows all non-primary targets.
+///
+/// As in OpenCode v1, omitting `permission.task` allows all non-primary targets.
 /// With explicit rules, the last matching rule for the target name wins.
 pub fn callable_targets<'a>(
     catalog: &'a AgentCatalog,
@@ -110,7 +116,8 @@ pub(super) fn build_callers(
                 .map(summary)
                 .collect()
         } else {
-            // Callers without Task rules all see the same list, including themselves if eligible.
+            // Callers without Task rules all see the same list, including
+            // themselves if eligible.
             Arc::clone(
                 default_targets
                     .get_or_insert_with(|| candidates.iter().copied().map(summary).collect()),

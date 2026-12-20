@@ -47,7 +47,7 @@
 //! - Uses `|-` (literal block, strip chomp) to avoid trailing newlines in values.
 //! - Input is expected to be LF-normalized.
 //! - Output uses LF line endings.
-//! - This matches OpenCode's `preprocessFrontmatter` behavior.
+//! - This matches OpenCode v1's `preprocessFrontmatter` behavior.
 
 use std::borrow::Cow;
 
@@ -177,7 +177,8 @@ fn extract_if_needs_block_scalar(line: &str) -> Option<(&str, &str)> {
         return None;
     }
 
-    // Skip YAML anchors, aliases, and tags - transforming these could change semantics.
+    // Skip YAML anchors, aliases, and tags - transforming these could
+    // change semantics.
     if matches!(first_value, Some(b'&') | Some(b'*') | Some(b'!')) {
         return None;
     }
@@ -270,7 +271,8 @@ mod tests {
         "},
         None
     )]
-    // CRLF input is normalized before rewrite and both ambiguous values still transform.
+    // CRLF input is normalized before rewrite and both ambiguous values
+    // still transform.
     #[case::crlf_normalized_two_line_frontmatter(
         "model: provider/model:tag\r\napi_url: http://localhost:8080",
         true,
@@ -297,7 +299,8 @@ mod tests {
     ) {
         let mut input = raw_input.to_string();
         if normalize_crlf {
-            // Keep the explicit normalization path covered because the parser expects LF input.
+            // Keep the explicit normalization path covered because the
+            // parser expects LF input.
             crlf_to_lf_inplace(&mut input);
         }
 
@@ -331,7 +334,8 @@ mod tests {
         desc: |
           line:with:colons
     "})]
-    // A colon inside the inline comment keeps the original line unchanged to avoid false positives.
+    // A colon inside the inline comment keeps the original line unchanged
+    // to avoid false positives.
     #[case::ambiguous_inline_comment_with_colon("model: provider/model # note: keep")]
     fn preprocess_preserves_unchanged(#[case] input: &str) {
         let output = preprocess_frontmatter_yaml(input);

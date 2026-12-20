@@ -3,21 +3,21 @@
 //! This module holds everything you need to prepare agents for use:
 //! loaded agent definitions, default settings, and available tools.
 //!
-//! # Public API
+//! ## Re-exports
 //!
 //! Runtime construction:
 //! - [`AgentRuntime`] - Your agents plus their default settings and tools
 //! - [`AgentRuntimeBuilder`] - Builds an [`AgentRuntime`]
-//! - [`AgentDefaults`] - Default model, temperature, and top-p when agents don't specify them
-//! - [`TaskSettings`] - Shared Task delegation limits for all integrations using the runtime
+//! - [`AgentDefaults`] - Fallback model, temperature and top-p
+//! - [`TaskSettings`] - Shared limits on Task delegation
 //!
 //! Task delegation:
-//! - [`summarize_callable_targets()`] - Builds target summaries with names and descriptions
+//! - [`summarize_callable_targets()`] - Lists target names and descriptions
 //! - [`callable_targets()`] - Returns the agents the active agent may delegate to
 //! - [`TaskTargetSummary`] - Metadata for a callable Task target
 //!
 //! Model resolution:
-//! - [`ResolvedModel`] - A model identifier that's been validated against your catalog
+//! - [`ResolvedModel`] - A model identifier validated against your catalog
 //! - [`resolve_model_with_catalog()`] - Picks which model an agent will use
 //! - [`ModelResolutionError`] - Errors when model selection fails
 //!

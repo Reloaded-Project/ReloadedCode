@@ -25,11 +25,9 @@ pub struct AgentCatalog {
 impl AgentCatalog {
     /// Creates an empty [`AgentCatalog`].
     ///
-    /// Parameters:
-    /// - None.
+    /// # Returns
     ///
-    /// Returns:
-    /// - A new empty [`AgentCatalog`].
+    /// A catalog ready to receive agents.
     #[inline]
     pub fn new() -> Self {
         Self {
@@ -37,13 +35,11 @@ impl AgentCatalog {
         }
     }
 
-    /// Returns an iterator over all stored [`AgentConfig`] values.
+    /// Iterates over the loaded agents.
     ///
-    /// Parameters:
-    /// - None.
+    /// # Returns
     ///
-    /// Returns:
-    /// - An iterator over borrowed [`AgentConfig`] values.
+    /// An iterator over borrowed configurations in arbitrary order.
     #[inline]
     pub fn iter(&self) -> impl Iterator<Item = &AgentConfig> {
         self.agents.values()
@@ -51,12 +47,13 @@ impl AgentCatalog {
 
     /// Looks up an agent configuration by name.
     ///
-    /// Parameters:
-    /// - `name`: The resolved agent name.
+    /// # Arguments
     ///
-    /// Returns:
-    /// - [`Option::Some`] with a borrowed [`AgentConfig`] when found.
-    /// - [`Option::None`] when no config exists with that name.
+    /// - `name`: Resolved agent name.
+    ///
+    /// # Returns
+    ///
+    /// The matching configuration, or [`None`] for an unknown name.
     #[inline]
     pub fn by_name(&self, name: &str) -> Option<&AgentConfig> {
         self.agents.get(name)
@@ -64,24 +61,26 @@ impl AgentCatalog {
 
     /// Inserts an agent configuration into the catalog.
     ///
-    /// Parameters:
-    /// - `config`: The [`AgentConfig`] to insert.
+    /// # Arguments
     ///
-    /// Returns:
-    /// - [`Option::Some`] with the previous [`AgentConfig`] if the name already existed.
-    /// - [`Option::None`] if the name was not present.
+    /// - `config`: Agent configuration to store under its name.
+    ///
+    /// # Returns
+    ///
+    /// The previous configuration, or [`None`] for a new name.
     pub(crate) fn insert(&mut self, config: AgentConfig) -> Option<AgentConfig> {
         self.agents.insert(config.name.to_string(), config)
     }
 
     /// Creates a catalog from an iterator of agent configurations.
     ///
-    /// Parameters:
-    /// - `entries`: The [`AgentConfig`] values to insert.
+    /// # Arguments
     ///
-    /// Returns:
-    /// - A populated [`AgentCatalog`].
-    /// - If duplicate names exist, the last entry for each name is retained.
+    /// - `entries`: Agent configurations in insertion order.
+    ///
+    /// # Returns
+    ///
+    /// A catalog containing the last entry for each name.
     pub fn from_entries(entries: impl IntoIterator<Item = AgentConfig>) -> Self {
         Self {
             agents: entries

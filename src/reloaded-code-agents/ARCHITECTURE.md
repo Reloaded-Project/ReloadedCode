@@ -8,24 +8,14 @@ Upstream integrations (e.g. `reloaded-code-serdesai`) consume the
 
 ## Table of Contents
 
-- [Quick Start]
-- [Phase 1: Loading]
-  - [Loading Pipeline]
-  - [File Discovery]
-  - [YAML Preprocessor]
-- [Phase 2: Building]
-  - [Building the Runtime]
-  - [AgentDefaults]
-  - [Tool Catalog]
-  - [Model Resolution]
-- [Phase 3: Runtime Usage]
-  - [Permission Filtering]
-  - [Allowed Tools]
-  - [Callable Targets]
-- [Reference]
-  - [Error Model]
-  - [Testing]
-  - [File Map]
+Start with [Quick Start] for a working example.
+
+| Section                  | Topics                                                                      |
+| ------------------------ | --------------------------------------------------------------------------- |
+| [Phase 1: Loading]       | [Loading Pipeline], [File Discovery], [YAML Preprocessor]                   |
+| [Phase 2: Building]      | [Building the Runtime], [AgentDefaults], [Tool Catalog], [Model Resolution] |
+| [Phase 3: Runtime Usage] | [Permission Filtering], [Allowed Tools], [Callable Targets]                 |
+| [Reference]              | [Error Model], [Testing], [File Map]                                        |
 
 ## Quick Start
 
@@ -141,9 +131,8 @@ continuation lines) are left untouched.
 
 ## Phase 2: Building
 
-Once you have an [`AgentCatalog`], you assemble an [`AgentRuntime`] that holds
-everything needed to run agents: the catalog, default settings, Task delegation
-settings, and the available tools.
+Build an [`AgentRuntime`] by combining the [`AgentCatalog`] with default
+settings, Task delegation limits and available tools.
 
 ### Building the Runtime
 
@@ -287,7 +276,7 @@ to via the Task tool:
    Vec<&AgentConfig>
 ```
 
-OpenCode compatibility: omitting `permission.task` defaults to allowing
+OpenCode v1 compatibility: omitting `permission.task` defaults to allowing
 delegation to all non-Primary agents.
 
 ## Reference

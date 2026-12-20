@@ -1,4 +1,4 @@
-//! Measures the cost of building an agent runtime and looking up delegation targets.
+//! Benchmarks runtime construction and delegation queries.
 //!
 //! Measures the cost of [`AgentRuntime::allowed_tools`],
 //! [`AgentRuntime::summarize_callable_targets`], and
@@ -51,7 +51,7 @@ fn bench_callable_targets(c: &mut Criterion) {
     group.finish();
 }
 
-/// Creates Task permissions: deny everything except matching review and worker names.
+/// Allows Task delegation only to names matching `review-*` or `worker-*`.
 fn patterned_task_permission() -> IndexMap<String, PermissionRule> {
     let mut patterns = IndexMap::new();
     patterns.insert("*".to_string(), PermissionAction::Deny);
@@ -110,7 +110,8 @@ fn build_agent(
 
 /// Benchmark cached delegation queries against runtimes of 16, 64, and 256 agents.
 ///
-/// The caller has explicit Task rules. The remaining agents use the default target list.
+/// The caller has explicit Task rules.
+/// The remaining agents use the default target list.
 fn bench_runtime_task_caches(c: &mut Criterion) {
     let mut group = c.benchmark_group("runtime/task_caches");
     group.throughput(Throughput::Elements(1));

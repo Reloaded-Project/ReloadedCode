@@ -13,7 +13,7 @@ use reloaded_code_core::HookSet;
 use reloaded_code_core::{SharedToolRegistry, TaskSettings, ToolCatalogEntry};
 use std::sync::Arc;
 
-/// Your loaded agents plus their default settings, Task settings, and available tools.
+/// Loaded agents, their defaults, Task settings and available tools.
 #[derive(Debug, Clone)]
 pub struct AgentRuntime {
     catalog: AgentCatalog,
@@ -62,37 +62,62 @@ impl AgentRuntime {
         })
     }
 
-    /// Returns the loaded agent definitions.
+    /// Provides access to the loaded agents.
+    ///
+    /// # Returns
+    ///
+    /// The catalog used for agent lookup by name.
     #[inline]
     pub fn catalog(&self) -> &AgentCatalog {
         &self.catalog
     }
 
-    /// Returns the default settings.
+    /// Provides defaults for settings an agent omits.
+    ///
+    /// # Returns
+    ///
+    /// The runtime's fallback model, temperature and top-p settings.
     #[inline]
     pub fn defaults(&self) -> &AgentDefaults {
         &self.defaults
     }
 
-    /// Returns the shared Task delegation settings.
+    /// Provides the delegation limits shared by all agents.
+    ///
+    /// # Returns
+    ///
+    /// A copy of the runtime's [`TaskSettings`].
     #[inline]
     pub fn task_settings(&self) -> TaskSettings {
         self.task_settings
     }
 
-    /// Returns the tools available to agents.
+    /// Lists tools before applying agent permissions.
+    ///
+    /// # Returns
+    ///
+    /// All tool entries in catalog order.
+    /// Use [`Self::allowed_tools`] for a specific agent.
     #[inline]
     pub fn tools(&self) -> &[ToolCatalogEntry] {
         &self.tools
     }
 
-    /// Returns the custom tool registry.
+    /// Provides access to custom tool factories.
+    ///
+    /// # Returns
+    ///
+    /// The registry shared by agents in this runtime.
     #[inline]
     pub fn custom_tool_registry(&self) -> &SharedToolRegistry {
         &self.custom_tool_registry
     }
 
-    /// Returns the registered hooks.
+    /// Provides access to the registered hooks.
+    ///
+    /// # Returns
+    ///
+    /// Handlers for tool calls and run events.
     #[inline]
     pub fn hooks(&self) -> &HookSet {
         &self.hooks
@@ -121,9 +146,8 @@ impl AgentRuntime {
     /// Allowed tools in catalog order, or an empty slice for an unknown caller.
     ///
     /// # Remarks
-    /// Most tools use the standard wildcard permission check (`permission -> "*"`).
-    /// `task` is only included when at least one `mode: all` or `mode: subagent`
-    /// target remains callable after applying `permission.task`.
+    /// Most tools require permission for `"*"`.
+    /// `task` requires at least one callable target with mode `all` or `subagent`.
     #[inline]
     pub fn allowed_tools(&self, caller_name: &str) -> &[ToolCatalogEntry] {
         self.callers
@@ -131,7 +155,7 @@ impl AgentRuntime {
             .map_or(&[], |caller| caller.tools.as_slice())
     }
 
-    /// Returns stable summaries for every agent the named caller may delegate to via Task.
+    /// Lists the agents the caller may delegate to via Task.
     ///
     /// # Arguments
     ///
@@ -139,10 +163,11 @@ impl AgentRuntime {
     ///
     /// # Returns
     ///
-    /// Target summaries in alphabetical order, or an empty slice for an unknown caller.
+    /// Summaries sorted by name, or an empty slice for an unknown caller.
     ///
     /// # Remarks
-    /// Without `permission.task`, all [`AgentMode::All`] and [`AgentMode::Subagent`] agents qualify.
+    /// Without `permission.task`, all [`AgentMode::All`] and
+    /// [`AgentMode::Subagent`] agents qualify.
     /// Explicit rules filter that list by target name.
     ///
     /// [`AgentMode::All`]: crate::AgentMode::All
@@ -178,7 +203,11 @@ impl AgentRuntime {
 }
 
 impl AgentDefaults {
-    /// Creates defaults with only a model specified; temperature and top_p inherit provider defaults.
+    /// Sets a default model and leaves temperature and `top_p` unset.
+    ///
+    /// # Arguments
+    ///
+    /// - `model`: Fallback model in `provider/model-id` format.
     #[inline]
     pub fn with_model(model: impl Into<Box<str>>) -> Self {
         Self {

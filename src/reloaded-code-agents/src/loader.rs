@@ -41,7 +41,7 @@ use std::path::{Path, PathBuf};
 
 /// Stateless loader for parsing and inserting agent configs into [`AgentCatalog`].
 ///
-/// [`AgentLoader`] provides a flexible way to assemble an [`AgentCatalog`] from multiple sources:
+/// Load agents from these sources:
 /// - Directories (scanned for `agent/**/*.md` and `agents/**/*.md`)
 /// - Individual files (names derived from file names, with optional override)
 /// - In-memory [`AgentConfig`] entries
@@ -69,21 +69,25 @@ impl AgentLoader {
         Self
     }
 
-    /// Adds all agents from a directory to the catalog.
-    ///
-    /// Scans for `agent/**/*.md` and `agents/**/*.md` patterns. Files that fail
-    /// to load are silently skipped. Use [`Self::add_directory_with_errors`] to
-    /// receive error callbacks.
+    /// Loads agents from `agent/**/*.md` and `agents/**/*.md`.
     ///
     /// # Arguments
     ///
-    /// * `catalog` - The catalog to insert agents into
-    /// * `directory` - Root directory to scan
+    /// - `catalog`: Destination for loaded agents.
+    /// - `directory`: Root directory to scan.
+    ///
+    /// # Returns
+    ///
+    /// [`Ok`] after the scan or if the directory does not exist.
     ///
     /// # Errors
-    /// - Returns [`AgentLoadError::Io`] when the path exists but is not a directory.
-    ///   Walk errors (permissions, etc.) may be silently skipped by `load_directory_with`
-    ///   and are not guaranteed to surface as [`AgentLoadError::Io`].
+    ///
+    /// [`AgentLoadError::Io`] if the path exists but is not a directory.
+    ///
+    /// # Remarks
+    ///
+    /// Skips inaccessible entries and files that fail to load.
+    /// Use [`Self::add_directory_with_errors`] to inspect file errors.
     pub fn add_directory(
         &self,
         catalog: &mut AgentCatalog,
@@ -92,22 +96,26 @@ impl AgentLoader {
         self.add_directory_with_errors(catalog, directory, None::<fn(&Path, &AgentLoadError)>)
     }
 
-    /// Adds all agents from a directory to the catalog with error handling.
-    ///
-    /// Like [`Self::add_directory`], but invokes the provided callback for each
-    /// file that fails to load.
+    /// Scans the same paths as [`Self::add_directory`] and reports file errors.
     ///
     /// # Arguments
     ///
-    /// * `catalog` - The catalog to insert agents into
-    /// * `directory` - Root directory to scan for `agent/**/*.md` and `agents/**/*.md`
-    /// * `on_error` - Callback invoked for each file that fails to load
+    /// - `catalog`: Destination for loaded agents.
+    /// - `directory`: Root directory to scan.
+    /// - `on_error`: Optional callback for each file that fails to load.
+    ///
+    /// # Returns
+    ///
+    /// [`Ok`] after the scan or if the directory does not exist.
     ///
     /// # Errors
-    /// - Returns [`AgentLoadError::Io`] when the path exists but is not a directory.
-    ///   Walk errors (permissions, etc.) may be silently skipped by `load_directory_with`
-    ///   and are not guaranteed to surface as [`AgentLoadError::Io`].
-    /// - Individual file parse/validation failures are reported via `on_error` and do not fail the operation.
+    ///
+    /// [`AgentLoadError::Io`] if the path exists but is not a directory.
+    ///
+    /// # Remarks
+    ///
+    /// File errors do not stop the scan.
+    /// Directory traversal errors are skipped without calling `on_error`.
     pub fn add_directory_with_errors(
         &self,
         catalog: &mut AgentCatalog,
@@ -127,18 +135,23 @@ impl AgentLoader {
         })
     }
 
-    /// Adds a single agent file (name derived from file name) to the catalog.
+    /// Loads one agent, using the file stem if frontmatter omits `name`.
     ///
     /// # Arguments
     ///
-    /// * `catalog` - The catalog to insert the agent into
-    /// * `path` - Path to a markdown file with YAML frontmatter
+    /// - `catalog`: Destination for the agent.
+    /// - `path`: Markdown file with YAML frontmatter.
+    ///
+    /// # Returns
+    ///
+    /// [`Ok`] when the catalog contains the loaded agent.
     ///
     /// # Errors
-    /// - Returns [`AgentLoadError::SchemaValidation`] when the file name (stem) is empty.
-    /// - Returns [`AgentLoadError::Io`] when the file cannot be read.
-    /// - Returns [`AgentLoadError::Parse`] when frontmatter parsing fails.
-    /// - Returns [`AgentLoadError::SchemaValidation`] when schema validation fails.
+    ///
+    /// - [`AgentLoadError::Io`]: The file cannot be read.
+    /// - [`AgentLoadError::Parse`]: Frontmatter is missing or malformed.
+    /// - [`AgentLoadError::SchemaValidation`]: The file stem is missing or
+    ///   empty, or the agent fails validation.
     pub fn add_file(
         &self,
         catalog: &mut AgentCatalog,
@@ -160,21 +173,24 @@ impl AgentLoader {
         Ok(())
     }
 
-    /// Adds a single agent file with an explicit name override to the catalog.
-    ///
-    /// The explicit name always overrides any frontmatter `name` field.
+    /// Loads one agent under an explicit name.
     ///
     /// # Arguments
     ///
-    /// * `catalog` - The catalog to insert the agent into
-    /// * `path` - Path to a markdown file with YAML frontmatter
-    /// * `name` - Explicit agent name to use
+    /// - `catalog`: Destination for the agent.
+    /// - `path`: Markdown file with YAML frontmatter.
+    /// - `name`: Agent name to use instead of any frontmatter `name`.
+    ///
+    /// # Returns
+    ///
+    /// [`Ok`] when the catalog contains the agent under `name`.
     ///
     /// # Errors
-    /// - Returns [`AgentLoadError::SchemaValidation`] when the explicit name is empty.
-    /// - Returns [`AgentLoadError::Io`] when the file cannot be read.
-    /// - Returns [`AgentLoadError::Parse`] when frontmatter parsing fails.
-    /// - Returns [`AgentLoadError::SchemaValidation`] when schema validation fails.
+    ///
+    /// - [`AgentLoadError::Io`]: The file cannot be read.
+    /// - [`AgentLoadError::Parse`]: Frontmatter is missing or malformed.
+    /// - [`AgentLoadError::SchemaValidation`]: `name` is empty or the agent
+    ///   fails validation.
     pub fn add_file_named(
         &self,
         catalog: &mut AgentCatalog,
@@ -199,8 +215,13 @@ impl AgentLoader {
     ///
     /// # Arguments
     ///
-    /// * `catalog` - The catalog to insert the agent into
-    /// * `config` - Fully constructed agent configuration
+    /// - `catalog`: Destination for the agent.
+    /// - `config`: Fully constructed agent configuration.
+    ///
+    /// # Returns
+    ///
+    /// Always [`Ok`].
+    /// The catalog stores `config` without validation.
     pub fn add_config(
         &self,
         catalog: &mut AgentCatalog,
@@ -210,21 +231,23 @@ impl AgentLoader {
         Ok(())
     }
 
-    /// Adds an agent configuration from a raw markdown string to the catalog.
-    ///
-    /// The string should contain YAML frontmatter delimited by `---` followed
-    /// by the prompt body. The agent name is derived from the `name` field
-    /// in the frontmatter if present; otherwise, `default_name` is used.
+    /// Loads an agent from a Markdown string.
     ///
     /// # Arguments
     ///
-    /// * `catalog` - The catalog to insert the agent into
-    /// * `markdown` - Raw markdown string with YAML frontmatter
-    /// * `default_name` - Agent name to use if not specified in frontmatter
+    /// - `catalog`: Destination for the agent.
+    /// - `markdown`: YAML frontmatter between `---` lines, then the prompt.
+    /// - `default_name`: Agent name if frontmatter omits `name`.
+    ///
+    /// # Returns
+    ///
+    /// [`Ok`] when the catalog contains the parsed agent.
     ///
     /// # Errors
-    /// - Returns [`AgentLoadError::Parse`] when frontmatter parsing fails.
-    /// - Returns [`AgentLoadError::SchemaValidation`] when the resulting agent name is empty.
+    ///
+    /// - [`AgentLoadError::Parse`]: Frontmatter is missing or malformed.
+    /// - [`AgentLoadError::SchemaValidation`]: The resolved name is empty
+    ///   or the agent fails validation.
     pub fn add_from_str(
         &self,
         catalog: &mut AgentCatalog,
@@ -236,21 +259,23 @@ impl AgentLoader {
         Ok(())
     }
 
-    /// Adds an agent configuration from raw markdown bytes to the catalog.
-    ///
-    /// A convenience wrapper around [`Self::add_from_str`] that converts bytes to UTF-8 string.
-    /// Invalid UTF-8 bytes will result in a schema validation error.
+    /// Loads an agent from UTF-8 Markdown bytes.
     ///
     /// # Arguments
     ///
-    /// * `catalog` - The catalog to insert the agent into
-    /// * `bytes` - Raw markdown bytes with YAML frontmatter
-    /// * `default_name` - Agent name to use if not specified in frontmatter
+    /// - `catalog`: Destination for the agent.
+    /// - `bytes`: Markdown in the format accepted by [`Self::add_from_str`].
+    /// - `default_name`: Agent name if frontmatter omits `name`.
+    ///
+    /// # Returns
+    ///
+    /// [`Ok`] when the catalog contains the parsed agent.
     ///
     /// # Errors
-    /// - Returns [`AgentLoadError::SchemaValidation`] when `bytes` is not valid UTF-8.
-    /// - Returns [`AgentLoadError::Parse`] when frontmatter parsing fails.
-    /// - Returns [`AgentLoadError::SchemaValidation`] when the resulting agent name is empty.
+    ///
+    /// - [`AgentLoadError::Parse`]: Frontmatter is missing or malformed.
+    /// - [`AgentLoadError::SchemaValidation`]: Invalid UTF-8, an empty
+    ///   resolved name, or an agent that fails validation.
     pub fn add_from_bytes(
         &self,
         catalog: &mut AgentCatalog,
@@ -812,7 +837,8 @@ mod tests {
 
     #[test]
     fn agent_loader_overrides_existing_catalog_entries() {
-        // Later insertions (from the loader) override earlier catalog entries with the same name.
+        // Later insertions (from the loader) override earlier catalog
+        // entries with the same name.
         let mut catalog = AgentCatalog::new();
         catalog.insert(make_agent("override", "old"));
 

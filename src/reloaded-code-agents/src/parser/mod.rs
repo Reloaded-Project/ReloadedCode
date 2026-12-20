@@ -271,7 +271,8 @@ mod tests {
 
             Prompt body here."
         },
-        // prepend_bom, expected_content, expected_description, expected_model, expected_hidden
+        // prepend_bom, expected_content, expected_description,
+        // expected_model, expected_hidden
         false, "Prompt body here.", "Test agent", None, None
     )]
     #[case::trims_body_whitespace(
@@ -285,7 +286,8 @@ mod tests {
 
             trailing
         "},
-        // prepend_bom, expected_content, expected_description, expected_model, expected_hidden
+        // prepend_bom, expected_content, expected_description,
+        // expected_model, expected_hidden
         false, "indented\n\ntrailing", "Test", None, None
     )]
     #[case::trims_ascii_whitespace_with_multibyte_body(
@@ -297,7 +299,8 @@ mod tests {
 
               🙂 café 漢字  
         "},
-        // prepend_bom, expected_content, expected_description, expected_model, expected_hidden
+        // prepend_bom, expected_content, expected_description,
+        // expected_model, expected_hidden
         false, "🙂 café 漢字", "Test", None, None
     )]
     #[case::handles_empty_body(
@@ -307,7 +310,8 @@ mod tests {
             description: Test
             ---"
         },
-        // prepend_bom, expected_content, expected_description, expected_model, expected_hidden
+        // prepend_bom, expected_content, expected_description,
+        // expected_model, expected_hidden
         false, "", "Test", None, None
     )]
     #[case::handles_bom(
@@ -318,7 +322,8 @@ mod tests {
             ---
             body"
         },
-        // prepend_bom, expected_content, expected_description, expected_model, expected_hidden
+        // prepend_bom, expected_content, expected_description,
+        // expected_model, expected_hidden
         true, "body", "Test", None, None
     )]
     #[case::block_scalar_no_trailing_newline(
@@ -329,7 +334,8 @@ mod tests {
             ---
             body"
         },
-        // prepend_bom, expected_content, expected_description, expected_model, expected_hidden
+        // prepend_bom, expected_content, expected_description,
+        // expected_model, expected_hidden
         false, "body", "Test", Some("provider/model:tag"), None
     )]
     #[case::accepts_permission_task_allow_scalar(
@@ -341,7 +347,8 @@ mod tests {
             ---
             body"
         },
-        // prepend_bom, expected_content, expected_description, expected_model, expected_hidden
+        // prepend_bom, expected_content, expected_description,
+        // expected_model, expected_hidden
         false, "body", "Test", None, None
     )]
     #[case::accepts_hidden_true_no_validation_failure(
@@ -352,7 +359,8 @@ mod tests {
             ---
             body"
         },
-        // prepend_bom, expected_content, expected_description, expected_model, expected_hidden
+        // prepend_bom, expected_content, expected_description,
+        // expected_model, expected_hidden
         false, "body", "Test", None, Some(true)
     )]
     fn parse_agent_success_cases(
