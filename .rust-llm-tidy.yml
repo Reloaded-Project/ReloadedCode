@@ -7,6 +7,11 @@ exclude:
       - src/reloaded-code-core/src/models/catalog/mod.rs
       - src/reloaded-code-core/src/path/allowed.rs
     rules: [TEXT001]
+  - paths:
+      - src/reloaded-code-bubblewrap/src/profile/builder.rs
+      - src/reloaded-code-bubblewrap/src/profile/types.rs
+    rules:
+      - MOD001 # Keep builder setters and profile accessors with their types.
 
 exclude_files:
   - src/reloaded-code-core/benches/common/corpus_*.rs # Benchmark input data.

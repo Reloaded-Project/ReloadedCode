@@ -9,15 +9,10 @@ use super::types::{
     Availability, EnvVar, FileMount, FileOverlay, NetworkPolicy, Preset, Profile, Symlink,
     TmpBacking,
 };
-use super::validation::{
-    ensure_cache_root_subdirs, validate_absolute_path, validate_directory_path, validate_env_vars,
-    validate_file_overlays, validate_mount_paths, validate_symlinks, validate_tmp_backing,
-    validate_tmpfs_overlays,
-};
+use super::validation::{ensure_cache_root_subdirs, validate_builder};
 use crate::probe::{first_shell_candidate_with, resolve_backend_or_error_for};
 use crate::LinuxBwrapError;
 use std::ffi::OsString;
-use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -87,7 +82,7 @@ pub struct Builder {
     /// Host path to the synthetic home directory.
     pub(crate) synthetic_home: Box<Path>,
 
-    /// Where the synthetic home appears inside the sandbox (defaults to [`synthetic_home`]).
+    /// Sandbox home path (defaults to [`synthetic_home`]).
     ///
     /// [`synthetic_home`]: Self::synthetic_home
     pub(crate) synthetic_home_dest: Box<Path>,
@@ -119,13 +114,13 @@ pub struct Builder {
     /// Individual files mounted read-only for credential injection.
     pub(crate) credential_file_mounts: Arc<[FileMount]>,
 
-    /// When `true`, the entire host rootfs is mounted read-only instead of individual read-only mounts.
+    /// Mount the host root read-only instead of individual read-only mounts.
     pub(crate) read_only_host_rootfs: bool,
 
     /// Controls whether the sandbox has network access.
     pub(crate) network_policy: NetworkPolicy,
 
-    /// When `true`, inherited env vars are cleared before applying [`default_env`] and [`extra_env`].
+    /// Clear inherited variables before applying [`default_env`] and [`extra_env`].
     ///
     /// [`default_env`]: Self::default_env
     /// [`extra_env`]: Self::extra_env
@@ -204,31 +199,24 @@ impl Builder {
         self
     }
 
-    /// Consumes the builder and produces a ready-to-run [`Profile`].
-    ///
-    /// Ensures cache-root subdirectories exist, validates all builder fields,
-    /// resolves the `bwrap` executable on the host, locates a shell visible
-    /// inside the sandbox, and precomputes the static `bwrap` argument vector.
+    /// Validates the settings and prepares a reusable sandbox profile.
     ///
     /// # Returns
     ///
-    /// A [`Profile`] carrying the resolved `bwrap` path, shell path, and
-    /// prebuilt argument list needed to launch the sandbox.
+    /// A [`Profile`] with the host `bwrap` path, sandbox shell path, and
+    /// arguments shared by every command.
     ///
     /// # Errors
     ///
-    /// Returns [`LinuxBwrapError`] when any of the following checks fail:
+    /// - [`LinuxBwrapError::InvalidPath`] if cache setup fails or a path,
+    ///   mount, symlink, or environment variable fails validation.
+    /// - [`LinuxBwrapError::Execution`] if `bwrap` cannot run or the sandbox
+    ///   exposes neither `bash` nor `sh`.
     ///
-    /// - Cache-root subdirectory creation (depends on preset).
-    /// - Path validation: host paths must exist and be absolute directories;
-    ///   destination paths must be absolute; credential file sources must be
-    ///   regular files inside the sandbox mount tree.
-    /// - Environment variable names must not contain `=`.
-    /// - Symlink targets and link paths must be absolute.
-    /// - Tmpfs overlay paths must be absolute.
-    /// - The `bwrap` backend must be available on the host.
-    /// - At least one host shell (`bash` or `sh`) must be visible inside the
-    ///   sandbox given the current mount configuration.
+    /// # Remarks
+    ///
+    /// When mounting the cache root, the builder creates any missing
+    /// `xdg-cache` and `xdg-state` directories before validation.
     pub fn build(self) -> Result<Profile, LinuxBwrapError> {
         ensure_cache_root_subdirs(self.mount_cache_root, self.cache_root.as_ref())?;
         validate_builder(&self)?;
@@ -264,48 +252,83 @@ impl Builder {
     }
 
     /// Sets where the workspace appears inside the sandbox.
+    ///
+    /// # Arguments
+    ///
+    /// - `dest`: Absolute sandbox path for the workspace directory.
     pub fn with_workspace_dest(mut self, dest: impl Into<Box<Path>>) -> Self {
         self.workspace_dest = dest.into();
         self
     }
 
     /// Sets where the synthetic home appears inside the sandbox.
+    ///
+    /// # Arguments
+    ///
+    /// - `dest`: Absolute sandbox path for the home directory.
     pub fn with_synthetic_home_dest(mut self, dest: impl Into<Box<Path>>) -> Self {
         self.synthetic_home_dest = dest.into();
         self
     }
 
-    /// Sets whether to mount the cache root.
+    /// Controls access to the cache root.
+    ///
+    /// # Arguments
+    ///
+    /// - `mount_cache_root`: `true` to mount the cache read-write at its
+    ///   host path.
     pub fn with_mount_cache_root(mut self, mount_cache_root: bool) -> Self {
         self.mount_cache_root = mount_cache_root;
         self
     }
 
     /// Sets the backing strategy for sandbox `/tmp`.
+    ///
+    /// # Arguments
+    ///
+    /// - `tmp_backing`: In-memory storage or a dedicated host directory.
     pub fn with_tmp_backing(mut self, tmp_backing: TmpBacking) -> Self {
         self.tmp_backing = tmp_backing;
         self
     }
 
     /// Replaces the compatibility symlink list.
+    ///
+    /// # Arguments
+    ///
+    /// - `compat_symlinks`: Links with absolute paths and nonempty targets.
     pub fn with_compat_symlinks(mut self, compat_symlinks: impl Into<Arc<[Symlink]>>) -> Self {
         self.compat_symlinks = compat_symlinks.into();
         self
     }
 
     /// Replaces the read-only mount list.
+    ///
+    /// # Arguments
+    ///
+    /// - `mounts`: Existing absolute host paths to expose at the same paths
+    ///   unless the profile mounts the entire host root read-only.
     pub fn with_read_only_mounts(mut self, mounts: impl Into<Arc<[Box<Path>]>>) -> Self {
         self.read_only_mounts = mounts.into();
         self
     }
 
     /// Replaces the read-write mount list.
+    ///
+    /// # Arguments
+    ///
+    /// - `mounts`: Existing absolute host paths to make writable at the same
+    ///   paths inside the sandbox.
     pub fn with_read_write_mounts(mut self, mounts: impl Into<Arc<[Box<Path>]>>) -> Self {
         self.read_write_mounts = mounts.into();
         self
     }
 
     /// Replaces the tmpfs overlay list.
+    ///
+    /// # Arguments
+    ///
+    /// - `mounts`: Absolute sandbox paths for temporary in-memory filesystems.
     pub fn with_tmpfs_overlays(mut self, mounts: impl Into<Arc<[Box<Path>]>>) -> Self {
         self.tmpfs_overlays = mounts.into();
         self
@@ -313,50 +336,84 @@ impl Builder {
 
     /// Replaces the file overlay list.
     ///
-    /// Each overlay replaces a sandbox file with a read-only bind-mount of
-    /// the specified host source file.
+    /// # Arguments
+    ///
+    /// - `overlays`: Host files to mount read-only over absolute sandbox paths.
     pub fn with_file_overlays(mut self, overlays: impl Into<Arc<[FileOverlay]>>) -> Self {
         self.file_overlays = overlays.into();
         self
     }
 
     /// Replaces the credential file mount list.
+    ///
+    /// # Arguments
+    ///
+    /// - `mounts`: Read-only files for the synthetic home, workspace, or
+    ///   mounted cache root.
+    ///   See [`FileMount`] for path requirements.
     pub fn with_credential_file_mounts(mut self, mounts: impl Into<Arc<[FileMount]>>) -> Self {
         self.credential_file_mounts = mounts.into();
         self
     }
 
     /// Sets whether to mount the host root read-only.
+    ///
+    /// # Arguments
+    ///
+    /// - `enabled`: `true` to expose `/` instead of individual read-only mounts.
     pub fn with_read_only_host_rootfs(mut self, enabled: bool) -> Self {
         self.read_only_host_rootfs = enabled;
         self
     }
 
     /// Sets the network policy.
+    ///
+    /// # Arguments
+    ///
+    /// - `policy`: Whether commands can access the host network.
     pub fn with_network_policy(mut self, policy: NetworkPolicy) -> Self {
         self.network_policy = policy;
         self
     }
 
-    /// Sets whether to clear inherited env vars.
+    /// Controls environment inheritance.
+    ///
+    /// # Arguments
+    ///
+    /// - `clear`: `true` to discard inherited variables before applying the
+    ///   profile's environment settings.
     pub fn with_clear_env(mut self, clear: bool) -> Self {
         self.clear_env = clear;
         self
     }
 
-    /// Replaces the default env var list.
+    /// Replaces the default environment variables.
+    ///
+    /// # Arguments
+    ///
+    /// - `env`: Variables to set before applying any overrides.
     pub fn with_default_env(mut self, env: impl Into<Arc<[EnvVar]>>) -> Self {
         self.default_env = env.into();
         self
     }
 
-    /// Replaces the extra env var list.
+    /// Replaces the extra environment variables.
+    ///
+    /// # Arguments
+    ///
+    /// - `env`: Variables to add or override after applying the defaults.
     pub fn with_extra_env(mut self, env: impl Into<Arc<[EnvVar]>>) -> Self {
         self.extra_env = env.into();
         self
     }
 
-    /// Sets the stored availability state.
+    /// Records a previous `bwrap` availability check.
+    ///
+    /// # Arguments
+    ///
+    /// - `availability`: A prior check result.
+    ///   With [`Availability::Unavailable`], [`Self::build`] fails without
+    ///   probing again.
     pub fn with_availability(mut self, availability: Availability) -> Self {
         self.availability = availability;
         self
@@ -547,73 +604,12 @@ fn builder_sandbox_layout(builder: &Builder) -> SandboxLayout<'_> {
     }
 }
 
-fn validate_builder(builder: &Builder) -> Result<(), LinuxBwrapError> {
-    validate_directory_path(builder.workspace.as_ref(), "workspace host directory")?;
-    validate_directory_path(
-        builder.synthetic_home.as_ref(),
-        "synthetic home host directory",
-    )?;
-    validate_absolute_path(builder.cache_root.as_ref(), "cache root host path")?;
-    if builder.mount_cache_root {
-        validate_directory_path(builder.cache_root.as_ref(), "cache root host directory")?;
-    }
-
-    validate_absolute_path(builder.workspace_dest.as_ref(), "workspace destination")?;
-    validate_absolute_path(
-        builder.synthetic_home_dest.as_ref(),
-        "synthetic home destination",
-    )?;
-    validate_tmp_backing(&builder.tmp_backing)?;
-    validate_mount_paths(&builder.read_only_mounts, "read-only mount source")?;
-    validate_mount_paths(&builder.read_write_mounts, "read-write mount source")?;
-    validate_tmpfs_overlays(&builder.tmpfs_overlays)?;
-    validate_file_overlays(&builder.file_overlays)?;
-    validate_symlinks(&builder.compat_symlinks)?;
-    validate_env_vars(builder.default_env.as_ref(), "default")?;
-    validate_env_vars(builder.extra_env.as_ref(), "extra")?;
-    validate_credential_file_mounts(builder)?;
-    Ok(())
-}
-
-fn validate_credential_file_mounts(builder: &Builder) -> Result<(), LinuxBwrapError> {
-    for mount in builder.credential_file_mounts.iter() {
-        validate_absolute_path(mount.source(), "credential file source")?;
-        validate_absolute_path(mount.dest(), "credential file destination")?;
-
-        let metadata = fs::metadata(mount.source()).map_err(|error| {
-            LinuxBwrapError::InvalidPath(format!(
-                "credential file source must exist and be readable: {} ({error})",
-                mount.source().display()
-            ))
-        })?;
-        if !metadata.is_file() {
-            return Err(LinuxBwrapError::InvalidPath(format!(
-                "credential file source must be a regular file: {}",
-                mount.source().display()
-            )));
-        }
-        if !credential_dest_is_allowed(builder, mount.dest()) {
-            return Err(LinuxBwrapError::InvalidPath(format!(
-                "credential file destination must stay within the synthetic home, workspace, or cache root: {}",
-                mount.dest().display()
-            )));
-        }
-    }
-
-    Ok(())
-}
-
-fn credential_dest_is_allowed(builder: &Builder, dest: &Path) -> bool {
-    dest.starts_with(builder.synthetic_home_dest.as_ref())
-        || dest.starts_with(builder.workspace_dest.as_ref())
-        || (builder.mount_cache_root && dest.starts_with(builder.cache_root.as_ref()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::test_helpers::{SandboxDirs, SandboxFixture};
     use serial_test::serial;
+    use std::fs;
     use tempfile::TempDir;
 
     #[test]
