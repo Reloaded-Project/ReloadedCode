@@ -9,7 +9,10 @@
 //! process exit.
 //!
 //! Run:
-//! `SYNTHETIC_API_KEY=... cargo run --example serdesai-sandboxed-bash --features linux-bubblewrap -p reloaded-code-serdesai`
+//! ```sh
+//! SYNTHETIC_API_KEY=... cargo run --example serdesai-sandboxed-bash \
+//!     --features linux-bubblewrap -p reloaded-code-serdesai
+//! ```
 
 #[cfg(all(feature = "linux-bubblewrap", target_os = "linux"))]
 mod sandbox {

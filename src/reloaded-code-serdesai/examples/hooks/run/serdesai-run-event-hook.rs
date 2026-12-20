@@ -22,7 +22,10 @@
 //!   run complete
 //!
 //! Run with:
-//!   cargo run --example serdesai-run-event-hook -p reloaded-code-serdesai --features mock
+//! ```sh
+//! cargo run --example serdesai-run-event-hook \
+//!     -p reloaded-code-serdesai --features mock
+//! ```
 
 use futures::StreamExt;
 use reloaded_code_agents::AgentCatalog;

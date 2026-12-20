@@ -21,19 +21,23 @@ Hooks let your code see or change what an agent does.
 
 - serdesai-run-hook
   - Single `RunHook` that injects a system preamble via `RunConfig`.
-  - `cargo run --example serdesai-run-hook -p reloaded-code-serdesai --features mock`
+  - `cargo run --example serdesai-run-hook -p reloaded-code-serdesai
+    --features mock`
 
 - serdesai-run-chain
   - Two `RunHook`s showing nesting order.
-  - Registration order A -> B gives execution A-before, B-before, executor, B-after, A-after.
-  - `cargo run --example serdesai-run-chain -p reloaded-code-serdesai --features mock`
+  - Register A before B to run A-before, B-before, the executor, B-after,
+    then A-after.
+  - `cargo run --example serdesai-run-chain -p reloaded-code-serdesai
+    --features mock`
 
 - serdesai-run-event-hook
   - Two `RunEventHook`s on one streaming run: one rewrites each text
     delta to uppercase, the other suppresses the output-ready
     milestone; the printed stream shows the rewritten text and the
     missing milestone.
-  - `cargo run --example serdesai-run-event-hook -p reloaded-code-serdesai --features mock`
+  - `cargo run --example serdesai-run-event-hook -p reloaded-code-serdesai
+    --features mock`
 
 ## Tool hooks
 
@@ -49,25 +53,31 @@ Hooks let your code see or change what an agent does.
   - Single `ToolHook` that lets a real `read` of a secrets fixture run,
     then scrubs the `API_KEY=` and `TOKEN=` values from the result
     before the model sees it.
-  - `cargo run --example serdesai-tool-hook -p reloaded-code-serdesai --features mock`
+  - `cargo run --example serdesai-tool-hook -p reloaded-code-serdesai
+    --features mock`
 
 - serdesai-tool-block
   - Stateful `ToolHook` that records each file the run reads, then skips
     `original` on a `write` to a never-read file; the real `write` never
     executes and the hook-supplied response completes the run.
-  - `cargo run --example serdesai-tool-block -p reloaded-code-serdesai --features mock`
+  - `cargo run --example serdesai-tool-block -p reloaded-code-serdesai
+    --features mock`
 
 - serdesai-tool-chain
   - Two `ToolHook`s around one real `bash` call: an audit hook logs the
     original arguments and run context, and a hardening hook injects a
     `timeout_ms` into the arguments before the real tool runs; the
     second is registered via `shared_tool_hook`.
-  - `cargo run --example serdesai-tool-chain -p reloaded-code-serdesai --features mock`
+  - `cargo run --example serdesai-tool-chain -p reloaded-code-serdesai
+    --features mock`
 
 ## Shared code
 
 `shared.rs` supplies a mock catalog, credentials, agents and models.
 Each example includes it with `#[path = "../shared.rs"] mod shared;`.
+
 Run the example binaries rather than `shared.rs` itself.
 
-Run examples build their agent with `agent_config`; tool examples use `agent_config_with_tools`, whose permission rules allow the named standard tools so the agent has real tools to intercept.
+Run examples use `agent_config`.
+Tool examples use `agent_config_with_tools` to grant access to the standard
+tools their hooks intercept.

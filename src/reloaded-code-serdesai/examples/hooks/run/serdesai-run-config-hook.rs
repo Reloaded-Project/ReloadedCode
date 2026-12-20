@@ -22,7 +22,10 @@
 //!   Say hello.
 //!
 //! Run with:
-//!   cargo run --example serdesai-run-config-hook -p reloaded-code-serdesai --features mock
+//! ```sh
+//! cargo run --example serdesai-run-config-hook \
+//!     -p reloaded-code-serdesai --features mock
+//! ```
 
 use futures::StreamExt;
 use reloaded_code_agents::AgentCatalog;
@@ -106,9 +109,8 @@ fn echo_model() -> Streamed<FunctionModel> {
 
 /// Renders a user prompt the way a text-only model would read it.
 ///
-/// The streaming path delivers the prompt as text parts with the injected
-/// section head first, so text parts join with a blank line to rebuild the
-/// text the non-streaming path receives in one piece.
+/// Streaming delivers the injected section head as the first text part.
+/// Joining parts with a blank line reproduces the non-streaming prompt.
 fn render_prompt(content: &UserContent) -> String {
     match content {
         UserContent::Text(text) => text.clone(),

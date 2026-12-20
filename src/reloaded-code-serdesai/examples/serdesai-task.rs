@@ -99,7 +99,7 @@ async fn main() -> Result<(), Box<dyn core::error::Error>> {
     let mut current_message_id = 0u32;
     let mut request_count = 0u32;
     let mut tool_call_count = 0u32;
-    // Tracks the currently-open streaming XML tag so we can append deltas without reopening.
+    // Track the open XML tag so we can append deltas without reopening it.
     let mut open_tag: Option<OpenStreamTag> = None;
     let mut pending_tool_calls = Vec::with_capacity(4);
 

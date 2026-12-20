@@ -19,7 +19,10 @@
 //! ```
 //!
 //! Run with:
-//!   cargo run --example serdesai-tool-chain -p reloaded-code-serdesai --features mock
+//! ```sh
+//! cargo run --example serdesai-tool-chain \
+//!     -p reloaded-code-serdesai --features mock
+//! ```
 
 use reloaded_code_agents::AgentCatalog;
 use reloaded_code_core::{
