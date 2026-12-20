@@ -4,12 +4,6 @@ use std::io::ErrorKind;
 use std::path::Path;
 use tokio::io::AsyncReadExt as _;
 
-/// Creates a directory and all parent directories.
-#[inline]
-pub(crate) async fn create_dir_all(path: impl AsRef<Path>) -> std::io::Result<()> {
-    tokio::fs::create_dir_all(path).await
-}
-
 /// Reads a file into memory in one pre-sized allocation.
 ///
 /// # Safety

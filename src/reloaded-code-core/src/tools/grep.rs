@@ -23,6 +23,7 @@ const ESTIMATED_CHARS_PER_MATCH: usize = 128;
 
 struct FileSearchResult {
     matches: Vec<GrepLineMatch>,
+    truncated: bool,
     error: Option<String>,
 }
 
@@ -42,7 +43,7 @@ pub struct GrepOutput {
     /// Files with matches, sorted by modification time (newest first).
     pub files: Vec<GrepFileMatches>,
 
-    /// Total match count across all files.
+    /// Number of matches returned after applying the limit.
     pub match_count: usize,
 
     /// Whether results were truncated due to limit.
@@ -163,13 +164,19 @@ impl GrepOutput {
     pub fn format(&self, formatting: GrepFormattingSettings) -> String {
         let line_numbers = formatting.line_numbers();
         let max_line_len = formatting.max_line_length();
-        let line_number_width = self
-            .files
-            .iter()
-            .flat_map(|f| f.matches.iter().map(|m| m.line_num as usize))
-            .max()
-            .map(|m| m.checked_ilog10().unwrap_or(0) as usize + 1)
-            .unwrap_or(1);
+        let line_number_width = if line_numbers {
+            self.files
+                .iter()
+                .flat_map(|file| &file.matches)
+                .map(|line| line.line_num as usize)
+                .max()
+                .unwrap_or(0)
+                .checked_ilog10()
+                .unwrap_or(0) as usize
+                + 1
+        } else {
+            0
+        };
         let estimated_capacity = self.match_count * ESTIMATED_CHARS_PER_MATCH;
         let mut output = String::with_capacity(estimated_capacity);
 
@@ -190,16 +197,13 @@ impl GrepOutput {
                 let (display_text, was_truncated) =
                     truncate_line_with_ellipsis(&m.line_text, max_line_len);
 
+                output.push_str("  ");
                 if line_numbers {
-                    output.push_str("  ");
                     push_padded_usize(&mut output, m.line_num as usize, line_number_width);
                     output.push_str(": ");
-                    output.push_str(display_text);
-                } else {
-                    output.push_str("  ");
-                    output.push_str(display_text);
                 }
 
+                output.push_str(display_text);
                 if was_truncated {
                     output.push_str(TRUNCATION_ELLIPSIS);
                 }
@@ -324,14 +328,11 @@ pub fn grep_search<R: PathResolver>(
         return Err(ToolError::validation_for("limit", "limit must be >= 1"));
     }
 
-    let include = request.include.as_deref().and_then(|value| {
-        let trimmed = value.trim();
-        if trimmed.is_empty() {
-            None
-        } else {
-            Some(trimmed)
-        }
-    });
+    let include = request
+        .include
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
 
     let path = resolver.resolve(&request.path)?;
 
@@ -348,7 +349,8 @@ pub fn grep_search<R: PathResolver>(
         .build();
 
     let mut files: Vec<GrepFileMatches> = Vec::with_capacity(64);
-    let mut errors: Vec<String> = Vec::with_capacity(8);
+    let mut errors = Vec::new();
+    let mut truncated = false;
 
     let walker = WalkBuilder::new(&path)
         .hidden(false)
@@ -390,7 +392,8 @@ pub fn grep_search<R: PathResolver>(
             }
         }
 
-        let search_result = collect_file_matches(&matcher, &mut searcher, entry_path);
+        let search_result = collect_file_matches(&matcher, &mut searcher, entry_path, limit);
+        truncated |= search_result.truncated;
 
         if let Some(error) = search_result.error {
             errors.push(error);
@@ -417,23 +420,21 @@ pub fn grep_search<R: PathResolver>(
     files.sort_by_key(|file| core::cmp::Reverse(file.mtime));
 
     let mut match_count = 0;
-    let mut truncate_at = files.len();
-    let mut truncated = false;
+    let file_count = files.len();
 
     // Enforce overall match limit across files.
-    for (x, file) in files.iter_mut().enumerate() {
+    for (index, file) in files.iter_mut().enumerate() {
         let remaining = limit - match_count;
-        if file.matches.len() > remaining {
+        if file.matches.len() >= remaining {
+            truncated |= file.matches.len() > remaining || index + 1 < file_count;
             file.matches.truncate(remaining);
-            match_count += remaining;
-            truncate_at = x + 1;
-            truncated = true;
+            files.truncate(index + 1);
+            match_count = limit;
             break;
         }
+
         match_count += file.matches.len();
     }
-
-    files.truncate(truncate_at);
 
     Ok(GrepOutput {
         files,
@@ -450,14 +451,21 @@ fn collect_file_matches(
     matcher: &RegexMatcher,
     searcher: &mut Searcher,
     path: &Path,
+    limit: usize,
 ) -> FileSearchResult {
     let mut matches = Vec::new();
+    let mut truncated = false;
 
     let error = searcher
         .search_path(
             matcher,
             path,
             UTF8(|line_num, line| {
+                if matches.len() == limit {
+                    truncated = true;
+                    return Ok(true); // Continue to the next match.
+                }
+
                 matches.push(GrepLineMatch {
                     line_num,
                     line_text: line.trim_end().to_string(),
@@ -468,7 +476,11 @@ fn collect_file_matches(
         .err()
         .map(|err| format!("failed to search '{}': {err}", path.display()));
 
-    FileSearchResult { matches, error }
+    FileSearchResult {
+        matches,
+        truncated,
+        error,
+    }
 }
 
 #[cfg(test)]
@@ -654,7 +666,7 @@ mod tests {
             .binary_detection(BinaryDetection::quit(0))
             .build();
 
-        let result = collect_file_matches(&matcher, &mut searcher, &target_path);
+        let result = collect_file_matches(&matcher, &mut searcher, &target_path, 1);
 
         assert_eq!(result.matches.len(), expected_match_count);
         assert_eq!(result.error.is_some(), expect_error);

@@ -17,7 +17,7 @@ pub struct CatalogLoadResult {
 /// Indicates how the catalog was loaded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CatalogLoadSource {
-    /// The catalog was downloaded fresh (HTTP 200 OK) and the cache was updated.
+    /// The catalog was downloaded fresh (HTTP 200 OK).
     Downloaded,
 
     /// The cache was up to date (HTTP 304 Not Modified) and loaded from disk.

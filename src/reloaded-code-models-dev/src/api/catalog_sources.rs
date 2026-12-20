@@ -1,10 +1,11 @@
 //! models.dev API -> `ModelCatalog` mapping.
 //!
-//! This module parses models.dev `api.json`, maps provider/model metadata into
-//! transient core builder inputs, and immediately constructs a [`ModelCatalog`].
+//! This module parses models.dev `api.json` and maps provider/model metadata
+//! into the cache rows used to build a [`ModelCatalog`].
 //!
 //! Mapping policy:
 //! - missing limits default to `0`;
+//! - missing modalities default to [`Modality::TEXT`];
 //! - model modalities are mapped from `modalities.input[]`/`modalities.output[]`
 //!   into directional [`Modality`] flags;
 //! - unknown npm package identifiers map to [`ProviderType::Unknown`];
@@ -15,12 +16,10 @@
 //!
 //! [`ModelCatalog`]: reloaded_code_core::models::ModelCatalog
 
-use super::schema::{parse_api_json, ApiModelEntry, ApiModelLimit, ApiModelModalities};
+use super::schema::{parse_api_json, ApiModelLimit, ApiModelModalities};
 use crate::cache::payload::{CachedModelRow, CachedProviderRow, CatalogCachePayload};
 use crate::error::{CatalogError, CatalogResult};
-use reloaded_code_core::models::{
-    Modality, ModelCatalogBuildError, ModelInfo, ProviderIdx, ProviderType,
-};
+use reloaded_code_core::models::{Modality, ModelCatalogBuildError, ProviderIdx, ProviderType};
 
 /// Parses models.dev API JSON bytes into a cache payload.
 ///
@@ -64,15 +63,19 @@ pub(crate) fn cache_payload_from_api_json_bytes(
         });
 
         for (model_key, model_entry) in provider.models {
-            let model = model_info_from_entry(&model_entry);
+            let (max_input, max_output) = match model_entry.limit.as_ref() {
+                Some(limit) => (model_max_input(limit), limit.output),
+                None => (0, 0),
+            };
+
             models.push(CachedModelRow {
                 provider_idx,
                 model_key,
-                modalities_bits: model.modalities.bits(),
-                max_input: model.max_input,
-                max_output: model.max_output,
-                temperature: model.temperature,
-                top_p: model.top_p,
+                modalities_bits: model_modalities(model_entry.modalities.as_ref()).bits(),
+                max_input,
+                max_output,
+                temperature: None,
+                top_p: None,
             });
         }
     }
@@ -100,23 +103,6 @@ fn provider_type_from_models_dev_npm(npm_package: Option<&str>) -> ProviderType 
         Some("@ai-sdk/claude-code-oauth") => ProviderType::ClaudeCodeOAuth,
         Some("@ai-sdk/antigravity") => ProviderType::Antigravity,
         Some(_) | None => ProviderType::Unknown,
-    }
-}
-
-#[inline]
-fn model_info_from_entry(model_entry: &ApiModelEntry) -> ModelInfo {
-    let (max_input, max_output) = match model_entry.limit.as_ref() {
-        Some(limit) => (model_max_input(limit), limit.output),
-        None => (0, 0),
-    };
-    let modalities = model_modalities(model_entry.modalities.as_ref());
-
-    ModelInfo {
-        modalities,
-        max_input,
-        max_output,
-        temperature: None,
-        top_p: None,
     }
 }
 

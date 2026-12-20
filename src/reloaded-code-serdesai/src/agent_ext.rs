@@ -44,7 +44,7 @@ struct CoreToolBridge<'a, Deps> {
 /// Adapter for boxed trait object tools, similar to [`ToolAsExecutor`] but
 /// for dynamically dispatched tools where the concrete type is not known
 /// at compile time.
-pub(crate) struct DynToolAsExecutor<Deps>(pub(crate) Box<dyn Tool<Deps> + Send + Sync>);
+struct DynToolAsExecutor<Deps>(Box<dyn Tool<Deps> + Send + Sync>);
 
 /// Wraps a SerdesAI [`ToolExecutor`] so that [`HookSet::dispatch_tool`] is called
 /// before the inner executor when tool hooks are registered. Pass-through when
@@ -151,21 +151,6 @@ impl<Deps> HookedToolExecutor<Deps> {
             tool_name,
         }
     }
-
-    /// Wraps a dynamically selected tool executor with the agent's hooks.
-    pub(crate) fn from_dyn(
-        executor: Box<dyn serdes_ai::agent::ToolExecutor<Deps> + Send + Sync>,
-        hooks: &HookSet,
-        agent_name: &str,
-        tool_name: &'static str,
-    ) -> Self {
-        Self {
-            inner: Arc::from(executor),
-            hooks: hooks.clone(),
-            agent_name: agent_name.into(),
-            tool_name,
-        }
-    }
 }
 
 impl<'a, Deps: Send + Sync + 'static> CoreToolExecutor for CoreToolBridge<'a, Deps> {
@@ -240,6 +225,7 @@ impl<Deps: Send + Sync + 'static> serdes_ai::agent::ToolExecutor<Deps>
         if self.hooks.tool_hooks_is_empty() {
             return self.inner.execute(args, ctx).await;
         }
+
         let tool_ctx = ToolCallContext {
             tool_name: self.tool_name,
             agent_name: &self.agent_name,
@@ -255,14 +241,8 @@ impl<Deps: Send + Sync + 'static> serdes_ai::agent::ToolExecutor<Deps>
         let result = self.hooks.dispatch_tool(&tool_ctx, tool_req, &bridge).await;
         match result {
             Ok(output) => {
-                // Untouched pass-through: hand back the original `ToolReturn`
-                // so image content, `tool_call_id`, and exact JSON survive.
-                if let Some(original) = captured.return_value.lock().expect("capture lock").take()
-                    && output_matches_original(&output, &original)
-                {
-                    return Ok(original);
-                }
-                Ok(crate::convert::output_to_return(output))
+                let original = captured.return_value.lock().expect("capture lock").take();
+                Ok(crate::convert::output_after_hooks(output, original))
             }
             Err(core_err) => {
                 // Untouched inner failure: hand back the original `ToolError`
@@ -275,6 +255,7 @@ impl<Deps: Send + Sync + 'static> serdes_ai::agent::ToolExecutor<Deps>
                 {
                     return Err(original);
                 }
+
                 Err(crate::convert::core_error_to_serdes(
                     self.tool_name,
                     core_err,
@@ -330,11 +311,4 @@ impl<T> ToolResultExt<T> for Result<T, reloaded_code_core::ToolError> {
     fn with_tool(self, tool: &'static str) -> Result<T, AgentBuildError> {
         self.map_err(|source| AgentBuildError::ToolSettingsValidation { tool, source })
     }
-}
-
-/// True when the hook-chain output is byte-identical to the text projection
-/// of the original tool return, meaning no hook modified it.
-fn output_matches_original(output: &reloaded_code_core::ToolOutput, original: &ToolReturn) -> bool {
-    let projection = crate::convert::return_to_output(original);
-    output.content == projection.content && output.truncated == projection.truncated
 }

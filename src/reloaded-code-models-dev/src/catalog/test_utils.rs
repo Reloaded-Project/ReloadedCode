@@ -1,4 +1,5 @@
 use std::io::{BufRead, Write};
+use std::time::{Duration, Instant};
 
 /// A response for the mock HTTP server to serve to the fetch request.
 ///
@@ -121,4 +122,13 @@ pub fn start_mock_server(response: MockResponse) -> (std::thread::JoinHandle<()>
     });
 
     (handle, url)
+}
+
+/// Waits for the first atomic save at a new cache path.
+pub(super) fn wait_for_cache(path: &std::path::Path) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !path.exists() {
+        assert!(Instant::now() < deadline, "cache not published: {path:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }

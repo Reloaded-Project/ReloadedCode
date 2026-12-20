@@ -29,7 +29,7 @@ impl ModelsDevCatalog {
     /// 1. Check for an existing cache and extract its ETag
     /// 2. Send a conditional GET request with `If-None-Match`
     /// 3. On `200 OK`: download, map the API payload into catalog sources,
-    ///    cache it, and return fresh data
+    ///    schedule a background cache update, and return fresh data
     /// 4. On `304 Not Modified`: decode and return cached data
     /// 5. On network failure: fall back to cached data if available
     ///
@@ -122,7 +122,7 @@ impl ModelsDevCatalog {
     /// ```
     ///
     /// # Errors
-    /// [`CatalogError`] if the cache cannot be read when needed, decoded or written.
+    /// [`CatalogError`] if the cache cannot be read or decoded when needed.
     /// Also fails on invalid downloads, unexpected HTTP status or catalog construction errors.
     /// A failed request or transient status falls back to a usable cache.
     ///
@@ -192,10 +192,6 @@ mod tests {
             .expect("openai provider should exist");
         assert_eq!(provider.api_type, ProviderType::OpenAiCompletions);
 
-        // Verify cache was written
-        assert!(
-            cache_path.exists(),
-            "cache file should exist at shared path"
-        );
+        super::test_utils::wait_for_cache(&cache_path);
     }
 }

@@ -3,8 +3,10 @@
 //! Measures the cost of [`AgentRuntime::allowed_tools`],
 //! [`AgentRuntime::summarize_callable_targets`], and
 //! [`AgentRuntime::can_delegate_to`] across varying agent counts.
+//!
+//! Also measures standalone target queries, which skip runtime construction.
 
-criterion_group!(benches, bench_runtime_task_caches);
+criterion_group!(benches, bench_runtime_task_caches, bench_callable_targets);
 
 criterion_main!(benches);
 
@@ -13,10 +15,98 @@ use core::hint::black_box;
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
 use indexmap::IndexMap;
 use reloaded_code_agents::{
-    AgentCatalog, AgentConfig, AgentMode, AgentRuntimeBuilder, AgentToolSettings, PermissionRule,
+    callable_targets, AgentCatalog, AgentConfig, AgentMode, AgentRuntimeBuilder, AgentToolSettings,
+    PermissionRule,
 };
 use reloaded_code_core::permissions::PermissionAction;
 use reloaded_code_core::tool_metadata::{read as read_meta, task as task_meta};
+
+/// Checks which agents a caller may delegate to, without building a runtime.
+fn bench_callable_targets(c: &mut Criterion) {
+    let mut group = c.benchmark_group("standalone/callable_targets");
+
+    // Vary catalog size and Task permissions.
+    for count in [16, 256, 1024] {
+        for (name, permission) in [
+            ("all", IndexMap::new()),
+            ("some", patterned_task_permission()),
+            (
+                "none",
+                IndexMap::from([(
+                    task_meta::NAME.into(),
+                    PermissionRule::Action(PermissionAction::Deny),
+                )]),
+            ),
+        ] {
+            // Build the catalog once, outside the timed loop.
+            let catalog = build_catalog(count, permission);
+
+            // Time the lookup against a prebuilt catalog.
+            group.bench_function(BenchmarkId::new(name, count), |b| {
+                b.iter(|| callable_targets(black_box(&catalog), "caller").unwrap())
+            });
+        }
+    }
+
+    group.finish();
+}
+
+/// Creates Task permissions: deny everything except matching review and worker names.
+fn patterned_task_permission() -> IndexMap<String, PermissionRule> {
+    let mut patterns = IndexMap::new();
+    patterns.insert("*".to_string(), PermissionAction::Deny);
+    patterns.insert("review-*".to_string(), PermissionAction::Allow);
+    patterns.insert("worker-*".to_string(), PermissionAction::Allow);
+
+    IndexMap::from([
+        (task_meta::NAME.into(), PermissionRule::Pattern(patterns)),
+        (
+            read_meta::NAME.into(),
+            PermissionRule::Action(PermissionAction::Allow),
+        ),
+    ])
+}
+
+fn build_catalog(agent_count: usize, permission: IndexMap<String, PermissionRule>) -> AgentCatalog {
+    let mut agents = Vec::with_capacity(agent_count + 1);
+    agents.push(build_agent("caller", AgentMode::Primary, permission));
+
+    for idx in 0..agent_count {
+        let name = match idx % 3 {
+            0 => format!("review-{idx:03}"),
+            1 => format!("worker-{idx:03}"),
+            _ => format!("misc-{idx:03}"),
+        };
+        let mode = if idx % 11 == 0 {
+            AgentMode::Primary
+        } else {
+            AgentMode::Subagent
+        };
+        agents.push(build_agent(&name, mode, IndexMap::new()));
+    }
+
+    AgentCatalog::from_entries(agents)
+}
+
+fn build_agent(
+    name: &str,
+    mode: AgentMode,
+    permission: IndexMap<String, PermissionRule>,
+) -> AgentConfig {
+    AgentConfig {
+        name: name.into(),
+        mode,
+        description: format!("{name} description").into(),
+        model: None,
+        hidden: false,
+        temperature: None,
+        top_p: None,
+        permission,
+        options: AHashMap::new(),
+        tool_settings: AgentToolSettings::default(),
+        prompt: Default::default(),
+    }
+}
 
 /// Benchmark cached delegation queries against runtimes of 16, 64, and 256 agents.
 ///
@@ -58,80 +148,4 @@ fn bench_runtime_task_caches(c: &mut Criterion) {
     }
 
     group.finish();
-}
-
-/// Build an [`AgentRuntime`] with one `caller` primary agent and
-/// `agent_count` subordinate agents.
-///
-/// Subordinate names cycle through `review-NNN`, `worker-NNN`, and
-/// `misc-NNN` prefixes. Every 11th subordinate is a primary-mode agent;
-/// the rest are subagents.
-fn build_runtime(agent_count: usize) -> reloaded_code_agents::AgentRuntime {
-    let mut agents = Vec::with_capacity(agent_count + 1);
-    agents.push(build_agent(
-        "caller",
-        AgentMode::Primary,
-        patterned_task_permission(),
-    ));
-
-    for idx in 0..agent_count {
-        let name = match idx % 3 {
-            0 => format!("review-{idx:03}"),
-            1 => format!("worker-{idx:03}"),
-            _ => format!("misc-{idx:03}"),
-        };
-        let mode = if idx % 11 == 0 {
-            AgentMode::Primary
-        } else {
-            AgentMode::Subagent
-        };
-        agents.push(build_agent(&name, mode, IndexMap::new()));
-    }
-
-    AgentRuntimeBuilder::new()
-        .catalog(AgentCatalog::from_entries(agents))
-        .build()
-        .expect("benchmark fixture should not fail pattern expansion")
-}
-
-/// Build a minimal [`AgentConfig`] for benchmark fixtures.
-///
-/// `permission` controls tool-access rules; all other fields are filled
-/// with placeholder values suitable for performance measurement only.
-fn build_agent(
-    name: &str,
-    mode: AgentMode,
-    permission: IndexMap<String, PermissionRule>,
-) -> AgentConfig {
-    AgentConfig {
-        name: name.into(),
-        mode,
-        description: format!("{name} description").into(),
-        model: None,
-        hidden: false,
-        temperature: None,
-        top_p: None,
-        permission,
-        options: AHashMap::new(),
-        tool_settings: AgentToolSettings::default(),
-        prompt: Default::default(),
-    }
-}
-
-/// Create a permission map that denies all tools by default, but allows
-/// pattern-matched delegation to agents named `review-*` or `worker-*`
-/// via the task tool, and blanket-allows the read tool.
-fn patterned_task_permission() -> IndexMap<String, PermissionRule> {
-    let mut patterns = IndexMap::new();
-    patterns.insert("*".to_string(), PermissionAction::Deny);
-    patterns.insert("review-*".to_string(), PermissionAction::Allow);
-    patterns.insert("worker-*".to_string(), PermissionAction::Allow);
-
-    IndexMap::from([
-        (task_meta::NAME.into(), PermissionRule::Pattern(patterns)),
-        (
-            read_meta::NAME.into(),
-            PermissionRule::Action(PermissionAction::Allow),
-        ),
-    ])
 }

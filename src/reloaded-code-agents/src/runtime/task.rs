@@ -83,13 +83,12 @@ pub fn callable_targets<'a>(
         Some(caller) => caller,
         None => return Ok(Vec::new()),
     };
-    let task_rules = Ruleset::from_permission_config(&caller.permission)?;
-    let mut targets = sorted_targets(catalog);
-    if caller.permission.contains_key(task_meta::NAME) {
-        targets.retain(|agent| task_rules.is_allowed(task_meta::NAME, &agent.name));
-    }
 
-    Ok(targets)
+    let task_rules = Ruleset::from_permission_config(&caller.permission)?;
+    let has_task_rules = caller.permission.contains_key(task_meta::NAME);
+    Ok(sorted_targets(catalog, |agent| {
+        !has_task_rules || task_rules.is_allowed(task_meta::NAME, &agent.name)
+    }))
 }
 
 /// Resolves each caller's tools and targets once at runtime construction.
@@ -98,7 +97,7 @@ pub(super) fn build_callers(
     tools: &[ToolCatalogEntry],
 ) -> Result<AHashMap<String, Caller>, ExpandError> {
     let mut callers = AHashMap::with_capacity(catalog.iter().size_hint().0);
-    let candidates = sorted_targets(catalog);
+    let candidates = sorted_targets(catalog, |_| true);
     let mut default_targets = None;
 
     for caller in catalog.iter() {
@@ -138,13 +137,18 @@ fn summary(target: &AgentConfig) -> TaskTargetSummary {
     }
 }
 
-fn sorted_targets(catalog: &AgentCatalog) -> Vec<&AgentConfig> {
-    // Sort to give deterministic ordering regardless of catalog iteration order;
-    // the result feeds into LLM prompts and cached summaries that must be stable.
+fn sorted_targets(
+    catalog: &AgentCatalog,
+    allowed: impl Fn(&AgentConfig) -> bool,
+) -> Vec<&AgentConfig> {
     let mut agents: Vec<_> = catalog
         .iter()
         .filter(|agent| matches!(agent.mode, AgentMode::All | AgentMode::Subagent))
+        .filter(|agent| allowed(agent))
         .collect();
+
+    // Sort to give deterministic ordering regardless of catalog iteration order;
+    // the result feeds into LLM prompts and cached summaries that must be stable.
     agents.sort_unstable_by(|left, right| left.name.as_ref().cmp(right.name.as_ref()));
     agents
 }

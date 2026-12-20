@@ -22,12 +22,11 @@ use reloaded_code_agents::{
 };
 #[cfg(all(feature = "linux-bubblewrap", target_os = "linux"))]
 use reloaded_code_bubblewrap::Profile;
-use reloaded_code_core::context::ToolPrompt;
+use reloaded_code_core::context::{ToolContext, ToolPrompt};
 use reloaded_code_core::permissions::Ruleset;
 use reloaded_code_core::tool_context::ToolBuildContext;
 use reloaded_code_core::tool_metadata::{
-    bash as bash_meta, edit as edit_meta, glob as glob_meta, grep as grep_meta, read as read_meta,
-    task as task_meta, todo_read as todo_read_meta, todo_write as todo_write_meta,
+    edit as edit_meta, glob as glob_meta, grep as grep_meta, read as read_meta,
     webfetch as webfetch_meta, write as write_meta,
 };
 use reloaded_code_core::tools::{
@@ -204,10 +203,12 @@ where
     let mut prompt_builder = SystemPromptBuilder::new().system_prompt(prepared.prompt);
     let (todo_read, todo_write, _todo_state) = create_todo_tools();
 
-    builder = builder.name(prepared.agent_name);
+    let agent_name = prepared.agent_name;
+    builder = builder.name(agent_name);
     if let Some(temperature) = prepared.temperature {
         builder = builder.temperature(temperature);
     }
+
     if let Some(top_p) = prepared.top_p {
         builder = builder.top_p(top_p);
     }
@@ -222,52 +223,28 @@ where
     let permission_config = prepared.permission_config;
 
     for entry in prepared.tools {
-        match entry.kind {
+        builder = match entry.kind {
             ToolCatalogKind::Read => {
                 let resolver =
                     build_resolver_for_tool(&build_context, permission_config, read_meta::NAME)
                         .with_tool(read_meta::NAME)?;
                 let settings = build_read_settings(&prepared.tool_settings.read)?;
                 let tool = ReadTool::with_settings(resolver, settings);
-                builder = builder.tool_with_executor(
-                    serdes_ai::Tool::<()>::definition(&tool),
-                    HookedToolExecutor::new(
-                        prompt_builder.track(tool),
-                        hooks,
-                        prepared.agent_name,
-                        read_meta::NAME,
-                    ),
-                );
+                register_builtin(builder, &mut prompt_builder, hooks, agent_name, tool)
             }
             ToolCatalogKind::Write => {
                 let resolver =
                     build_resolver_for_tool(&build_context, permission_config, write_meta::NAME)
                         .with_tool(write_meta::NAME)?;
                 let tool = WriteTool::new(resolver);
-                builder = builder.tool_with_executor(
-                    serdes_ai::Tool::<()>::definition(&tool),
-                    HookedToolExecutor::new(
-                        prompt_builder.track(tool),
-                        hooks,
-                        prepared.agent_name,
-                        write_meta::NAME,
-                    ),
-                );
+                register_builtin(builder, &mut prompt_builder, hooks, agent_name, tool)
             }
             ToolCatalogKind::Edit => {
                 let resolver =
                     build_resolver_for_tool(&build_context, permission_config, edit_meta::NAME)
                         .with_tool(edit_meta::NAME)?;
                 let tool = EditTool::new(resolver);
-                builder = builder.tool_with_executor(
-                    serdes_ai::Tool::<()>::definition(&tool),
-                    HookedToolExecutor::new(
-                        prompt_builder.track(tool),
-                        hooks,
-                        prepared.agent_name,
-                        edit_meta::NAME,
-                    ),
-                );
+                register_builtin(builder, &mut prompt_builder, hooks, agent_name, tool)
             }
             ToolCatalogKind::Glob => {
                 let resolver =
@@ -275,15 +252,7 @@ where
                         .with_tool(glob_meta::NAME)?;
                 let settings = build_glob_settings(&prepared.tool_settings.glob)?;
                 let tool = GlobTool::with_settings(resolver, settings);
-                builder = builder.tool_with_executor(
-                    serdes_ai::Tool::<()>::definition(&tool),
-                    HookedToolExecutor::new(
-                        prompt_builder.track(tool),
-                        hooks,
-                        prepared.agent_name,
-                        glob_meta::NAME,
-                    ),
-                );
+                register_builtin(builder, &mut prompt_builder, hooks, agent_name, tool)
             }
             ToolCatalogKind::Grep => {
                 let resolver =
@@ -292,15 +261,7 @@ where
                 let (search_settings, formatting_settings) =
                     build_grep_settings(&prepared.tool_settings.grep)?;
                 let tool = GrepTool::with_settings(resolver, search_settings, formatting_settings);
-                builder = builder.tool_with_executor(
-                    serdes_ai::Tool::<()>::definition(&tool),
-                    HookedToolExecutor::new(
-                        prompt_builder.track(tool),
-                        hooks,
-                        prepared.agent_name,
-                        grep_meta::NAME,
-                    ),
-                );
+                register_builtin(builder, &mut prompt_builder, hooks, agent_name, tool)
             }
             ToolCatalogKind::Bash => {
                 let settings = &prepared.tool_settings.bash;
@@ -312,70 +273,33 @@ where
                 if let Some(profile) = bash_sandbox {
                     tool = tool.with_linux_bwrap(profile.clone());
                 }
-                builder = builder.tool_with_executor(
-                    serdes_ai::Tool::<()>::definition(&tool),
-                    HookedToolExecutor::new(
-                        prompt_builder.track(tool),
-                        hooks,
-                        prepared.agent_name,
-                        bash_meta::NAME,
-                    ),
-                );
+
+                register_builtin(builder, &mut prompt_builder, hooks, agent_name, tool)
             }
             ToolCatalogKind::WebFetch => {
                 let settings = build_webfetch_settings(&prepared.tool_settings.webfetch)?;
                 let tool = WebFetchTool::with_settings(settings);
-                builder = builder.tool_with_executor(
-                    serdes_ai::Tool::<()>::definition(&tool),
-                    HookedToolExecutor::new(
-                        prompt_builder.track(tool),
-                        hooks,
-                        prepared.agent_name,
-                        webfetch_meta::NAME,
-                    ),
-                );
+                register_builtin(builder, &mut prompt_builder, hooks, agent_name, tool)
             }
             ToolCatalogKind::TodoRead => {
-                builder = builder.tool_with_executor(
-                    serdes_ai::Tool::<()>::definition(&todo_read),
-                    HookedToolExecutor::new(
-                        prompt_builder.track(todo_read.clone()),
-                        hooks,
-                        prepared.agent_name,
-                        todo_read_meta::NAME,
-                    ),
-                );
+                let tool = todo_read.clone();
+                register_builtin(builder, &mut prompt_builder, hooks, agent_name, tool)
             }
             ToolCatalogKind::TodoWrite => {
-                builder = builder.tool_with_executor(
-                    serdes_ai::Tool::<()>::definition(&todo_write),
-                    HookedToolExecutor::new(
-                        prompt_builder.track(todo_write.clone()),
-                        hooks,
-                        prepared.agent_name,
-                        todo_write_meta::NAME,
-                    ),
-                );
+                let tool = todo_write.clone();
+                register_builtin(builder, &mut prompt_builder, hooks, agent_name, tool)
             }
             ToolCatalogKind::Task => {
-                if let Some(task_handle) = task_handle
-                    && !prepared.callable_target_summaries.is_empty()
-                {
-                    let tool = TaskTool::new(
-                        prepared.agent_name,
-                        prepared.callable_target_summaries,
-                        (*task_handle).clone(),
-                    );
-                    builder = builder.tool_with_executor(
-                        serdes_ai::Tool::<()>::definition(&tool),
-                        HookedToolExecutor::new(
-                            prompt_builder.track(tool),
-                            hooks,
-                            prepared.agent_name,
-                            task_meta::NAME,
-                        ),
-                    );
-                }
+                let handle = match task_handle {
+                    Some(handle) if !prepared.callable_target_summaries.is_empty() => handle,
+                    _ => continue,
+                };
+                let tool = TaskTool::new(
+                    agent_name,
+                    prepared.callable_target_summaries,
+                    (*handle).clone(),
+                );
+                register_builtin(builder, &mut prompt_builder, hooks, agent_name, tool)
             }
             ToolCatalogKind::Custom => {
                 let factory = custom_tool_registry.get(entry.name).ok_or_else(|| {
@@ -391,10 +315,11 @@ where
                     }
                 })?;
 
-                if tool.name() != entry.name {
+                let tool_name = tool.name();
+                if tool_name != entry.name {
                     return Err(AgentBuildError::CustomToolNameMismatch {
                         catalog_name: entry.name.into(),
-                        actual_name: tool.name().into(),
+                        actual_name: tool_name.into(),
                     });
                 }
 
@@ -409,28 +334,26 @@ where
                 // Use ToolContext to get name and prompt guidance consistently
                 // with built-in tools. ToolPrompt::Static("") means no guidance.
                 let tool_prompt = tool.context();
+
                 // ToolPrompt::Static("") means no guidance (equivalent to
                 // the old prompt() returning None).
                 if !matches!(tool_prompt, ToolPrompt::Static("")) {
-                    prompt_builder.track_entry(tool.name(), tool_prompt);
+                    prompt_builder.track_entry(tool_name, tool_prompt);
                 }
 
                 let serdes_definition = crate::convert::custom_definition_to_serdes(definition);
                 let tool_adapter = CustomToolAdapter::new(tool);
-                let tool_name = reloaded_code_core::ToolContext::name(&tool_adapter);
-                let executor =
-                    Box::new(crate::agent_ext::DynToolAsExecutor(Box::new(tool_adapter)));
-                builder = builder.tool_with_executor(
+                builder.tool_with_executor(
                     serdes_definition,
-                    HookedToolExecutor::from_dyn(executor, hooks, prepared.agent_name, tool_name),
-                );
+                    HookedToolExecutor::new(tool_adapter, hooks, agent_name, tool_name),
+                )
             }
             _ => {
                 return Err(AgentBuildError::UnsupportedToolKind {
                     name: entry.name.into(),
                 });
             }
-        }
+        };
     }
 
     Ok((builder, prompt_builder))
@@ -489,6 +412,20 @@ fn build_read_settings(
         .and_then(|value| value.with_max_line_length(settings.max_line_length))
         .map(|value| value.with_line_numbers(settings.line_numbers))
         .with_tool(read_meta::NAME)
+}
+
+fn register_builtin<T: serdes_ai::Tool<()> + ToolContext + 'static>(
+    builder: AgentBuilder<(), String>,
+    prompt_builder: &mut SystemPromptBuilder,
+    hooks: &HookSet,
+    agent_name: &str,
+    tool: T,
+) -> AgentBuilder<(), String> {
+    let definition = tool.definition();
+    let tool_name = ToolContext::name(&tool);
+    let executor =
+        HookedToolExecutor::new(prompt_builder.track(tool), hooks, agent_name, tool_name);
+    builder.tool_with_executor(definition, executor)
 }
 
 fn build_glob_settings(

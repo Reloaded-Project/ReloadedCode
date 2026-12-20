@@ -8,6 +8,7 @@
 //!
 //! - `grep_search`: Core search + format with/without line numbers
 //! - `grep_format`: Formatting only (search result reuse) with/without line numbers
+//! - `dense_file_limit_100`: Search 100,000 matching lines and return 100.
 //!
 //! # Test Cases
 //!
@@ -28,7 +29,12 @@
 //! cargo bench -p reloaded-code-core --bench tools_grep -- --sample-size 10 --measurement-time 1 --warm-up-time 1
 //! ```
 
-criterion_group!(benches, bench_grep_search, bench_grep_format);
+criterion_group!(
+    benches,
+    bench_grep_search,
+    bench_grep_format,
+    bench_dense_file
+);
 
 criterion_main!(benches);
 
@@ -50,6 +56,41 @@ struct TestDir {
 
     path: String,
     total_matches: usize,
+}
+
+/// Benchmarks capped grep when every line matches.
+fn bench_dense_file(c: &mut Criterion) {
+    const LIMIT: usize = 100;
+
+    // Write the test file.
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("dense.rs");
+    fs::write(&path, "fn example() {}\n".repeat(100_000)).unwrap();
+
+    // Set the match limit.
+    let settings = GrepSettings::new().with_max_limit(LIMIT).unwrap();
+    let name = format!("grep_search/dense_file_limit_{LIMIT}");
+
+    // Build a fresh request per iteration.
+    let request = || GrepRequest {
+        pattern: "fn ".into(),
+        path: path.to_str().unwrap().into(),
+        include: None,
+        limit: Some(LIMIT),
+    };
+
+    // Time the search.
+    c.bench_function(&name, |b| {
+        b.iter(|| {
+            let result = grep_search(&AbsolutePathResolver, request(), &settings).unwrap();
+
+            // Check that grep hit the limit.
+            assert!(result.truncated);
+            assert_eq!(result.match_count, LIMIT);
+
+            result
+        })
+    });
 }
 
 /// Benchmarks formatting of precomputed search results (isolates formatting overhead from search).

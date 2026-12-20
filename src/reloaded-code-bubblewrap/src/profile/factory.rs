@@ -191,13 +191,7 @@ pub fn create_sandbox(
     dirs: &SandboxDirs<'_>,
 ) -> Result<Arc<Profile>, CreateSandboxError> {
     let availability = detect_availability()?;
-    // Select the builder preset for the desired sandbox policy.
-    let builder = match preset {
-        Preset::TrustedMaintenance => {
-            Builder::trusted_maintenance(workspace, dirs.home(), dirs.cache(), dirs.host_tmp())
-        }
-        Preset::PublicBot => Builder::public_bot(workspace, dirs.home(), dirs.cache(), None),
-    };
+    let builder = preset_builder(workspace, preset, dirs);
     create_sandbox_inner(builder, availability)
 }
 
@@ -259,13 +253,7 @@ pub fn create_temp_sandbox(
 ) -> Result<(Arc<Profile>, Arc<TempSandboxDirs>), CreateSandboxError> {
     let availability = detect_availability()?;
     let dirs = TempSandboxDirs::new().map_err(CreateSandboxError::Dirs)?;
-    // Select the builder preset for the desired sandbox policy.
-    let builder = match preset {
-        Preset::TrustedMaintenance => {
-            Builder::trusted_maintenance(workspace, dirs.home(), dirs.cache(), dirs.host_tmp())
-        }
-        Preset::PublicBot => Builder::public_bot(workspace, dirs.home(), dirs.cache(), None),
-    };
+    let builder = preset_builder(workspace, preset, &dirs.as_dirs());
     let profile = create_sandbox_inner(builder, availability)?;
     Ok((profile, Arc::new(dirs)))
 }
@@ -282,6 +270,16 @@ fn detect_availability() -> Result<Availability, CreateSandboxError> {
         ));
     }
     Ok(availability)
+}
+
+// Select the builder preset for the desired sandbox policy.
+fn preset_builder(workspace: &Path, preset: Preset, dirs: &SandboxDirs<'_>) -> Builder {
+    match preset {
+        Preset::TrustedMaintenance => {
+            Builder::trusted_maintenance(workspace, dirs.home(), dirs.cache(), dirs.host_tmp())
+        }
+        Preset::PublicBot => Builder::public_bot(workspace, dirs.home(), dirs.cache(), None),
+    }
 }
 
 fn create_sandbox_inner(

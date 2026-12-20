@@ -1,20 +1,13 @@
 //! Collects hooks in execution order for a [`HookSet`].
 
-use crate::hooks::{
-    HookSet, RunConfigHook, RunEventHook, RunHook, SessionCompactFn, ToolHook, INLINE_CAP,
-};
+use crate::hooks::{HookSet, RunConfigHook, RunEventHook, RunHook, SessionCompactFn, ToolHook};
 use std::fmt;
 use std::sync::Arc;
-use tinyvec::TinyVec;
 
 /// Builder for constructing [`HookSet`].
 #[derive(Default)]
 pub struct HookSetBuilder {
-    pub(super) tool_hooks: Vec<Arc<dyn ToolHook>>,
-    pub(super) run_config_hooks: Vec<Arc<dyn RunConfigHook>>,
-    pub(super) run_hooks: Vec<Arc<dyn RunHook>>,
-    pub(super) run_event_hooks: Vec<Arc<dyn RunEventHook>>,
-    pub(super) session_compact: TinyVec<[Option<SessionCompactFn>; INLINE_CAP]>,
+    hooks: HookSet,
 }
 
 impl HookSetBuilder {
@@ -31,16 +24,15 @@ impl HookSetBuilder {
     /// the next registered hook, or the real tool at the end of the chain.
     #[inline]
     #[must_use]
-    pub fn tool_hook(mut self, hook: impl ToolHook) -> Self {
-        self.tool_hooks.push(Arc::new(hook));
-        self
+    pub fn tool_hook(self, hook: impl ToolHook) -> Self {
+        self.shared_tool_hook(Arc::new(hook))
     }
 
     /// Registers an already shared game-style tool hook.
     #[inline]
     #[must_use]
     pub fn shared_tool_hook(mut self, hook: Arc<dyn ToolHook>) -> Self {
-        self.tool_hooks.push(hook);
+        self.hooks.tool_hooks.push(hook);
         self
     }
 
@@ -48,7 +40,7 @@ impl HookSetBuilder {
     #[inline]
     #[must_use]
     pub fn on_session_compact(mut self, event: SessionCompactFn) -> Self {
-        self.session_compact.push(Some(event));
+        self.hooks.session_compact.push(Some(event));
         self
     }
 
@@ -58,16 +50,15 @@ impl HookSetBuilder {
     /// each mutating the run config in place.
     #[inline]
     #[must_use]
-    pub fn run_config_hook(mut self, hook: impl RunConfigHook) -> Self {
-        self.run_config_hooks.push(Arc::new(hook));
-        self
+    pub fn run_config_hook(self, hook: impl RunConfigHook) -> Self {
+        self.shared_run_config_hook(Arc::new(hook))
     }
 
     /// Registers an already shared run-config hook.
     #[inline]
     #[must_use]
     pub fn shared_run_config_hook(mut self, hook: Arc<dyn RunConfigHook>) -> Self {
-        self.run_config_hooks.push(hook);
+        self.hooks.run_config_hooks.push(hook);
         self
     }
 
@@ -77,16 +68,15 @@ impl HookSetBuilder {
     /// the next registered hook, or the real run executor at the end of the chain.
     #[inline]
     #[must_use]
-    pub fn run_hook(mut self, hook: impl RunHook) -> Self {
-        self.run_hooks.push(Arc::new(hook));
-        self
+    pub fn run_hook(self, hook: impl RunHook) -> Self {
+        self.shared_run_hook(Arc::new(hook))
     }
 
     /// Registers an already shared game-style run hook.
     #[inline]
     #[must_use]
     pub fn shared_run_hook(mut self, hook: Arc<dyn RunHook>) -> Self {
-        self.run_hooks.push(hook);
+        self.hooks.run_hooks.push(hook);
         self
     }
 
@@ -97,16 +87,15 @@ impl HookSetBuilder {
     /// run-event hooks never fire during a non-streaming `run()`.
     #[inline]
     #[must_use]
-    pub fn run_event_hook(mut self, hook: impl RunEventHook) -> Self {
-        self.run_event_hooks.push(Arc::new(hook));
-        self
+    pub fn run_event_hook(self, hook: impl RunEventHook) -> Self {
+        self.shared_run_event_hook(Arc::new(hook))
     }
 
     /// Registers an already shared run-event hook.
     #[inline]
     #[must_use]
     pub fn shared_run_event_hook(mut self, hook: Arc<dyn RunEventHook>) -> Self {
-        self.run_event_hooks.push(hook);
+        self.hooks.run_event_hooks.push(hook);
         self
     }
 
@@ -114,25 +103,13 @@ impl HookSetBuilder {
     #[inline]
     #[must_use]
     pub fn build(self) -> HookSet {
-        HookSet {
-            tool_hooks: self.tool_hooks,
-            run_config_hooks: self.run_config_hooks,
-            run_hooks: self.run_hooks,
-            run_event_hooks: self.run_event_hooks,
-            session_compact: self.session_compact,
-        }
+        self.hooks
     }
 }
 
 impl fmt::Debug for HookSetBuilder {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("HookSetBuilder")
-            .field("tool_hooks", &self.tool_hooks.len())
-            .field("run_config_hooks", &self.run_config_hooks.len())
-            .field("run_hooks", &self.run_hooks.len())
-            .field("run_event_hooks", &self.run_event_hooks.len())
-            .field("session_compact", &self.session_compact.len())
-            .finish()
+        self.hooks.fmt_counts(f, "HookSetBuilder")
     }
 }
 

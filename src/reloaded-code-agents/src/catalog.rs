@@ -95,44 +95,24 @@ impl AgentCatalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_helpers::agent;
     use crate::types::AgentMode;
-    use crate::AgentToolSettings;
-    use ahash::AHashMap;
     use indexmap::IndexMap;
 
     #[test]
     fn catalog_iter_and_by_name() {
+        // Arrange
         let mut catalog = AgentCatalog::new();
-        catalog.insert(AgentConfig {
-            name: "alpha".into(),
-            mode: AgentMode::Subagent,
-            description: Default::default(),
-            model: None,
-            hidden: false,
-            temperature: None,
-            top_p: None,
-            permission: IndexMap::new(),
-            options: AHashMap::new(),
-            tool_settings: AgentToolSettings::default(),
-            prompt: Default::default(),
-        });
-        catalog.insert(AgentConfig {
-            name: "beta".into(),
-            mode: AgentMode::Subagent,
-            description: Default::default(),
-            model: None,
-            hidden: false,
-            temperature: None,
-            top_p: None,
-            permission: IndexMap::new(),
-            options: AHashMap::new(),
-            tool_settings: AgentToolSettings::default(),
-            prompt: Default::default(),
-        });
+        catalog.insert(agent("alpha", AgentMode::Subagent, "", IndexMap::new()));
+        catalog.insert(agent("beta", AgentMode::Subagent, "", IndexMap::new()));
 
+        // Act
         let names: Vec<_> = catalog.iter().map(|config| &*config.name).collect();
+        let beta = catalog.by_name("beta");
+
+        // Assert
         assert!(names.contains(&"alpha"));
         assert!(names.contains(&"beta"));
-        assert!(catalog.by_name("beta").is_some());
+        assert!(beta.is_some());
     }
 }

@@ -1,7 +1,7 @@
 //! Benchmarks for permission rule evaluation on the hot path.
 //!
 //! Measures [`Ruleset::evaluate`] and [`OptionRulesetExt::check`] on tool calls.
-//! Cases cover exact matches, wildcards and longer rulesets with a late match.
+//! Cases cover exact matches, wildcards and both ends of the reverse scan.
 
 criterion_group!(benches, bench_ruleset_evaluate, bench_check_permission);
 
@@ -73,63 +73,60 @@ fn benchmark_cases() -> Vec<PermissionCase> {
             name: "exact_1_rule",
             tool_name: "read",
             subject: "/workspace/src/lib.rs",
-            ruleset: build_ruleset(1, "read", "/workspace/src/lib.rs"),
+            ruleset: build_ruleset(1, "read", "/workspace/src/lib.rs", false),
         },
         PermissionCase {
-            name: "exact_32_rules",
+            name: "exact_last_of_32",
             tool_name: "read",
             subject: "/workspace/src/lib.rs",
-            ruleset: build_ruleset(32, "read", "/workspace/src/lib.rs"),
+            ruleset: build_ruleset(32, "read", "/workspace/src/lib.rs", false),
         },
         PermissionCase {
-            name: "exact_128_rules",
+            name: "exact_first_of_128",
             tool_name: "read",
             subject: "/workspace/src/lib.rs",
-            ruleset: build_ruleset(128, "read", "/workspace/src/lib.rs"),
+            ruleset: build_ruleset(128, "read", "/workspace/src/lib.rs", true),
         },
         PermissionCase {
             name: "wildcard_subject_32_rules",
             tool_name: "read",
             subject: "/workspace/src/lib.rs",
-            ruleset: build_ruleset(32, "read", "/workspace/src/*.rs"),
+            ruleset: build_ruleset(32, "read", "/workspace/src/*.rs", false),
         },
         PermissionCase {
             name: "wildcard_permission_32_rules",
             tool_name: "read",
             subject: "/workspace/src/lib.rs",
-            ruleset: build_ruleset(32, "re?d", "/workspace/src/lib.rs"),
+            ruleset: build_ruleset(32, "re?d", "/workspace/src/lib.rs", false),
         },
         PermissionCase {
             name: "wildcard_both_32_rules",
             tool_name: "read",
             subject: "/workspace/src/lib.rs",
-            ruleset: build_ruleset(32, "r*d", "/workspace/src/*.rs"),
+            ruleset: build_ruleset(32, "r*d", "/workspace/src/*.rs", false),
         },
         PermissionCase {
-            name: "wildcard_both_128_rules",
+            name: "wildcard_first_of_128",
             tool_name: "read",
             subject: "/workspace/src/lib.rs",
-            ruleset: build_ruleset(128, "r*d", "/workspace/src/*.rs"),
+            ruleset: build_ruleset(128, "r*d", "/workspace/src/*.rs", true),
         },
     ]
 }
 
-/// Build a [`Ruleset`] with `rule_count - 1` deny rules followed by one
-/// allow rule, so that the winning rule is always the last entry.
-///
-/// # Arguments
-/// - `rule_count`: Total number of rules. Must be at least 1.
-/// - `final_permission`: Tool-name pattern for the last (allow) rule.
-/// - `final_pattern`: Subject pattern for the last (allow) rule.
-fn build_ruleset(
-    rule_count: usize,
-    final_permission: impl Into<Box<str>>,
-    final_pattern: impl Into<Box<str>>,
-) -> Ruleset {
+/// Builds `rule_count - 1` deny rules and one allow rule, placed first for a full scan.
+/// `rule_count` must be at least 1.
+fn build_ruleset(rule_count: usize, tool: &str, pattern: &str, full_scan: bool) -> Ruleset {
     assert!(rule_count >= 1, "rule_count must be >= 1");
     let mut ruleset = Ruleset::with_capacity(rule_count);
 
-    for idx in 0..(rule_count - 1) {
+    let winner = if full_scan { 0 } else { rule_count - 1 };
+    for idx in 0..rule_count {
+        if idx == winner {
+            ruleset.push(Rule::new(tool, pattern, PermissionAction::Allow).unwrap());
+            continue;
+        }
+
         ruleset.push(
             Rule::new(
                 format!("tool-{idx}"),
@@ -140,9 +137,5 @@ fn build_ruleset(
         );
     }
 
-    ruleset.push(
-        Rule::new(final_permission, final_pattern, PermissionAction::Allow)
-            .expect("benchmark fixture patterns should not fail expansion"),
-    );
     ruleset
 }
