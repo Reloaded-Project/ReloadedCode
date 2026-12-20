@@ -1,3 +1,5 @@
+//! Inputs and rendered prompt data for the system prompt preview.
+
 use super::sort_sizes_desc;
 use reloaded_code_core::context::PathMode;
 use serde_json::Value;
@@ -52,12 +54,20 @@ pub struct TaskTarget {
 }
 
 impl PromptArtifacts {
-    /// Returns the combined character count of prompt text and tool definitions.
+    /// Measures the static request size.
+    ///
+    /// # Returns
+    ///
+    /// The combined byte length of the prompt and tool definitions.
     pub fn total_chars(&self) -> usize {
         self.system_prompt.len() + self.tool_definition_payload.len()
     }
 
-    /// Returns serialized tool-definition sizes sorted from largest to smallest.
+    /// Ranks tool definitions by serialized size.
+    ///
+    /// # Returns
+    ///
+    /// Tool names and JSON byte counts, largest first.
     pub fn definition_sizes(&self) -> Vec<(String, usize)> {
         let mut sizes: Vec<_> = self
             .tool_definitions

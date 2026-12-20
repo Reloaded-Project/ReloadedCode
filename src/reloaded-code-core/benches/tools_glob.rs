@@ -44,7 +44,7 @@ mod common;
 /// Temporary directory fixture for benchmark tests.
 ///
 /// Holds a temporary directory and its metadata for use in glob performance tests.
-/// The [`TempDir`] is kept alive for the duration of the benchmark to prevent premature cleanup.
+/// Keep the [`TempDir`] alive until the benchmark finishes.
 struct TreeFixture {
     /// Temporary directory that owns the test files.
     #[allow(dead_code)] // Used to keep temp dir alive (prevent drop)
