@@ -24,9 +24,11 @@ hide:
 
 <div class="landing-cta">
   <a href="getting-started" class="md-button md-button--primary">Get Started</a>
-  <a href="https://github.com/Reloaded-Project/ReloadedCode" class="md-button">View on GitHub</a>
+  <a href="https://github.com/Reloaded-Project/ReloadedCode"
+     class="md-button">View on GitHub</a>
 
-  <a href="https://docs.rs/reloaded-code-core/latest/reloaded_code_core/" class="md-button">API Reference</a>
+  <a href="https://docs.rs/reloaded-code-core/latest/reloaded_code_core/"
+     class="md-button">API Reference</a>
   <a href="examples.md" class="md-button">Examples</a>
 </div>
 
@@ -92,7 +94,7 @@ Shell sandboxing. Default-deny permissions. ~10 MiB footprint.
   </div>
   <div class="feature-card">
     <h3>🤖 Agent Runtime</h3>
-    <p>Load agent markdown files based on <a href="https://opencode.ai/docs/schemas/agent">OpenCode's schema</a>. Multi-agent delegation with recursion depth limits.</p>
+    <p>Load agent markdown files based on the OpenCode v1 format. Multi-agent delegation with recursion depth limits.</p>
   </div>
   <div class="feature-card">
     <h3>🗄️ Model Catalog</h3>
@@ -198,7 +200,7 @@ dependency setup and an alternate path without agent files.
   </div>
   <div class="crate-card">
     <h3><a href="https://crates.io/crates/reloaded-code-agents">agents</a></h3>
-    <p>Load agent markdown files based on <a href="https://opencode.ai/docs/schemas/agent">OpenCode's schema</a> into a typed catalog. Default-deny permissions with granular path matching. <a href="hooks">Hook container</a> attached to the runtime for tool interception and session lifecycle.</p>
+    <p>Load agent markdown files based on the OpenCode format into a typed catalog. Default-deny permissions with granular path matching. <a href="hooks">Hook container</a> attached to the runtime for tool interception and session lifecycle.</p>
   </div>
   <div class="crate-card">
     <h3><a href="https://crates.io/crates/reloaded-code-serdesai">serdesai</a></h3>

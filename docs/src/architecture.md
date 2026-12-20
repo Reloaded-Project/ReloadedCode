@@ -38,10 +38,8 @@ The foundation. Contains every tool implementation as a plain function
   `CustomToolRegistry`, and `ToolCatalogEntry` types
 - **Credential resolver** - API key lookup with override support ([details])
 - **Model catalog** - compact hash-table-based provider/model lookup
-- **Hook types** - `HookSet`, `HookSetBuilder`, tool hook types
-  (`ToolHook`, `ToolOriginal`, `ToolHookFuture`, `ToolExecutor`,
-  `ToolCallContext`, `ToolRequest`), and hook run event types
-  (`HookRunContext`, `EndReason`). See [Hooks](hooks.md).
+- **Hook types** - `HookSet` and `HookSetBuilder` group tool and run hooks.
+  See [Hooks](hooks.md).
 
 Core is **framework-agnostic**: it has no dependencies on any specific LLM
 framework. Your integration layer wraps these functions into framework-specific
@@ -58,10 +56,10 @@ Loads agent definitions from markdown files with YAML frontmatter. Provides:
 - **AgentRuntimeBuilder** - accepts core tool catalogs, custom tool factories,
   and a `HookSet` (`.hooks(set)`)
 
-The agent file format mirrors [OpenCode]'s schema - similar enough that many
-files are drop-in compatible, but [not identical]. The most
-notable difference is **default-deny** permissions: tools must be explicitly
-allowed.
+Agent files use Markdown with YAML frontmatter, like [OpenCode] v1.
+
+Permissions are [not identical].
+ReloadedCode denies tools by default, so you must explicitly allow them.
 
 ### reloaded-code-serdesai
 
@@ -77,11 +75,11 @@ framework, build your own adapters using core.
 
 ### reloaded-code-bubblewrap
 
-Linux-only. Builds and manages [bubblewrap] sandbox profiles for shell command
-isolation. Two presets:
+This Linux-only crate isolates shell commands with [bubblewrap].
+Choose one of two sandbox profiles:
 
 - **Public Bot** - for untrusted input (no network, minimal filesystem)
-- **Trusted Maintenance** - for trusted automation (read-only host `/`, network on)
+- **Trusted Maintenance** - trusted automation (read-only host `/`, network on)
 
 ### reloaded-code-models-dev
 
@@ -105,9 +103,9 @@ There are two integration paths:
 **Path A: Use [SerdesAI]** - Add `reloaded-code-serdesai`, attach tools to an
 `AgentBuilder`, and run. This is the fastest path to a working agent.
 
-**Path B: Bring your own framework** - Depend on `reloaded-code-core`, implement
-your framework's tool trait by calling the core functions, and use
-`SystemPromptBuilder` to generate the system prompt.
+**Path B: Bring your own framework** - Add `reloaded-code-core`.
+Call its functions to implement your framework's tool trait.
+Use `SystemPromptBuilder` to generate the system prompt.
 
 See [Custom Framework] for a walkthrough.
 

@@ -1,8 +1,6 @@
 # Migrating from OpenCode
 
-reloaded-code uses an agent file format that mirrors [OpenCode]'s schema.
-Many agent files are drop-in compatible, but not identical. This page covers
-the differences and how to adapt your existing agent files.
+Adapt your [OpenCode] v1 agent files for reloaded-code.
 
 ## Default-deny permissions
 
@@ -73,11 +71,10 @@ For path-level and command-level patterns (`**`, `*` within a tool), see
 
 ## File tool path matching
 
-!!! info "[OpenCode] has an `external_directory` permission for granting access to paths outside the workspace."
+!!! info "OpenCode uses `external_directory` outside the workspace."
 
-reloaded-code does not have this field: external directories are
-specified directly in per-tool filters, which also gives finer-grained
-control (each tool can have its own set of paths).
+In reloaded-code, list external directories in each tool's filters instead.
+This lets you give each tool access to different paths.
 
 File tool permissions (`read`, `write`, `edit`, `glob`, `grep`) match
 against the path as given:
@@ -104,9 +101,8 @@ permission:
 
 ## No interactive `ask` mode
 
-[OpenCode] supports `permission.task: ask` which prompts the user for approval
-in the TUI. reloaded-code is headless, so there is no interactive approval
-flow.
+With `permission.task: ask`, [OpenCode] asks for approval in the TUI.
+ReloadedCode runs headless and cannot prompt for approval.
 
 Using `ask` will produce a schema validation error. Use `allow` or `deny`
 instead:

@@ -1,17 +1,15 @@
 # Getting Started
 
-Build sandboxed coding agents in Rust. Define agents in markdown, attach
-tools with permissions, and run them against any LLM provider. You'll need
-a Rust project and an LLM API key (e.g. `OPENAI_API_KEY`).
+Build a sandboxed coding agent in Rust.
+You'll need a Rust project and an API key for your LLM provider, such as
+`OPENAI_API_KEY`.
 
 ## Build your first agent
 
 === "With Agent Files"
 
     !!! info "Agents are defined as markdown files with YAML frontmatter"
-        The agent file format mirrors [OpenCode]'s agent definition format -
-        similar enough that many files are drop-in compatible, but
-        [not identical].
+        The format resembles [OpenCode] v1, but permissions are [not identical].
 
     **1.** Create an agent file at `agents/coder.md`:
 
@@ -188,9 +186,8 @@ See [Tools > Custom tools] for annotated details and error handling.
 
 ## Credential management
 
-`CredentialResolver` resolves API keys by name (e.g. `"OPENAI_API_KEY"`) -
-overrides first, then environment variables. The resolver skips empty values,
-so an empty override falls through to the environment variable.
+`CredentialResolver` looks up API keys by name, such as `"OPENAI_API_KEY"`.
+If the override is missing or empty, it checks the environment variable.
 
 ```rust
 use reloaded_code_core::CredentialResolver;
@@ -240,9 +237,9 @@ to isolate shell execution. See [Sandboxing](sandboxing.md) for the full guide.
 
 ### Common deployment profiles
 
-- **Discord bot / chat bot** - Use the Public Bot sandbox profile
-  (restrictive; see [Sandboxing]) and
-  `AllowedPathResolver` to limit what the LLM can do with user-provided prompts.
+- **Discord bot / chat bot** - For untrusted prompts, use the Public Bot
+  profile with `AllowedPathResolver` to restrict file access.
+  See [Sandboxing].
 - **CI/CD pipeline** - Use the Trusted Maintenance profile
   (permissive; see [Sandboxing]) for build jobs
   where you control the inputs. Explicitly mount the cache directories so that

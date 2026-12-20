@@ -2,9 +2,10 @@
 
 # ReloadedCode
 
-**Production-grade coding agent tools in Rust. <abbr title="~10 MiB PSS on release build, all providers enabled.&#10;  • Code &amp; read-only data: ~6.5 MiB&#10;  • Heap (runtime state): ~2.5 MiB&#10;  • Shared libraries (glibc, libm): ~2.3 MiB&#10;  • Thread stacks: ~0.1 MiB (34 threads)&#10;  Private ~2.5 MiB · RSS ~13 MiB.">~10 MiB</abbr>. No TUI. Embed it anywhere.**
+**Embed coding agent tools in Rust with no TUI and ~10 MiB of memory (PSS).**
 
-[![CI]][ci-page] [![crates.io]][crates-io] [![docs.rs]][docs-rs] [![License]][license-page]
+[![CI]][ci-page] [![crates.io]][crates-io]
+[![docs.rs]][docs-rs] [![License]][license-page]
 
 [Get Started] · [Documentation] · [API Reference] · [Examples]
 
@@ -17,10 +18,11 @@
 ReloadedCode started as "an OpenCode for servers." Headless,
 sandboxed, and cheap to host for non-commercial use.
 
-[OpenCode] is a great interactive coding agent, but it's a
-<abbr title="opencode v1.14.21&#10;serve: 305 MiB RSS&#10;TUI: 525 MiB RSS&#10;&#10;v1.4.2&#10;serve: 392 MiB RSS&#10;TUI: 679 MiB RSS">~305 MiB</abbr> TypeScript application that runs as a separate process.
-What if you need those same tools for a **server**? A **Discord bot**?
-A **CI pipeline**? A **custom product**?
+[OpenCode] runs as a separate TypeScript process.
+Its server uses about 305 MiB of resident memory (RSS).
+
+What if you want those tools inside a **server**, **Discord bot**,
+**CI pipeline**, or **custom product**?
 
 **ReloadedCode** ships the same agent tools as a Rust library.
 Shell sandboxing. Default-deny permissions. ~10 MiB footprint.
@@ -35,18 +37,30 @@ Shell sandboxing. Default-deny permissions. ~10 MiB footprint.
 
 ## Features
 
-- **10 Built-in tools** - read, write, edit, glob, grep, bash, webfetch, todoread, todowrite, task
-- **Agents similar to [OpenCode]** - load agent markdown files with YAML frontmatter
-- **Multi-agent delegation** - orchestrator pattern with depth-limited task chains
-- **Linux sandboxing** - bubblewrap profiles for shell isolation (Public Bot + Trusted Maintenance)
-- **Path security** - restrict file access with allowed directories and glob-based rules
-- **Model catalog** - sync [models.dev] with ETag caching (~3000 models, ~24 KiB cache)
-- **Permissions** - default-deny with last-match-wins rules and wildcard patterns
-- **Optimized system prompt** - auto-generated, ~2000 tokens full / ~560 search-only
-- **Async + Sync** - every tool compiles as tokio async or blocking. Zero overhead.
-- **Framework-agnostic core** - use the serdesAI integration or bring your own framework
-- **15 LLM providers** - OpenAI, Anthropic, Google, Groq, Mistral, Ollama, Azure, Bedrock, and more
-- **Semver-guaranteed API** - 6-platform CI matrix, 11 semver surfaces, clippy -D warnings
+**Tools and agents**
+
+- **10 tools**: read, write, edit, glob, grep, bash, webfetch, todoread,
+  todowrite, and task.
+- **Agent files**: Markdown with YAML frontmatter, similar to [OpenCode] v1.
+- **Delegation**: limit the depth of task chains across agents.
+- **System prompts**: about 2,000 tokens for all tools or 560 for search only.
+
+**Access controls**
+
+- **Linux shell isolation**: Public Bot and Trusted Maintenance profiles
+  for bubblewrap.
+- **Path restrictions**: allowed directories and glob rules.
+- **Permissions**: deny by default and apply the last matching wildcard rule.
+
+**Integration**
+
+- **[models.dev] catalog**: ETag caching for ~3,000 models in ~24 KiB.
+- **Async or blocking**: choose Tokio or blocking tools at compile time.
+- **Frameworks**: use serdesAI or bring your own.
+- **15 providers**: OpenAI, Anthropic, Google, Groq, Mistral, Ollama, Azure,
+  Bedrock, and more.
+- **API compatibility**: CI checks 11 semver surfaces across six platforms
+  and runs Clippy with `-D warnings`.
 
 ## Quick Start
 
@@ -55,7 +69,9 @@ Shell sandboxing. Default-deny permissions. ~10 MiB footprint.
 reloaded-code-serdesai = "0.2"
 ```
 
-**1.** Create an agent file (markdown + YAML frontmatter similar to [OpenCode]):
+Our agent files resemble [OpenCode] Markdown with YAML frontmatter.
+
+**1.** Create an agent file:
 
 ```markdown
 ---

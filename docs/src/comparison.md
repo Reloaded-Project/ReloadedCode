@@ -1,8 +1,6 @@
 # Comparison with OpenCode
 
-This page breaks down where reloaded-code overlaps with [OpenCode], where it
-diverges, and which to pick. [OpenCode] excels at interactive development;
-reloaded-code is for embedding agent tools into your own applications.
+Compare [OpenCode] v1 with the tools you can embed in a Rust application.
 
 ## At a glance
 
@@ -37,29 +35,23 @@ reloaded-code is for embedding agent tools into your own applications.
 
 ## Where they overlap
 
-- **Agent markdown format** - both use a similar YAML frontmatter schema
-  (`name`, `mode`, `description`, `model`, `permission`, `tool_settings`).
-  Agent files written for [OpenCode] are drop-in compatible (add
-  explicit permissions). See [Agents] for the full format
-  reference and [Migrating from OpenCode] for the differences.
+- **Agent markdown** - Add explicit permissions to [OpenCode] agent files.
+  See [Agents] for YAML fields and [Migrating from OpenCode] for differences.
 
-- **Core tools** - both provide `read`, `write`, `edit`, `glob`, `grep`,
-  `bash`, and `webfetch`. See [Tools] for the complete tool
-  reference.
+- **Core tools** - Both provide `read`, `write`, `edit`, `glob`, `grep`,
+  `bash`, and `webfetch` (see [Tools]).
 
-- **[models.dev]** - both support the models.dev catalog for provider/model
-  lookups.
+- **[models.dev]** - Both use this catalog to look up providers and models.
 
-- **Multi-agent delegation** - both support `task` tool delegation with
-  recursion depth limits (how deeply agents can delegate to other agents).
+- **Multi-agent delegation** - Both limit the depth of nested `task` calls
+  when agents delegate work to other agents.
 
 ## Where they differ
 
 ### Permissions
 
-[OpenCode] uses **default-allow**: tools are allowed unless you explicitly
-deny them. It also offers an interactive `ask` mode that prompts the user for
-approval in the TUI before a tool runs.
+[OpenCode] uses **default-allow**: tools run unless you deny them.
+In `ask` mode, the terminal UI asks for approval before a tool runs.
 
 reloaded-code uses **default-deny**: every tool is blocked unless you
 explicitly allow it in the agent frontmatter. There is no interactive approval
@@ -71,24 +63,21 @@ and a migration checklist.
 
 ### Interface
 
-[OpenCode] is a full application with a TUI (Terminal User Interface), desktop
-app, VS Code extension, and HTTP API server. reloaded-code is a library
-with no UI. You build the interface or API layer yourself.
+[OpenCode] offers a terminal UI, desktop app, VS Code extension and HTTP API.
+With reloaded-code, you build your own UI or API.
 
 ### Framework
 
-[OpenCode] is built on the [Vercel AI SDK] (TypeScript). reloaded-code uses
-[SerdesAI] for the ready-to-use integration, but the core is framework-agnostic
-so you can bring your own LLM framework.
+[OpenCode] uses the [Vercel AI SDK] (TypeScript).
+With reloaded-code, use the [SerdesAI] integration or adapt the core to your
+own LLM framework.
 
 See [Custom Framework Integration] for details.
 
 ### Sandboxing
 
-[OpenCode] doesn't provide built-in sandboxing. To isolate it, you sandbox the
-entire process externally (containers, VMs, etc.). reloaded-code provides
-**in-process** sandboxing: each tool is sandboxed individually within your
-application.
+Isolate the whole [OpenCode] process in a container or virtual machine.
+With reloaded-code, you sandbox each tool within your application.
 
 Two layers are available:
 
@@ -97,12 +86,10 @@ Two layers are available:
   See [Path resolvers] for the resolver types
   and configuration.
 
-- **Shell sandboxing** (Linux only) - sandbox `bash` commands with
-  [bubblewrap] using kernel-level filesystem, network, and process
-  isolation. Two profiles are available:
-  [Public Bot] (untrusted input) and
-  [Trusted Maintenance]
-  (trusted automation).
+- **Shell sandboxing** - On Linux, [bubblewrap] can restrict `bash` access
+  to files, networks, and processes.
+  Use [Public Bot] for untrusted input and [Trusted Maintenance] for trusted
+  automation.
 
 Because sandboxing is per-tool, each agent or client can use a different
 configuration. See [Sandboxing] for the full guide.
