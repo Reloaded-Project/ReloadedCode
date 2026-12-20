@@ -1,17 +1,32 @@
 exclude:
-  - rules: [DOC009] # Module headers are optional.
-  - paths: [README.MD]
-    rules: [TEXT001, TEXT002, TEXT004, TEXT008]
   - paths:
-      - src/reloaded-code-agents/src/types/tool_settings.rs
-      - src/reloaded-code-core/src/models/catalog/mod.rs
-      - src/reloaded-code-core/src/path/allowed.rs
-    rules: [TEXT001]
+      - src/reloaded-code-agents/src/lib.rs
+      - src/reloaded-code-bubblewrap/src/lib.rs
+      - src/reloaded-code-core/src/lib.rs
+      - src/reloaded-code-models-dev/src/lib.rs
+      - src/reloaded-code-serdesai/src/lib.rs
+    rules:
+      - DOC009 # These crates include their README via #![doc = include_str!(...)].
   - paths:
       - src/reloaded-code-bubblewrap/src/profile/builder.rs
       - src/reloaded-code-bubblewrap/src/profile/types.rs
     rules:
       - MOD001 # Keep builder setters and profile accessors with their types.
+  - paths:
+      - src/reloaded-code-serdesai/src/agent_runtime/provider_bridge/mod.rs
+      - src/reloaded-code-serdesai/src/agent_runtime/provider_bridge/tests.rs
+    rules:
+      - MOD001 # Keep provider builders together and their tests in one file.
+  - paths: [src/*/Cargo.toml]
+    rules:
+      - TEXT002 # Keep feature and dependency notes on one line in crate manifests.
 
 exclude_files:
-  - src/reloaded-code-core/benches/common/corpus_*.rs # Benchmark input data.
+  - src/reloaded-code-agents/benches/fixtures/* # Input files used by tests and benchmarks.
+  - src/reloaded-code-core/benches/common/* # Source samples and corpus helpers.
+  - src/reloaded-code-core/src/context/*.txt # Agent context embedded in prompts.
+  - src/*/src/test_helpers.rs # Shared test fixtures.
+  - src/*/src/*/test_stubs.rs # Stand-ins for tools and runtimes.
+  - src/reloaded-code-models-dev/src/catalog/test_utils.rs # Mock catalog server.
+  - src/reloaded-code-serdesai/examples/agents/**/*.md # Agent definitions loaded by examples.
+  - src/reloaded-code-serdesai/examples/hooks/shared.rs # Hook example fixtures.
