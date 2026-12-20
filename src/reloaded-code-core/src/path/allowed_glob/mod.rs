@@ -3,11 +3,15 @@
 //! Provides [`AllowedGlobResolver`] which restricts path access to a workspace
 //! root directory with glob pattern filtering.
 //!
+//! ## Re-exports
+//!
+//! - [`GlobPolicyBuilder`] builds a [`GlobPolicy`] from ordered patterns.
+//! - [`RuleAction`] selects whether a matching rule allows or denies access.
+//!
 //! # Resolution algorithm
 //!
-//! The entry point (`PathResolver::resolve`) rejects paths that lexically
-//! escape the workspace root, then joins relative paths with the workspace root
-//! and dispatches to `resolve_candidate`.
+//! [`PathResolver::resolve`] rejects relative paths that climb above the root.
+//! It joins other relative paths to the root before `resolve_candidate`.
 //!
 //! ## `resolve_candidate`
 //!
@@ -40,7 +44,7 @@ use std::sync::Arc;
 pub mod normalize;
 mod policy;
 
-/// Path resolver that restricts access to a workspace root with glob pattern filtering.
+/// Restricts paths to a workspace and optionally filters them with glob rules.
 ///
 /// This is the agent-facing resolver, used when file permissions are configured
 /// via frontmatter. For code-level multi-directory containment without glob
@@ -50,8 +54,8 @@ mod policy;
 ///
 /// - **Absolute paths**: Canonicalized and checked against the policy directly.
 /// - **Relative paths**: Joined with the workspace root before canonicalization.
-/// - **Policy matching**: Last-match-wins against the full canonicalized absolute path.
-/// - **Unmatched paths**: Denied.
+/// - **Policy matching**: The last rule matching the canonical path wins.
+/// - **Unmatched paths**: Denied when a policy is attached.
 #[derive(Debug, Clone)]
 pub struct AllowedGlobResolver {
     /// Canonicalized workspace root directory.
@@ -112,7 +116,7 @@ impl AllowedGlobResolver {
     ///
     /// # Arguments
     ///
-    /// - `workspace_root`: An already-canonicalized absolute path to the workspace root.
+    /// - `workspace_root`: canonical absolute path to the workspace root.
     ///
     /// # Returns
     ///
@@ -142,12 +146,20 @@ impl AllowedGlobResolver {
         self
     }
 
-    /// Returns the canonicalized workspace root directory.
+    /// Identifies the base for relative paths.
+    ///
+    /// # Returns
+    ///
+    /// The canonical workspace root.
     pub fn workspace_root(&self) -> &Path {
         &self.workspace_root
     }
 
-    /// Returns the current glob policy, if any.
+    /// Gets the workspace's glob rules.
+    ///
+    /// # Returns
+    ///
+    /// The attached policy, or [`None`] for workspace containment alone.
     pub fn policy(&self) -> Option<&GlobPolicy> {
         self.policy.as_deref()
     }
@@ -364,7 +376,7 @@ mod tests {
         let dir = setup_test_dir()?;
         let resolver = AllowedGlobResolver::new(dir.path())?;
 
-        // write targets should still resolve when some parent directories do not exist yet.
+        // Write targets should resolve even when some parents do not exist yet.
         let result = resolver.resolve("src/new_dir/nested/new_file.rs");
         assert!(result.is_ok());
         assert!(result?.ends_with("src/new_dir/nested/new_file.rs"));

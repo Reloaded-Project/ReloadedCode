@@ -21,9 +21,8 @@
 //!
 //! ## Absolute paths - `resolve_absolute`
 //!
-//! Same three resolution tiers. Since `base.join(absolute)` equals the
-//! absolute path itself, we canonicalize once and check all bases - no
-//! per-base filesystem calls.
+//! Use the same three tiers, but canonicalize the path only once.
+//! Check the result against every base without further filesystem calls.
 //!
 //! If no base accepts, reject with "not within allowed directories".
 
@@ -48,13 +47,11 @@ use std::sync::Arc;
 ///
 /// ## Bash Tool Bypasses Path Restrictions
 ///
-/// **When the bash/shell tool is enabled, this resolver's protections are effectively
-/// advisory.** The bash tool permits arbitrary shell commands, meaning an LLM can
-/// directly read, write, or delete any file the process has OS-level permissions for
-/// (e.g., `cat /etc/passwd`, `rm -rf /`, `curl ... | sh`).
+/// **This resolver does not restrict shell commands.**
+/// With Bash enabled, the model can read, change or delete any file the
+/// process has permission to access.
 ///
-/// This resolver only restricts the structured file operations (`read`, `write`, `edit`,
-/// `glob`, `grep`). It does not make shell execution safe.
+/// Only the `read`, `write`, `edit`, `glob` and `grep` tools use these checks.
 /// See the [Sandboxing docs] for details on sandboxing on Linux.
 ///
 /// [Sandboxing docs]: https://reloaded-project.github.io/ReloadedCode/sandboxing/
@@ -65,15 +62,20 @@ pub struct AllowedPathResolver {
 }
 
 impl AllowedPathResolver {
-    /// Creates a new resolver with the given allowed directories.
+    /// Creates a resolver that restricts access to existing directories.
     ///
-    /// Each directory is resolved during construction to ensure consistent path
-    /// comparison. Returns an error if any directory doesn't exist or can't be
-    /// resolved.
+    /// # Arguments
+    ///
+    /// - `allowed_paths`: base directories in search order for relative paths.
+    ///
+    /// # Returns
+    ///
+    /// A resolver with each base directory canonicalized.
     ///
     /// # Errors
-    /// - Returns [`ToolError::InvalidPath`] when any provided path is not an existing directory.
-    /// - Returns [`ToolError::InvalidPath`] when path canonicalization fails.
+    ///
+    /// [`ToolError::InvalidPath`] if a base is missing, is not a directory or
+    /// cannot be canonicalized.
     pub fn new(allowed_paths: impl IntoIterator<Item = impl AsRef<Path>>) -> ToolResult<Self> {
         let canonicalized: Result<Arc<[PathBuf]>, _> = allowed_paths
             .into_iter()
@@ -101,20 +103,21 @@ impl AllowedPathResolver {
         })
     }
 
-    /// Creates a resolver from already-canonicalized paths, skipping
-    /// filesystem validation.
+    /// Creates a resolver without checking the filesystem.
     ///
-    /// A canonical path is absolute, with all symlinks resolved and all
-    /// `.` and `..` components normalized. Use [`std::fs::canonicalize`] or
-    /// [`std::path::Path::canonicalize`] to canonicalize paths.
+    /// # Arguments
     ///
-    /// Use this when paths are known to be valid and canonicalized, skipping
-    /// the filesystem check.
+    /// - `allowed_paths`: canonical base directories in search order.
+    ///
+    /// # Returns
+    ///
+    /// A resolver that uses the supplied paths as-is.
     ///
     /// # Safety
     ///
-    /// Caller must ensure paths are actually canonical. Using non-canonical
-    /// paths may allow path traversal attacks.
+    /// Non-canonical paths may allow path traversal attacks.
+    /// Use [`std::fs::canonicalize`] to get absolute paths with symlinks,
+    /// `.` and `..` resolved.
     pub fn from_canonical(allowed_paths: impl IntoIterator<Item = impl AsRef<Path>>) -> Self {
         Self {
             allowed_paths: allowed_paths
@@ -124,7 +127,11 @@ impl AllowedPathResolver {
         }
     }
 
-    /// Returns the allowed base directories.
+    /// Lists the directories this resolver allows.
+    ///
+    /// # Returns
+    ///
+    /// Base paths in search order for relative paths.
     pub fn allowed_paths(&self) -> &[PathBuf] {
         &self.allowed_paths
     }

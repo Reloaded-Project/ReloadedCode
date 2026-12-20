@@ -6,11 +6,16 @@ use std::path::Path;
 /// Creates a directory and all parent directories.
 ///
 /// # Arguments
-/// - `path`: The directory path to create, including any missing parent directories.
+///
+/// - `path`: directory to create.
+///
+/// # Returns
+///
+/// [`Ok`] if the directory was created or already exists.
 ///
 /// # Errors
-/// - Returns [`ToolError::Io`] when the directory cannot be created (e.g., permission
-///   denied or other I/O error).
+///
+/// - [`ToolError::Io`]: the directory or a parent could not be created.
 ///
 /// [`ToolError::Io`]: crate::error::ToolError::Io
 pub fn create_dir_all(path: impl AsRef<Path>) -> ToolResult<()> {
@@ -20,12 +25,17 @@ pub fn create_dir_all(path: impl AsRef<Path>) -> ToolResult<()> {
 /// Opens a file for buffered reading.
 ///
 /// # Arguments
-/// - `path`: The path of the file to open for buffered reading.
-/// - `capacity`: The buffer capacity in bytes.
+///
+/// - `path`: file to open.
+/// - `capacity`: buffer capacity in bytes.
+///
+/// # Returns
+///
+/// A buffered reader positioned at the start of the file.
 ///
 /// # Errors
-/// - Returns [`ToolError::Io`] when the file cannot be opened (e.g., file does not exist,
-///   permission denied, or other I/O error).
+///
+/// - [`ToolError::Io`]: the file could not be opened for reading.
 ///
 /// [`ToolError::Io`]: crate::error::ToolError::Io
 pub fn open_buffered(
@@ -36,29 +46,39 @@ pub fn open_buffered(
     Ok(std::io::BufReader::with_capacity(capacity, file))
 }
 
-/// Reads a file to string.
+/// Reads a UTF-8 text file.
 ///
 /// # Arguments
-/// - `path`: The path of the file to read.
+///
+/// - `path`: file to read.
+///
+/// # Returns
+///
+/// The full text, including any trailing newline.
 ///
 /// # Errors
-/// - Returns [`ToolError::Io`] when the file cannot be read (e.g., file does not exist,
-///   permission denied, or other I/O error).
+///
+/// - [`ToolError::Io`]: the file could not be read or contains invalid UTF-8.
 ///
 /// [`ToolError::Io`]: crate::error::ToolError::Io
 pub fn read_to_string(path: impl AsRef<Path>) -> ToolResult<String> {
     Ok(std::fs::read_to_string(path)?)
 }
 
-/// Writes content to a file.
+/// Creates a file or replaces its contents.
 ///
 /// # Arguments
-/// - `path`: The path of the file to write to.
-/// - `contents`: The bytes to write to the file.
+///
+/// - `path`: destination file in an existing directory.
+/// - `contents`: bytes to write.
+///
+/// # Returns
+///
+/// [`Ok`] when all bytes have been written.
 ///
 /// # Errors
-/// - Returns [`ToolError::Io`] when the file cannot be written (e.g., parent directory
-///   does not exist, permission denied, or other I/O error).
+///
+/// - [`ToolError::Io`]: the file could not be opened or written.
 ///
 /// [`ToolError::Io`]: crate::error::ToolError::Io
 pub fn write(path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> ToolResult<()> {

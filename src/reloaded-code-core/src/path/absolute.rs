@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 ///
 /// # Example
 ///
-/// ```
+/// ```rust
 /// use reloaded_code_core::path::{PathResolver, AbsolutePathResolver};
 ///
 /// let resolver = AbsolutePathResolver;

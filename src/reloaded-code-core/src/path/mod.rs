@@ -1,9 +1,17 @@
 //! Path resolution strategies for tool security.
 //!
-//! This module provides [`PathResolver`] trait and implementations:
+//! [`PathResolver`] defines how file tools resolve and check paths.
+//!
+//! ## Re-exports
+//!
+//! Resolver implementations:
 //! - [`AbsolutePathResolver`] - Requires absolute paths only
 //! - [`AllowedPathResolver`] - Restricts to allowed directories
-//! - [`AllowedGlobResolver`] - Restricts to allowed directories with glob pattern filtering
+//! - [`AllowedGlobResolver`] - Filters workspace paths with glob rules
+//!
+//! Path rules:
+//! - [`GlobPolicyBuilder`] builds a [`GlobPolicy`] from [`RuleAction`] values.
+//! - [`expand_shell`] expands shell variables in paths.
 
 use crate::context::PathMode;
 use crate::error::ToolResult;
@@ -52,15 +60,15 @@ pub trait PathResolver: Send + Sync {
 
 /// Fast lexical check for whether a relative path would escape its base directory.
 ///
-/// This is a cheap pre-filter that avoids filesystem operations for obvious traversal
-/// attacks. It tracks the effective depth while walking path components:
+/// Rejects obvious traversal attempts without accessing the filesystem.
+/// Each component changes the depth relative to the base:
 /// - `.` (current directory) has no effect
 /// - normal components increase depth
-/// - `..` (parent directory) decreases depth, and if depth is already 0, the path escapes
+/// - `..` decreases depth or escapes the base if the depth is already zero
 ///
 /// # Returns
 ///
-/// - `true` if the path would escape (e.g., `../../../etc/passwd`, `../secrets.txt`)
+/// - `true` if the path would escape, as in `../secrets.txt`
 /// - `false` if the path stays within bounds or is absolute
 #[inline]
 pub(crate) fn relative_path_escapes_base(path: &Path) -> bool {
@@ -100,8 +108,7 @@ pub(crate) fn path_analysis(path: &Path) -> PathAnalysis {
 
 /// Resolves a path for a new file when the parent directory exists.
 ///
-/// This is a fast path optimization that avoids the expensive `soft_canonicalize`
-/// for the common case where a new file is being created in an existing directory.
+/// On Unix this avoids a full `soft_canonicalize` for new files.
 ///
 /// # Platform Differences
 ///
@@ -113,8 +120,8 @@ pub(crate) fn path_analysis(path: &Path) -> PathAnalysis {
 ///
 /// # Returns
 ///
-/// - `Some(resolved_path)` if the parent directory exists and was successfully canonicalized
-/// - `None` if the parent directory doesn't exist or canonicalization failed
+/// - The resolved path if the parent exists and resolution succeeds.
+/// - [`None`] if the parent is missing or resolution fails.
 #[inline]
 pub(crate) fn resolve_new_file_fast(candidate: &Path) -> Option<PathBuf> {
     let parent = candidate.parent()?;
