@@ -5,7 +5,7 @@
 //! The `blocking` and `tokio` submodules adapt it for sync or async execution
 //! via `process-wrap`.
 //!
-//! # Public API
+//! ## Re-exports
 //!
 //! - [`wrap_command`] - build the wrapped command
 //! - [`LinuxBwrapWrappedCommand`] - program path plus argv iterator

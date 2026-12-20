@@ -76,9 +76,8 @@ impl<'config> SandboxLayout<'config> {
         if self.mount_cache_root && entry.starts_with(self.cache_root) {
             return Some(PathMapping::SamePath);
         }
-        // Extra mounts: user-specified read-only and read-write bind mounts.
-        // Both appear after tmpfs/file overlays in the bwrap arg list, so they
-        // always take precedence over any overlay at overlapping paths.
+        // Extra bind mounts follow overlays in the `bwrap` arguments, so
+        // they take precedence where the paths overlap.
         if self
             .read_only_mounts
             .iter()

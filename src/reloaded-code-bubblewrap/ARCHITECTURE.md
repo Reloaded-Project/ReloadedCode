@@ -17,9 +17,10 @@ reloaded-code-bubblewrap
 │   ├── mod.rs              module root; re-exports public API surface
 │   ├── types.rs            Profile, Preset, TmpBacking, Availability, etc.
 │   ├── builder.rs          Builder + build() + static arg precomputation
+│   ├── settings.rs         Builder setters and Profile accessors
 │   ├── factory.rs          create_sandbox, create_sandbox_with, create_temp_sandbox, SandboxDirs, CreateSandboxError, TempSandboxDirs
 │   ├── presets.rs          public_bot() & trusted_maintenance() constructors
-│   ├── validation.rs       path/symlink/env/tmp validators
+│   ├── validation.rs       builder validation, including credential mounts
 │   └── layout.rs           SandboxLayout - "is this host path visible inside?"
 ├── wrap/
 │   ├── mod.rs              module root; cfg(feature) gates, re-exports
@@ -78,13 +79,12 @@ Pass the `Profile` to `wrap_command` directly, or use an adapter:
    ensure cache dirs ──► validate ──► find bwrap ──► find shell ──► build static args
           │                │              │               │                │
     validation.rs    validation.rs    probe.rs    builder.rs +      builder.rs
-    (when cache      + builder.rs   (cached)     layout.rs        (one-time
-     root mounted)   (creds)                     (visibility)      precompute)
+    (when cache      (including      (cached)     layout.rs        (one-time
+     root mounted)    credentials)                (visibility)      precompute)
 ```
 
-Result: a `Profile` with `static_args: Arc<[OsString]>` containing the full
-bwrap prefix (flags, mounts, env). `wrap_command` only appends `--chdir
-<cwd> -- <shell> -c <cmd>`.
+`Profile::static_args` holds the `bwrap` flags, mounts, and environment.
+`wrap_command` appends `--chdir <cwd> -- <shell> -c <cmd>`.
 
 ## Two Presets at a Glance
 
@@ -119,9 +119,10 @@ inside the sandbox.
 
 ## Probe Cache (probe.rs)
 
-`probe_backend_uncached()` spawns `bwrap --version` then a minimal sandbox to verify
-namespace support. `probe_backend()` caches results in a `OnceLock<RwLock<...>>`
-keyed on `$PATH` - a changed PATH invalidates the cache.
+`probe_backend_uncached()` runs a shell in a minimal sandbox to check
+namespace support.
+
+`probe_backend()` caches the result until `$PATH` changes.
 
 Shell search order: `bash` on PATH → `sh` on PATH → hardcoded candidates
 (Nix, FHS) → deduplicated by resolved path.
@@ -152,9 +153,8 @@ Both execution adapters set stdin=null, stdout/stderr=piped, and wrap with
 
 ## Testing
 
-Fake `bwrap` and `bash` scripts in temp dirs with managed `$PATH`. Tests
-that touch `$PATH` run `#[serial]` to avoid cache contamination. No real
-bubblewrap installation needed.
+Tests use temporary `bwrap` and `bash` scripts instead of a real installation.
+Tests that change `$PATH` use `#[serial]` to avoid sharing stale probe results.
 
 [bubblewrap]: https://github.com/containers/bubblewrap
 [Extra Sandboxing Notes]: https://reloaded-project.github.io/ReloadedCode/extra-sandboxing-notes/
