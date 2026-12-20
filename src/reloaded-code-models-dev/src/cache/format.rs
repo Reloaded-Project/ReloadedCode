@@ -193,15 +193,11 @@ pub(crate) async fn read_cache_file(path: &Path) -> CatalogResult<CacheFileData>
 ///
 /// Returns [`CatalogError::CacheFormat`] if a block length exceeds v1 `u32`
 /// limits, or [`CatalogError::Io`] on I/O failure.
-#[maybe_async::maybe_async]
-pub(crate) async fn write_cache_file(
-    path: &Path,
-    input: &CacheWriteInput<'_>,
-) -> CatalogResult<()> {
+pub(crate) fn write_cache_file(path: &Path, input: &CacheWriteInput<'_>) -> CatalogResult<()> {
     let parent = path
         .parent()
         .ok_or_else(|| CatalogError::CacheFormat("cache path has no parent directory"))?;
-    fs::create_dir_all(parent).await?;
+    std::fs::create_dir_all(parent)?;
 
     let etag_bytes = input.etag.unwrap_or(&[]);
     let prelude = CachePreludeV1 {
@@ -244,25 +240,9 @@ pub(crate) async fn write_cache_file(
 
     let file_bytes = fs::assume_init_u8_slice(uninit);
 
-    #[cfg(feature = "blocking")]
-    {
-        let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-        temp.write_all(&file_bytes)?;
-        temp.persist(path).map_err(|e| e.error)?;
-    }
-
-    #[cfg(feature = "tokio")]
-    {
-        let file_bytes: Box<[u8]> = file_bytes;
-        let path = path.to_path_buf();
-        let parent = parent.to_path_buf();
-        tokio::task::spawn_blocking(move || {
-            let mut temp = tempfile::NamedTempFile::new_in(&parent)?;
-            temp.write_all(&file_bytes)?;
-            temp.persist(&path).map_err(|e| e.error)
-        })
-        .await??;
-    }
+    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+    temp.write_all(&file_bytes)?;
+    temp.persist(path).map_err(|e| e.error)?;
 
     Ok(())
 }
@@ -323,7 +303,7 @@ mod tests {
             payload_compressed: b"payload-zstd-bytes",
             payload_len_decompressed: 2048,
         };
-        write_cache_file(&path, &input).await.expect("write cache");
+        write_cache_file(&path, &input).expect("write cache");
         let data = read_cache_file(&path).await.expect("read cache");
 
         assert_eq!(data.etag_bytes(), input.etag);
@@ -349,7 +329,7 @@ mod tests {
             payload_compressed: b"payload-only",
             payload_len_decompressed: 1024,
         };
-        write_cache_file(&path, &input).await.expect("write cache");
+        write_cache_file(&path, &input).expect("write cache");
         let data = read_cache_file(&path).await.expect("read cache");
 
         assert_eq!(data.etag_bytes(), input.etag);
@@ -452,9 +432,7 @@ mod tests {
             payload_compressed: b"first-payload",
             payload_len_decompressed: 100,
         };
-        write_cache_file(&path, &first_input)
-            .await
-            .expect("write first");
+        write_cache_file(&path, &first_input).expect("write first");
 
         let first_data = read_cache_file(&path).await.expect("read first");
         assert_eq!(first_data.etag_bytes(), Some(b"etag-1".as_slice()));
@@ -466,9 +444,7 @@ mod tests {
             payload_compressed: b"second-payload-different",
             payload_len_decompressed: 200,
         };
-        write_cache_file(&path, &second_input)
-            .await
-            .expect("write second");
+        write_cache_file(&path, &second_input).expect("write second");
 
         let second_data = read_cache_file(&path).await.expect("read second");
         assert_eq!(second_data.etag_bytes(), Some(b"etag-2".as_slice()));

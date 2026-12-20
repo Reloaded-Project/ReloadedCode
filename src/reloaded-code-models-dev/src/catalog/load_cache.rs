@@ -84,7 +84,6 @@ mod tests {
                 payload_len_decompressed: encoded.len(),
             },
         )
-        .await
         .expect("write cache");
 
         let cache_file = crate::cache::format::read_cache_file(&path)

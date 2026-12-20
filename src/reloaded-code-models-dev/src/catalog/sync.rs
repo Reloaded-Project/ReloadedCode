@@ -60,7 +60,7 @@ pub(crate) async fn load_catalog_at_path(path: &Path) -> CatalogResult<CatalogLo
 /// The sync flow is:
 /// - read any existing cache file in one whole-file read
 /// - send `If-None-Match` when the cache includes an ETag
-/// - on `200 OK`, decode the response and rewrite the cache
+/// - on `200 OK`, decode the response and schedule a background cache update
 /// - on `304 Not Modified`, load the existing cache
 /// - on request, response-body, or transient status failure, fall back to cache when available
 ///
@@ -83,7 +83,7 @@ pub(crate) async fn load_catalog_at_path(path: &Path) -> CatalogResult<CatalogLo
 ///   models.dev API JSON.
 /// - Returns [`CatalogError::ModelCatalogBuild`] when there are too many providers in
 ///   the API response or catalog reconstruction fails.
-/// - Returns [`CatalogError::Zstd`] when compressing the payload for caching fails.
+/// - Returns [`CatalogError::Zstd`] when cached data cannot be decompressed.
 /// - Returns [`CatalogError::BitcodeDecode`] when decoding the cached or downloaded
 ///   payload fails.
 /// - Returns [`CatalogError::Configuration`] when the server returns an unexpected
@@ -126,18 +126,7 @@ pub(crate) async fn load_catalog_from_url(
             let payload = cache_payload_from_api_json_bytes(body.as_ref())?;
             let payload_encoded = encode_cache_payload(&payload);
             let catalog = catalog_from_cache_payload(payload)?;
-            let payload_compressed = zstd::bulk::compress(payload_encoded.as_slice(), 17)
-                .map_err(|error| CatalogError::Zstd(error.to_string()))?;
-
-            write_cache_file(
-                path,
-                &CacheWriteInput {
-                    etag: response_etag.as_ref().map(|etag| etag.as_bytes()),
-                    payload_compressed: &payload_compressed,
-                    payload_len_decompressed: payload_encoded.len(),
-                },
-            )
-            .await?;
+            save_cache_in_background(path, response_etag, payload_encoded);
 
             Ok(CatalogLoadResult {
                 catalog,
@@ -190,6 +179,37 @@ fn fallback(
     load_catalog_from_cache_file_data(&file, CatalogLoadSource::FallbackCache)
 }
 
+fn save_cache_in_background(
+    path: &Path,
+    etag: Option<reqwest::header::HeaderValue>,
+    encoded: Vec<u8>,
+) {
+    // Get cache file final write path.
+    let path = match std::path::absolute(path) {
+        Ok(path) => path,
+        Err(_) => return,
+    };
+
+    // Prepare task to run on different thread.
+    let save = move || {
+        if let Ok(compressed) = zstd::bulk::compress(&encoded, 17) {
+            let _ = write_cache_file(
+                &path,
+                &CacheWriteInput {
+                    etag: etag.as_ref().map(|value| value.as_bytes()),
+                    payload_compressed: &compressed,
+                    payload_len_decompressed: encoded.len(),
+                },
+            );
+        }
+    };
+
+    #[cfg(feature = "tokio")]
+    drop(tokio::task::spawn_blocking(save));
+    #[cfg(feature = "blocking")]
+    let _ = std::thread::Builder::new().spawn(save);
+}
+
 #[inline]
 fn is_transient_status(status: StatusCode) -> bool {
     status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error()
@@ -232,12 +252,36 @@ mod tests {
         assert_eq!(provider.api_url, "https://api.openai.com/v1");
 
         // Verify cache file was written with the ETag from response
+        super::super::test_utils::wait_for_cache(&cache_path);
         let cache_file = read_cache_file(&cache_path)
             .await
             .expect("cache should exist");
         assert_eq!(
             cache_file.etag_bytes(),
             Some(b"\"test-etag-123\"".as_slice())
+        );
+        load_catalog_from_cache_file_data(&cache_file, CatalogLoadSource::FallbackCache)
+            .expect("published cache should decode");
+    }
+
+    #[maybe_async::test(feature = "blocking", async(feature = "tokio", tokio::test))]
+    async fn sync_should_return_download_when_cache_cannot_be_saved() {
+        // Arrange
+        let temp = TempDir::new().expect("tempdir");
+        let parent = temp.path().join("file");
+        std::fs::write(&parent, b"not a directory").expect("create file");
+        let (_handle, url) = start_mock_server(MockResponse::Ok {
+            etag: "\"fresh\"",
+            body: String::from_utf8_lossy(sample_api_json()).into_owned(),
+        });
+
+        // Act
+        let result = load_catalog_from_url(&parent.join("test.cache"), &url).await;
+
+        // Assert
+        assert_eq!(
+            result.expect("fresh catalog").source,
+            CatalogLoadSource::Downloaded
         );
     }
 
@@ -248,7 +292,7 @@ mod tests {
         let cache_path = temp.path().join("test.cache");
 
         // Pre-seed cache with a valid catalog payload
-        seed_cache(&cache_path).await;
+        seed_cache(&cache_path);
 
         // Server returns 304 Not Modified (ETag matches If-None-Match)
         let (_handle, url) = start_mock_server(MockResponse::NotModified {
@@ -277,8 +321,7 @@ mod tests {
         format!("http://127.0.0.1:{port}/api.json")
     }
 
-    #[maybe_async::maybe_async]
-    async fn seed_cache(cache_path: &Path) {
+    fn seed_cache(cache_path: &Path) {
         let payload = CatalogCachePayload {
             providers: vec![CachedProviderRow {
                 provider_key: "openai".to_string(),
@@ -306,7 +349,6 @@ mod tests {
                 payload_len_decompressed: encoded.len(),
             },
         )
-        .await
         .expect("seed cache");
     }
 
@@ -322,7 +364,7 @@ mod tests {
         let temp = TempDir::new().expect("tempdir");
         let cache_path = temp.path().join("test.cache");
 
-        seed_cache(&cache_path).await;
+        seed_cache(&cache_path);
 
         let result = load_catalog_from_url(&cache_path, &refused_local_url())
             .await
@@ -337,7 +379,7 @@ mod tests {
         let temp = TempDir::new().expect("tempdir");
         let cache_path = temp.path().join("test.cache");
 
-        seed_cache(&cache_path).await;
+        seed_cache(&cache_path);
 
         let (_handle, url) = start_mock_server(MockResponse::Status {
             code: 503,
@@ -375,7 +417,7 @@ mod tests {
         let temp = TempDir::new().expect("tempdir");
         let cache_path = temp.path().join("test.cache");
 
-        seed_cache(&cache_path).await;
+        seed_cache(&cache_path);
 
         let (_handle, url) = start_mock_server(MockResponse::PartialOk {
             etag: "\"fresh-etag\"",
