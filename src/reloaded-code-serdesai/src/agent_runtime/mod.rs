@@ -1,16 +1,17 @@
-//! SerdesAI adapter for the generic agent runtime.
+//! Builds and runs SerdesAI agents from the `reloaded-code-agents` runtime.
 //!
-//! The data-only runtime foundation lives in `reloaded-code-agents`. This
-//! module re-exports agent runtime types and adds SerdesAI-specific build
-//! orchestration through [`AgentBuildContext`].
+//! ## Re-exports
 //!
-//! # Public API
-//! - [`AgentBuildContext`] - Shared context that builds runnable agents by name.
-//! - [`HookedAgent`] - Built agent wrapper that dispatches `run()` through
-//!   run-config and run hooks, resolves run-config hooks once before
-//!   `run_stream()` starts, and passes each streamed event through the
-//!   registered run-event hooks.
-//! - [`AgentBuildError`] - Build-time failures.
+//! From `reloaded-code-agents`:
+//! - [`AgentRuntimeBuilder`] builds an [`AgentRuntime`] with [`AgentDefaults`].
+//! - [`resolve_model_with_catalog`] returns a [`ResolvedModel`] or a
+//!   [`ModelResolutionError`].
+//!
+//! SerdesAI adapters:
+//! - [`AgentBuildContext`] builds agents by catalog name.
+//! - [`HookedAgent`] runs an agent with the runtime's hooks.
+//! - [`HookedAgentRunResult`] holds the output of a non-streaming run.
+//! - [`AgentBuildError`] explains why an agent could not be built.
 
 pub use build::AgentBuildError;
 pub use reloaded_code_agents::{
@@ -21,6 +22,7 @@ pub use task::{AgentBuildContext, HookedAgent, HookedAgentRunResult};
 pub(crate) use task::{TaskBuildContext, build_agent};
 
 mod build;
+mod hooked_agent;
 mod model;
 mod provider_bridge;
 mod stream_events;

@@ -153,9 +153,10 @@ impl PreparedBuild<'_> {
     }
 }
 
-/// Attaches the standard runtime tools and prompt contexts without finalizing the builder.
+/// Adds standard tools and their guidance to the agent and prompt builders.
 ///
 /// # Arguments
+///
 /// - `builder`: The [`AgentBuilder`] to attach tools onto.
 /// - `prepared`: Catalog-prepared build data (resolved model, tools, prompt, etc.).
 /// - `task_handle`: Optional handle for Task delegation support.
@@ -164,27 +165,30 @@ impl PreparedBuild<'_> {
 /// - `custom_tool_registry`: Registry of user-defined portable custom tools.
 /// - `hooks`: The [`HookSet`] to wrap tool executors with hook dispatch.
 ///
+/// # Returns
+///
+/// The updated agent builder and system prompt builder.
+///
 /// # Errors
 ///
-/// Returns [`AgentBuildError::UnsupportedToolKind`] when the runtime catalog contains an
-/// unrecognized [`ToolCatalogKind`] variant.
+/// [`AgentBuildError::UnsupportedToolKind`] if the adapter cannot build a
+/// catalog tool of the requested kind.
 ///
-/// Returns [`AgentBuildError::UnknownCustomTool`] when a [`ToolCatalogKind::Custom`] entry
-/// names a tool absent from the custom-tool registry.
+/// [`AgentBuildError::UnknownCustomTool`] if the registry has no factory for
+/// a [`ToolCatalogKind::Custom`] entry.
 ///
-/// Returns [`AgentBuildError::CustomToolCreateFailed`] when a custom-tool
-/// factory cannot create its portable tool object.
+/// [`AgentBuildError::CustomToolCreateFailed`] if a factory fails to create
+/// its tool.
 ///
-/// Returns [`AgentBuildError::CustomToolNameMismatch`] when a custom tool's
-/// name (from [`reloaded_code_core::CustomTool`] or
-/// [`reloaded_code_core::CustomToolDefinition`]) does not match the catalog
-/// entry name.
+/// [`AgentBuildError::CustomToolNameMismatch`] if the tool or its definition
+/// reports a name different from the catalog entry.
 ///
-/// Returns [`AgentBuildError::ToolSettingsValidation`] when resolver creation or settings
-/// building fails for any tool, including:
-/// - [`ToolError::InvalidPath`] if the workspace root cannot be canonicalized
-/// - [`ToolError::PermissionDenied`] if a tool is explicitly disabled in the permission config
-/// - [`ToolError::InvalidPattern`] if a glob permission pattern is syntactically malformed
+/// [`AgentBuildError::ToolSettingsValidation`] if a tool's path resolver or
+/// settings cannot be built. Possible causes include:
+///
+/// - [`ToolError::InvalidPath`]: Cannot canonicalize the workspace root.
+/// - [`ToolError::PermissionDenied`]: Permissions explicitly disable the tool.
+/// - [`ToolError::InvalidPattern`]: A permission glob is malformed.
 pub(super) fn attach_standard_tools<'a, C>(
     mut builder: AgentBuilder<(), String>,
     prepared: &PreparedBuild<'a>,
@@ -620,7 +624,7 @@ mod tests {
         let credentials = credentials();
         let catalog = catalog();
 
-        // Agent overrides model (gpt-4o) and sampling (0.4, 0.8) vs defaults (gpt-4.1-mini, 1.0, 0.95)
+        // The agent's gpt-4o (0.4, 0.8) overrides gpt-4.1-mini (1.0, 0.95).
         let runtime = AgentRuntimeBuilder::new()
             .catalog(AgentCatalog::from_entries([agent_with_sampling(
                 "planner",
@@ -691,9 +695,10 @@ mod tests {
         Ok(())
     }
 
-    /// Verifies that `tool_settings.line_numbers` selects the correct generic
-    /// tool variant by checking tool descriptions (the only observable difference
-    /// between `ReadTool::<true>` and `ReadTool::<false>`).
+    /// Checks which tool variant `line_numbers` selects.
+    ///
+    /// Only the tool description distinguishes `ReadTool::<true>` from
+    /// `ReadTool::<false>` here.
     #[test]
     fn build_wires_line_numbers_to_correct_tool_variant() -> TestResult {
         let credentials = credentials();

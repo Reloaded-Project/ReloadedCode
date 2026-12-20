@@ -1,41 +1,23 @@
-//! Shared-context SerdesAI runtime builder.
+//! Builds SerdesAI agents that can delegate tasks to other agents.
 //!
-//! # Public API
-//! - [`AgentBuildContext`] - Reusable shared inputs for building runnable agents.
-//! - [`HookedAgent`] - Built agent wrapper that dispatches `run()` through
-//!   the registered run-config and run hooks, resolves run-config hooks
-//!   once before `run_stream()` starts, and passes each streamed event
-//!   through the registered run-event hooks.
+//! - [`AgentBuildContext`] shares build inputs across agents.
+//! - [`HookedAgent`] runs an agent with the runtime's hooks.
+//! - [`HookedAgentRunResult`] holds the final text of a non-streaming run.
 
 #[cfg(not(all(feature = "linux-bubblewrap", target_os = "linux")))]
 use super::build::Profile;
 use super::build::{AgentBuildError, attach_standard_tools, prepare_build};
-use super::stream_events::RunEventStream;
+pub use super::hooked_agent::{HookedAgent, HookedAgentRunResult};
 use crate::task::TaskHandle;
-use core::pin::Pin;
-use futures::Stream;
 use reloaded_code_agents::AgentRuntime;
 #[cfg(all(feature = "linux-bubblewrap", target_os = "linux"))]
 use reloaded_code_bubblewrap::{CreateSandboxError, Preset, Profile, TempSandboxDirs};
-use reloaded_code_core::hooks::{
-    EndReason, HookRunContext, HookSet, ModelSettingsOverrides, PreambleRole, RunConfig, RunEvent,
-    RunExecutor, RunHookFuture, RunOutput, RunUsage,
-};
 use reloaded_code_core::{CredentialLookup, CredentialResolver, models::ModelCatalog};
-use serdes_ai::core::{UserContent, UserContentPart};
-use serdes_ai::{Agent, AgentBuilder, RunOptions};
+use serdes_ai::AgentBuilder;
 #[cfg(any(test, feature = "mock"))]
 use serdes_ai_models::BoxedModel;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
-
-/// Prefix marking a preamble message as system-role in the prompt text.
-const PREAMBLE_SYSTEM_PREFIX: &str = "[System] ";
-/// Prefix marking a preamble message as user-role in the prompt text.
-const PREAMBLE_USER_PREFIX: &str = "[User] ";
-/// Blank line separating two prompt sections, and the section head from
-/// the original prompt on both run paths.
-const SECTION_SEPARATOR: &str = "\n\n";
+use std::sync::Arc;
 
 /// Reusable shared inputs for building runnable SerdesAI agents.
 ///
@@ -47,56 +29,6 @@ const SECTION_SEPARATOR: &str = "\n\n";
 #[derive(Clone)]
 pub struct AgentBuildContext<C: CredentialLookup + Send + Sync + 'static = CredentialResolver> {
     context: Arc<TaskBuildContext<C>>,
-}
-
-/// Lightweight newtype around a built SerdesAI `Agent`.
-///
-/// Wraps both run paths with the runtime's registered hooks:
-///
-/// - [`Self::run`]: [`RunConfigHook`]s amend the run config,
-///   then the run hook chain drives the run. With neither hook kind
-///   registered, the inner agent runs directly.
-/// - [`Self::run_stream`]: the same run-config hooks fire once before the
-///   stream starts, then each mapped [`RunEvent`] passes the run-event
-///   hook chain.
-///
-/// [`RunConfigHook`]: reloaded_code_core::hooks::RunConfigHook
-pub struct HookedAgent {
-    inner: Agent<(), String>,
-    hooks: HookSet,
-    agent_name: String,
-    model_name: String,
-}
-
-/// Result type returned by `HookedAgent::run`. Provides `.output()` and
-/// `.into_output()` so existing call sites compile without changes.
-pub struct HookedAgentRunResult {
-    content: String,
-}
-
-/// RunExecutor that calls the inner SerdesAI agent synchronously (non-stream).
-///
-/// Applies `RunConfig::preamble_messages` and `system_prompt` to the prompt
-/// text before calling the agent, because the built agent does not support
-/// runtime mutation of those fields.
-///
-/// Applies `model_settings_overrides` to the per-run model settings via
-/// [`RunOptions`], merged over the agent's configured settings.
-///
-/// On inner failure the hook chain sees a [`ToolError::Execution`] projection
-/// while the original [`AgentRunError`] is parked in `error`; the dispatch
-/// site in `run_hooked` restores the original when the failure reaches
-/// the caller untouched.
-///
-/// [`ToolError::Execution`]: reloaded_code_core::ToolError::Execution
-/// [`AgentRunError`]: serdes_ai::agent::AgentRunError
-struct SerdesRunExecutor<'a> {
-    agent: &'a Agent<(), String>,
-    prompt: String,
-    deps: (),
-
-    /// Slot the executor fills with the inner run's original failure.
-    error: Arc<Mutex<Option<serdes_ai::agent::AgentRunError>>>,
 }
 
 /// Shared owned state for builds that may happen later during Task delegation.
@@ -250,46 +182,59 @@ where
     /// Builds a runnable SerdesAI agent for the named catalog entry.
     ///
     /// # Arguments
-    /// - `name`: Catalog entry name to build.
+    ///
+    /// - `name`: Agent name in the runtime catalog.
     ///
     /// # Returns
-    /// - `Ok(`[`HookedAgent`]`)`: A fully constructed agent ready to run.
+    ///
+    /// A [`HookedAgent`] with the configured model, tools and runtime hooks.
     ///
     /// # Errors
-    /// - Returns [`AgentBuildError::UnknownAgent`] when `name` is not in the
-    ///   runtime catalog.
-    /// - Returns [`AgentBuildError::ModelResolution`] when model configuration
-    ///   resolution or validation fails.
-    /// - Returns [`AgentBuildError::ModelInit`] when the SerdesAI model fails to
-    ///   initialise.
-    /// - Returns [`AgentBuildError::ToolSettingsValidation`] when tool settings
-    ///   validation fails during the build.
-    /// - Returns [`AgentBuildError::UnsupportedToolKind`] when the runtime
-    ///   contains a tool kind this adapter cannot materialise.
-    /// - Returns [`AgentBuildError::UnknownCustomTool`] when a custom tool
-    ///   entry names a tool absent from the custom-tool registry.
-    /// - Returns [`AgentBuildError::CustomToolNameMismatch`] when a custom
-    ///   tool's name does not match its catalog entry name.
-    /// - Returns [`AgentBuildError::CustomToolCreateFailed`] when a
-    ///   custom-tool factory cannot create its portable tool object.
+    ///
+    /// Agent and model selection:
+    ///
+    /// - [`AgentBuildError::UnknownAgent`]: No catalog entry matches `name`.
+    /// - [`AgentBuildError::ModelResolution`]: Model lookup or validation fails.
+    /// - [`AgentBuildError::ModelInit`]: SerdesAI cannot initialize the model.
+    ///
+    /// Tool setup:
+    ///
+    /// - [`AgentBuildError::ToolSettingsValidation`]: Invalid tool settings.
+    /// - [`AgentBuildError::UnsupportedToolKind`]: Unsupported catalog tool kind.
+    /// - [`AgentBuildError::UnknownCustomTool`]: No registered tool factory.
+    /// - [`AgentBuildError::CustomToolCreateFailed`]: The factory fails.
+    /// - [`AgentBuildError::CustomToolNameMismatch`]: The tool or its definition
+    ///   reports a name different from the catalog entry.
     #[inline]
     pub fn build(&self, name: &str) -> Result<HookedAgent, AgentBuildError> {
         build_agent(Arc::clone(&self.context), name, 0)
     }
 
-    /// Returns the shared runtime.
+    /// Borrows the runtime used to build agents.
+    ///
+    /// # Returns
+    ///
+    /// The shared [`AgentRuntime`] with its catalog, defaults and hooks.
     #[inline]
     pub fn runtime(&self) -> &AgentRuntime {
         self.context.runtime()
     }
 
-    /// Returns the shared model catalog.
+    /// Borrows the catalog used to resolve model selections.
+    ///
+    /// # Returns
+    ///
+    /// The providers and models available to this context.
     #[inline]
     pub fn model_catalog(&self) -> &ModelCatalog {
         self.context.model_catalog.as_ref()
     }
 
-    /// Returns the shared credential lookup.
+    /// Borrows the credential lookup used to authenticate model requests.
+    ///
+    /// # Returns
+    ///
+    /// The lookup supplied when creating this context.
     #[inline]
     pub fn credentials(&self) -> &C {
         self.context.credentials.as_ref()
@@ -313,246 +258,6 @@ where
             .expect("with_model_override must be called before sharing the context")
             .model_override = Some(Arc::new(model));
         self
-    }
-}
-
-impl HookedAgent {
-    /// Creates the wrapper from a built agent and its runtime metadata.
-    pub(crate) fn new(
-        inner: Agent<(), String>,
-        hooks: HookSet,
-        agent_name: String,
-        model_name: String,
-    ) -> Self {
-        Self {
-            inner,
-            hooks,
-            agent_name,
-            model_name,
-        }
-    }
-
-    /// Returns attached tool definitions (delegates to inner agent).
-    pub fn tools(&self) -> Vec<&serdes_ai::ToolDefinition> {
-        self.inner.tools()
-    }
-
-    /// Runs the agent with the given prompt, dispatching through the
-    /// registered run-config and run hooks.
-    ///
-    /// With no run-config or run hooks registered this delegates directly
-    /// to the inner agent. Otherwise [`RunConfigHook`][config-hook]s amend
-    /// the run config first; the run hook chain then observes the final
-    /// config.
-    ///
-    /// Run hooks fire only on this path. Run-config hooks fire here and
-    /// on [`Self::run_stream`]. Run-event hooks
-    /// ([`RunEventHook`][event-hook]) fire only on [`Self::run_stream`].
-    ///
-    /// The hook context carries a wrapper-generated `run_id`. The inner
-    /// agent assigns its own id for tool hooks; SerdesAI `RunOptions` has
-    /// no field to override it, so the two cannot be unified.
-    ///
-    /// # Errors
-    ///
-    /// - Returns the inner agent's [`serdes_ai::agent::AgentRunError`]
-    ///   unchanged when the inner agent fails and the failure reaches the
-    ///   caller untouched.
-    /// - Returns [`serdes_ai::agent::AgentRunError::Other`] when a
-    ///   run-config hook or run hook returns or substitutes its own error
-    ///   during dispatch.
-    /// - With no run hooks registered, a failing run-config hook is
-    ///   labeled `run config hook error`.
-    /// - With run hooks registered, any dispatch failure that is not the
-    ///   untouched inner error is labeled `run hook error`.
-    ///
-    /// [event-hook]: reloaded_code_core::hooks::RunEventHook
-    /// [config-hook]: reloaded_code_core::hooks::RunConfigHook
-    pub async fn run(
-        &self,
-        prompt: impl Into<String>,
-        deps: (),
-    ) -> Result<HookedAgentRunResult, serdes_ai::agent::AgentRunError> {
-        self.run_hooked(prompt.into(), deps).await
-    }
-
-    /// Hooked-run implementation behind `run`.
-    ///
-    /// # Errors
-    ///
-    /// - Returns the inner agent's [`serdes_ai::agent::AgentRunError`]
-    ///   unchanged when the inner agent fails (direct run or hooked run)
-    ///   and the failure reaches the caller untouched.
-    /// - Returns [`serdes_ai::agent::AgentRunError::Other`] when a
-    ///   run-config hook or run hook returns or substitutes its own error
-    ///   during dispatch.
-    async fn run_hooked(
-        &self,
-        prompt: String,
-        deps: (),
-    ) -> Result<HookedAgentRunResult, serdes_ai::agent::AgentRunError> {
-        if self.hooks.run_hooks_is_empty() && self.hooks.run_config_hooks_is_empty() {
-            let response = self.inner.run(prompt, deps).await?;
-            let serdes_ai::agent::AgentRunResult { output, .. } = response;
-            return Ok(HookedAgentRunResult { content: output });
-        }
-
-        // Wrapper-assigned run id for the hook context. The inner agent
-        // generates its own id for the real run and tool hooks; see the
-        // `run` doc comment.
-        let run_id = serdes_ai::agent::generate_run_id();
-        let ctx = HookRunContext {
-            agent_name: &self.agent_name,
-            run_id: &run_id,
-            model_name: &self.model_name,
-        };
-        let config = RunConfig::default();
-
-        let error_slot = Arc::new(Mutex::new(None));
-        let executor = SerdesRunExecutor {
-            agent: &self.inner,
-            prompt,
-            deps,
-            error: Arc::clone(&error_slot),
-        };
-
-        // A dispatch failure carries a `ToolError`; restore the inner
-        // agent's original `AgentRunError` when it propagated untouched,
-        // and only label the error hook-origin otherwise.
-        let output = match self.hooks.dispatch_run(&ctx, config, &executor).await {
-            Ok(output) => output,
-            Err(dispatched) => {
-                return Err(restore_run_error(
-                    dispatched,
-                    &error_slot,
-                    !self.hooks.run_hooks_is_empty(),
-                ));
-            }
-        };
-
-        Ok(HookedAgentRunResult::from_run_output(output))
-    }
-
-    /// Runs the agent in streaming mode, yielding framework-owned
-    /// [`RunEvent`]s.
-    ///
-    /// Starts the inner agent's stream and lazily maps each vendor event as the
-    /// stream is polled, so real incremental text and thinking deltas reach the
-    /// caller as they arrive.
-    ///
-    /// The mapped [`RunEvent::RunComplete`] carries the inner run's id and a
-    /// distilled transcript.
-    /// The prompt accepts full [`UserContent`]; image and multi-part prompts
-    /// keep their parts when no sections are injected.
-    ///
-    /// # Hooks
-    ///
-    /// - **Run-event**: each mapped event passes the registered
-    ///   [`RunEventHook`][event-hook] chain, in registration order,
-    ///   before the caller sees it; a hook may rewrite or suppress it.
-    /// - **Run-config**: [`RunConfigHook`][config-hook]s fire once
-    ///   before the stream starts. The system prompt and preamble
-    ///   messages become a leading text part of the prompt;
-    ///   model-settings overrides merge field-wise over the
-    ///   agent's configured settings.
-    /// - **Run**: [`RunHook`][run-hook]s never fire here; they fire
-    ///   only on [`Self::run`], because dispatching them would buffer
-    ///   the whole run before the first event.
-    ///
-    /// # Errors
-    ///
-    /// - Returns [`serdes_ai::agent::AgentRunError::Other`] labeled
-    ///   `run config hook error: ...` when a run-config hook fails; the
-    ///   failure surfaces from this start call before any event exists.
-    /// - Returns the inner agent's [`serdes_ai::agent::AgentRunError`]
-    ///   unchanged when starting the stream fails.
-    /// - The stream yields the inner error as its final `Err` item when
-    ///   the run fails mid-stream; a vendor error event maps to
-    ///   [`RunEvent::Error`] before that final item.
-    /// - The stream yields [`serdes_ai::agent::AgentRunError::Other`] as
-    ///   its final item when a run-event hook fails; the stream ends after
-    ///   that item.
-    ///
-    /// [event-hook]: reloaded_code_core::hooks::RunEventHook
-    /// [run-hook]: reloaded_code_core::hooks::RunHook
-    /// [config-hook]: reloaded_code_core::hooks::RunConfigHook
-    pub async fn run_stream(
-        &self,
-        prompt: impl Into<serdes_ai::core::UserContent>,
-        deps: (),
-    ) -> Result<
-        Pin<Box<dyn Stream<Item = Result<RunEvent, serdes_ai::agent::AgentRunError>> + Send>>,
-        serdes_ai::agent::AgentRunError,
-    > {
-        // Run hooks never fire on the stream, so only the config chain
-        // gates the pre-pass; an empty config chain streams the inner
-        // agent directly, exactly like the unhooked path.
-        if self.hooks.run_config_hooks_is_empty() {
-            let inner = self.inner.run_stream(prompt, deps).await?;
-            return Ok(Box::pin(RunEventStream::new(
-                inner,
-                &self.hooks,
-                &self.agent_name,
-                &self.model_name,
-            )));
-        }
-
-        // Wrapper-assigned run id for the hook context. The inner agent
-        // generates its own id for the streamed run; see the `run` doc
-        // comment.
-        let run_id = serdes_ai::agent::generate_run_id();
-        let ctx = HookRunContext {
-            agent_name: &self.agent_name,
-            run_id: &run_id,
-            model_name: &self.model_name,
-        };
-
-        // Config resolution completes once, before the stream starts;
-        // its failure aborts the start call instead of surfacing
-        // mid-stream.
-        let config = self
-            .hooks
-            .dispatch_run_config(&ctx, RunConfig::default())
-            .await
-            .map_err(|dispatched| {
-                serdes_ai::agent::AgentRunError::Other(anyhow::anyhow!(
-                    "run config hook error: {dispatched}"
-                ))
-            })?;
-
-        let prompt = prepend_section_head(prompt.into(), run_config_head(&config));
-        let inner = match run_options_with_overrides(&self.inner, config.model_settings_overrides) {
-            Some(options) => {
-                self.inner
-                    .run_stream_with_options(prompt, deps, options)
-                    .await?
-            }
-            None => self.inner.run_stream(prompt, deps).await?,
-        };
-        Ok(Box::pin(RunEventStream::new(
-            inner,
-            &self.hooks,
-            &self.agent_name,
-            &self.model_name,
-        )))
-    }
-}
-
-impl HookedAgentRunResult {
-    /// Returns the text output.
-    pub fn output(&self) -> &str {
-        &self.content
-    }
-
-    /// Consumes self and returns the owned text output.
-    pub fn into_output(self) -> String {
-        self.content
-    }
-
-    fn from_run_output(output: RunOutput) -> Self {
-        Self {
-            content: output.content,
-        }
     }
 }
 
@@ -608,7 +313,18 @@ impl<C> TaskBuildContext<C>
 where
     C: CredentialLookup + Send + Sync + 'static,
 {
-    /// Creates a new task build context for testing.
+    /// Creates a test context without a sandbox or model override.
+    ///
+    /// # Arguments
+    ///
+    /// - `runtime`: Agent catalog, defaults and hooks for the test.
+    /// - `model_catalog`: Providers and models available to the agents.
+    /// - `credentials`: Lookup for provider credentials.
+    /// - `workspace_root`: Directory exposed to tools.
+    ///
+    /// # Returns
+    ///
+    /// A context shared by the test agent and its delegated tasks.
     pub fn new_for_test(
         runtime: Arc<AgentRuntime>,
         model_catalog: Arc<ModelCatalog>,
@@ -630,52 +346,6 @@ where
     }
 }
 
-impl<'a> RunExecutor for SerdesRunExecutor<'a> {
-    fn execute<'b>(&'b self, _ctx: &'b HookRunContext<'b>, config: RunConfig) -> RunHookFuture<'b> {
-        let agent = self.agent;
-
-        // Config sections render textually before the prompt: system
-        // prompt first, then preamble messages in configured order,
-        // then the original prompt.
-        let prompt = match run_config_head(&config) {
-            Some(head) => format!("{head}{SECTION_SEPARATOR}{}", self.prompt),
-            None => self.prompt.clone(),
-        };
-
-        let error = Arc::clone(&self.error);
-        let run_options = run_options_with_overrides(agent, config.model_settings_overrides);
-        #[allow(clippy::let_unit_value)]
-        let deps = self.deps;
-        #[allow(clippy::unit_arg)]
-        Box::pin(async move {
-            let result = if let Some(options) = run_options {
-                agent.run_with_options(prompt, deps, options).await
-            } else {
-                agent.run(prompt, deps).await
-            };
-            let response = match result {
-                Ok(response) => response,
-                Err(err) => {
-                    // Hooks see the `ToolError` projection; the original is
-                    // restored after dispatch when it propagates untouched.
-                    let projection = run_error_projection(&err);
-                    *error.lock().expect("run error slot should not be poisoned") = Some(err);
-                    return Err(projection);
-                }
-            };
-            let usage = RunUsage {
-                prompt_tokens: response.usage.request_tokens,
-                completion_tokens: response.usage.response_tokens,
-            };
-            Ok(RunOutput {
-                content: response.output,
-                reason: EndReason::Completed,
-                usage,
-            })
-        })
-    }
-}
-
 /// Builds one runnable agent using the shared build context.
 ///
 /// # Arguments
@@ -685,25 +355,12 @@ impl<'a> RunExecutor for SerdesRunExecutor<'a> {
 /// - `current_depth`: Current Task delegation depth (0 for top-level calls).
 ///
 /// # Returns
-/// - `Ok(`[`HookedAgent`]`)`: A fully constructed agent ready to run.
+///
+/// An agent whose delegation options reflect `current_depth`.
 ///
 /// # Errors
-/// - Returns [`AgentBuildError::UnknownAgent`] when `name` is not in the
-///   runtime catalog.
-/// - Returns [`AgentBuildError::ModelResolution`] when model configuration
-///   resolution or validation fails.
-/// - Returns [`AgentBuildError::ModelInit`] when the SerdesAI model fails to
-///   initialise.
-/// - Returns [`AgentBuildError::ToolSettingsValidation`] when tool settings
-///   validation fails during the build.
-/// - Returns [`AgentBuildError::UnsupportedToolKind`] when the runtime
-///   contains a tool kind this adapter cannot materialise.
-/// - Returns [`AgentBuildError::UnknownCustomTool`] when a custom tool entry
-///   names a tool absent from the custom-tool registry.
-/// - Returns [`AgentBuildError::CustomToolNameMismatch`] when a custom
-///   tool's name does not match its catalog entry name.
-/// - Returns [`AgentBuildError::CustomToolCreateFailed`] when a custom-tool
-///   factory cannot create its portable tool object.
+///
+/// The same catalog, model and tool errors as [`AgentBuildContext::build`].
 pub(crate) fn build_agent<C>(
     context: Arc<TaskBuildContext<C>>,
     name: &str,
@@ -757,158 +414,6 @@ where
     Ok(HookedAgent::new(agent, hooks, name.to_string(), model_name))
 }
 
-/// Prepends a config-injected head (from [`run_config_head`]) to a
-/// `run_stream` prompt as its own leading text part, so the original
-/// prompt content follows it unchanged.
-///
-/// The head goes in as a separate part because stream prompts carry full
-/// [`UserContent`]: a text prompt becomes two parts, head first, and a
-/// multi-part prompt keeps its parts with the head inserted at index zero, so
-/// image and other parts survive.
-///
-/// A `None` head returns the prompt unchanged.
-fn prepend_section_head(prompt: UserContent, head: Option<String>) -> UserContent {
-    let Some(head) = head else {
-        return prompt;
-    };
-    let head_part = UserContentPart::text(format!("{head}{SECTION_SEPARATOR}"));
-    match prompt {
-        UserContent::Text(text) => UserContent::Parts(vec![head_part, UserContentPart::text(text)]),
-        UserContent::Parts(mut parts) => {
-            parts.insert(0, head_part);
-            UserContent::Parts(parts)
-        }
-    }
-}
-
-/// Recovers the failure from a failed run dispatch.
-///
-/// Restores the captured inner-agent [`AgentRunError`] when the hook chain
-/// propagated its projection untouched.
-///
-/// Any other dispatched error reached the caller through a hook returning or
-/// substituting its own error, so it is labeled as hook-origin.
-///
-/// With no run hooks registered, only the run-config chain can have produced
-/// the error, so it carries the config-hook label; otherwise the run-hook label
-/// applies.
-///
-/// [`AgentRunError`]: serdes_ai::agent::AgentRunError
-fn restore_run_error(
-    dispatched: reloaded_code_core::ToolError,
-    captured: &Mutex<Option<serdes_ai::agent::AgentRunError>>,
-    run_hooks_registered: bool,
-) -> serdes_ai::agent::AgentRunError {
-    let captured = captured
-        .lock()
-        .expect("run error slot should not be poisoned")
-        .take();
-    match captured {
-        Some(inner) if run_error_projection(&inner).to_string() == dispatched.to_string() => inner,
-        _ if run_hooks_registered => {
-            serdes_ai::agent::AgentRunError::Other(anyhow::anyhow!("run hook error: {dispatched}"))
-        }
-        _ => serdes_ai::agent::AgentRunError::Other(anyhow::anyhow!(
-            "run config hook error: {dispatched}"
-        )),
-    }
-}
-
-/// Deterministic [`ToolError`] projection of an inner-agent run failure that
-/// the run hook chain carries. The dispatch site recognizes an untouched
-/// projection and restores the original [`AgentRunError`] afterward.
-///
-/// [`ToolError`]: reloaded_code_core::ToolError
-/// [`AgentRunError`]: serdes_ai::agent::AgentRunError
-fn run_error_projection(err: &serdes_ai::agent::AgentRunError) -> reloaded_code_core::ToolError {
-    reloaded_code_core::ToolError::Execution(err.to_string())
-}
-
-/// Builds the leading text placed in front of the user's prompt when a
-/// run config injects a system prompt or preamble messages.
-///
-/// The head starts with the system prompt, then preamble messages in
-/// configured order, tagged `[System]` or `[User]` by role. A blank
-/// line separates consecutive sections.
-///
-/// Returns `None` when the config injects nothing, leaving the prompt
-/// unchanged. [`SerdesRunExecutor::execute`] and
-/// [`HookedAgent::run_stream`] share this builder, so both run paths
-/// prepend the same head bytes.
-fn run_config_head(config: &RunConfig) -> Option<String> {
-    let section_count =
-        config.preamble_messages.len() + usize::from(config.system_prompt.is_some());
-    if section_count == 0 {
-        return None;
-    }
-    // Capacity: every section's content plus the longest role prefix and
-    // one blank-line separator per section; a slight overestimate is
-    // harmless.
-    let estimated_len = (PREAMBLE_SYSTEM_PREFIX.len() + SECTION_SEPARATOR.len()) * section_count
-        + config.system_prompt.as_ref().map_or(0, String::len)
-        + config
-            .preamble_messages
-            .iter()
-            .map(|message| message.content.len())
-            .sum::<usize>();
-    let mut head = String::with_capacity(estimated_len);
-    let mut first_section = true;
-    if let Some(system_prompt) = &config.system_prompt {
-        head.push_str(system_prompt);
-        first_section = false;
-    }
-    for message in &config.preamble_messages {
-        // One blank line between every section pair, whatever the
-        // section content, so empty sections keep their separator and
-        // the rendered bytes stay stable.
-        if !first_section {
-            head.push_str(SECTION_SEPARATOR);
-        }
-        first_section = false;
-        let prefix = match message.role {
-            PreambleRole::System => PREAMBLE_SYSTEM_PREFIX,
-            PreambleRole::User => PREAMBLE_USER_PREFIX,
-        };
-        head.push_str(prefix);
-        head.push_str(&message.content);
-    }
-    Some(head)
-}
-
-/// Builds per-run [`RunOptions`] that merge [`ModelSettingsOverrides`] over
-/// the agent's configured settings.
-///
-/// Returns `None` when no override field is set, so those runs keep the plain
-/// [`Agent::run`] behavior.
-///
-/// An overridden field replaces only that field; all others keep the agent's
-/// values, because a provided `RunOptions::model_settings` replaces the agent's
-/// settings wholesale.
-///
-/// Every [`ModelSettingsOverrides`] field is bound explicitly (no rest
-/// pattern), so adding a field fails compilation here.
-///
-/// Extend this function to apply the new field or reject it with
-/// [`ToolError::validation_for`][reloaded_code_core::ToolError::validation_for]
-/// naming `model_settings_overrides`.
-fn run_options_with_overrides(
-    agent: &Agent<(), String>,
-    overrides: Option<ModelSettingsOverrides>,
-) -> Option<RunOptions> {
-    let ModelSettingsOverrides { temperature, top_p } = overrides?;
-    if temperature.is_none() && top_p.is_none() {
-        return None;
-    }
-    let mut settings = agent.model_settings().clone();
-    if let Some(temperature) = temperature {
-        settings.temperature = Some(f64::from(temperature));
-    }
-    if let Some(top_p) = top_p {
-        settings.top_p = Some(f64::from(top_p));
-    }
-    Some(RunOptions::default().model_settings(settings))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -919,8 +424,9 @@ mod tests {
     use reloaded_code_agents::{AgentCatalog, AgentDefaults, AgentMode, AgentRuntimeBuilder};
     use reloaded_code_core::ToolOutput;
     use reloaded_code_core::hooks::{
-        ModelSettingsOverrides, PreambleMessage, PreambleRole, RunConfigHook, RunConfigHookFuture,
-        RunHook, RunOriginal, ToolCallContext, ToolHook, ToolHookFuture, ToolOriginal, ToolRequest,
+        HookRunContext, HookSet, ModelSettingsOverrides, PreambleMessage, PreambleRole, RunConfig,
+        RunConfigHook, RunConfigHookFuture, RunHook, RunHookFuture, RunOriginal, ToolCallContext,
+        ToolHook, ToolHookFuture, ToolOriginal, ToolRequest,
     };
     use reloaded_code_core::permissions::{ExpandError, PermissionAction};
     use reloaded_code_core::tool_metadata::{
@@ -1109,10 +615,8 @@ mod tests {
     /// The shared hook instance fires for every tool call of the run, so the
     /// set of read files lives behind interior mutability.
     ///
-    /// Reads record their target keyed by `(run_id, path)` so authorization
-    /// cannot leak across runs; writes to never-read targets get an explanatory
-    /// result without calling `original`, which is what short-circuits the real
-    /// tool.
+    /// Key reads by `(run_id, path)` so one run cannot authorize another.
+    /// For unread paths, explain the denial without calling `original`.
     struct ReadBeforeWriteHook {
         read_files: Mutex<HashSet<(String, PathBuf)>>,
     }
@@ -1292,9 +796,10 @@ mod tests {
         }
     }
 
-    /// Builds a hooked agent with agent-level settings temperature 0.3 and
-    /// top_p 0.8, running a model that records the [`ModelSettings`] of every
-    /// request and echoes the last user prompt.
+    /// Builds an agent that records each request's [`ModelSettings`] and
+    /// echoes the last user prompt.
+    ///
+    /// The agent starts with temperature 0.3 and `top_p` 0.8.
     fn hooked_agent_with_settings_capture(
         hooks: HookSet,
     ) -> (HookedAgent, Arc<Mutex<Vec<ModelSettings>>>) {
@@ -1493,9 +998,7 @@ mod tests {
 
     #[tokio::test]
     async fn run_applies_config_hooks_when_no_run_hooks_are_registered() {
-        // A config-hooks-only registration leaves the run-hook chain
-        // empty, so the dispatch gate must still route through the hook
-        // machinery instead of taking the direct fast path.
+        // Configuration hooks must run even when there are no run hooks.
         let fires = Arc::new(Mutex::new(Vec::new()));
         let (hooked, _captured) = hooked_agent_with_settings_capture(
             HookSet::builder()
@@ -1788,9 +1291,8 @@ mod tests {
 
     #[tokio::test]
     async fn run_failure_is_labeled_hook_error_when_hook_substitutes_its_own_error() {
-        // The hook calls `original`, sees the model failure, then returns a
-        // different error: the inner failure was observed but replaced, so
-        // the surfaced failure is hook-origin, not the inner one.
+        // The hook replaces the model failure, so the caller should see a
+        // hook error rather than the original failure.
         let hooks = HookSet::builder().run_hook(SubstitutingRunHook).build();
 
         let runtime = AgentRuntimeBuilder::new()
