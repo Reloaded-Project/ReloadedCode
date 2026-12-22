@@ -94,7 +94,8 @@ impl Builder {
     /// - mounts the host root read-only
     /// - overlays tmpfs on `/home`; masks `/etc/shadow` with an empty file
     /// - uses a synthetic home at `/home/sandbox`
-    /// - clears the inherited env and sets a cleaned `PATH`, `HOME`, `TMPDIR`, and `XDG_*`
+    /// - clears inherited variables and sets a filtered `PATH`, `HOME`,
+    ///   `TMPDIR`, and `XDG_*` paths
     /// - keeps network enabled
     /// - bind-mounts the `host_tmp` directory at `/tmp`
     ///
@@ -145,7 +146,7 @@ impl Builder {
     }
 }
 
-/// Builds a filtered `PATH` string from the host environment for the given [`Preset`].
+/// Filters the host `PATH` for the given [`Preset`].
 ///
 /// Each host entry is checked with [`path_entry_allowed`]; entries that fail the
 /// check, are empty, or are duplicates are dropped. Falls back to
@@ -166,14 +167,17 @@ fn inherited_path(preset: Preset) -> String {
         if !path_entry_allowed(preset, &entry) {
             continue;
         }
+
         let value = entry.to_string_lossy();
         if value.is_empty() {
             continue;
         }
+
         let value = value.into_owned();
         if !seen.insert(value.clone()) {
             continue;
         }
+
         entries.push(value);
     }
 
@@ -206,7 +210,7 @@ fn path_entry_allowed(preset: Preset, entry: &Path) -> bool {
 
 /// Collects compatibility symlinks for [`Preset::PublicBot`].
 ///
-/// On hosts without a merged `/usr`, `/bin`, `/lib` and `/sbin` may need compatibility links.
+/// Some hosts need links from `/bin`, `/lib`, or `/sbin` into `/usr`.
 /// Add each link only if its path is absent and its target directory exists.
 fn public_bot_compat_symlinks() -> Arc<[Symlink]> {
     let mut symlinks = Vec::with_capacity(3);
@@ -219,6 +223,7 @@ fn public_bot_compat_symlinks() -> Arc<[Symlink]> {
             symlinks.push(Symlink::new(target, Path::new(link_path)));
         }
     }
+
     symlinks.into()
 }
 
@@ -234,6 +239,7 @@ fn public_bot_read_only_mounts() -> Arc<[Box<Path>]> {
             mounts.push(path.into_boxed_path());
         }
     }
+
     mounts.into()
 }
 

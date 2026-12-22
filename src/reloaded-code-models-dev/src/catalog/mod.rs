@@ -4,6 +4,11 @@
 //! - Try online sync first using conditional HTTP (`If-None-Match`)
 //! - Reuse cache on `304 Not Modified`
 //! - Fall back to cached data if the network path fails
+//!
+//! ## Re-exports
+//!
+//! - [`CatalogLoadResult`] pairs a loaded catalog with its source.
+//! - [`CatalogLoadSource`] distinguishes downloads, cache hits and fallbacks.
 
 use crate::cache::shared_cache_path;
 use crate::error::CatalogError;
@@ -44,7 +49,7 @@ impl ModelsDevCatalog {
     ///
     /// # Examples
     ///
-    /// ```
+    /// ```rust
     /// use reloaded_code_models_dev::ModelsDevCatalog;
     ///
     /// # #[cfg(feature = "tokio")]
@@ -70,7 +75,8 @@ impl ModelsDevCatalog {
     /// ```
     ///
     /// # Errors
-    /// [`CatalogError`] if [`shared_cache_path`] cannot select a file or [`Self::load_at`] fails.
+    ///
+    /// [`CatalogError`] if [`shared_cache_path`] or [`Self::load_at`] fails.
     #[maybe_async::maybe_async]
     pub async fn load() -> Result<CatalogLoadResult, CatalogError> {
         let path = shared_cache_path()?;
@@ -85,10 +91,9 @@ impl ModelsDevCatalog {
     /// - Custom deployment scenarios
     /// - Isolated cache locations
     ///
-    /// # Parameters
+    /// # Arguments
     ///
-    /// * `path` - The path to the cache file. Parent directories will be
-    ///   created if they don't exist.
+    /// - `path`: cache file path. The writer creates missing parent directories.
     ///
     /// # Returns
     ///
@@ -97,7 +102,7 @@ impl ModelsDevCatalog {
     ///
     /// # Examples
     ///
-    /// ```
+    /// ```rust
     /// use reloaded_code_models_dev::ModelsDevCatalog;
     ///
     /// # #[cfg(feature = "tokio")]
@@ -122,9 +127,13 @@ impl ModelsDevCatalog {
     /// ```
     ///
     /// # Errors
-    /// [`CatalogError`] if the cache cannot be read or decoded when needed.
-    /// Also fails on invalid downloads, unexpected HTTP status or catalog construction errors.
-    /// A failed request or transient status falls back to a usable cache.
+    ///
+    /// [`CatalogError`] if the download is invalid, the server returns an
+    /// unexpected status, or the catalog cannot be built.
+    ///
+    /// A `304` response requires a readable, valid cache.
+    /// Request failures, body read failures, `429` and `5xx` responses also
+    /// require a usable cache to succeed.
     ///
     /// [`load`]: Self::load
     #[maybe_async::maybe_async]
@@ -151,6 +160,7 @@ mod tests {
             unsafe {
                 std::env::set_var(CACHE_PATH_ENV_VAR, value);
             }
+
             Self { previous }
         }
     }

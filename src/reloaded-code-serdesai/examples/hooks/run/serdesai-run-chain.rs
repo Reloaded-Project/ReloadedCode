@@ -1,7 +1,7 @@
 //! Multiple `RunHook`s with a real SerdesAI agent and mock model.
 //!
 //! Registers two hooks via `AgentRuntimeBuilder::hooks()` and demonstrates
-//! the expected nesting order: A-before -> B-before -> Executor -> B-after -> A-after.
+//! the nesting order: A-before -> B-before -> Executor -> B-after -> A-after.
 //!
 //! Expected output:
 //!   [FirstHook] before

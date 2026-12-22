@@ -9,9 +9,10 @@ use reloaded_code_agents::{
 };
 use reloaded_code_core::models::ModelCatalog;
 
-/// Resolves the effective runtime model for an agent and validates it against the catalog.
+/// Resolves the agent's model and checks it against the catalog.
 ///
-/// Returns an error if the model is missing, malformed, or not found in the catalog.
+/// # Errors
+/// The model selection is missing, malformed, or absent from the catalog.
 #[inline]
 pub(super) fn resolve_model(
     catalog: &ModelCatalog,
@@ -114,6 +115,7 @@ mod tests {
                 model_info(128_000, 16_384),
             )],
         );
+
         // Agent uses default model, no override
         let defaults = AgentDefaults::with_model("openrouter/openai/gpt-4.1-mini");
         let agent = config_with_model("planner", None);
@@ -142,6 +144,7 @@ mod tests {
         // Agent requests a model that doesn't exist in catalog
         let defaults = AgentDefaults::default();
         let agent = config_with_model("planner", Some("openai/gpt-4.1-mini"));
+
         // Should return unknown model error with details
         let err = resolve_model(&catalog, &defaults, &agent).expect_err("should fail");
 

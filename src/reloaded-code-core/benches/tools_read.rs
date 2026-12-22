@@ -56,7 +56,7 @@ struct TestFile {
     line_count: usize,
 }
 
-/// Benchmarks `read_file` across file sizes, offsets, line endings, and line-number modes.
+/// Varies file size, offset, line endings, and line numbers for `read_file`.
 fn bench_read_file(c: &mut Criterion) {
     let mut group = c.benchmark_group("read_file");
 
@@ -140,6 +140,7 @@ fn bench_read_file(c: &mut Criterion) {
         } else {
             settings_ln.clone()
         };
+
         let settings_for_case_no_ln = if case.name == "offset_read" {
             settings_offset_no_ln.clone()
         } else {

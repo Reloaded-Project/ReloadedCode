@@ -2,9 +2,8 @@
 //!
 //! - Turn 1: real `read` of `service.env`.
 //! - Turn 2: `write` to `draft.md`, never read.
-//! - Hook tracks read files per run in a `Mutex` set keyed by
-//!   `(run_id, path)`; denies unseen writes without calling
-//!   [`ToolOriginal`], so the file never lands on disk.
+//! - The hook tracks reads by `(run_id, path)`.
+//!   It skips [`ToolOriginal`] for unread files, so `draft.md` stays absent.
 //! - Paths compared raw; real deployments would canonicalize.
 //! - Permission rules cannot depend on earlier calls; stateful hooks can.
 //!
@@ -26,7 +25,10 @@
 //! ```
 //!
 //! Run with:
-//!   cargo run --example serdesai-tool-block -p reloaded-code-serdesai --features mock
+//! ```sh
+//! cargo run --example serdesai-tool-block \
+//!     -p reloaded-code-serdesai --features mock
+//! ```
 
 use reloaded_code_agents::AgentCatalog;
 use reloaded_code_core::{
@@ -47,10 +49,8 @@ const READ_SOURCE: &str = "service.env";
 const WRITE_TARGET: &str = "draft.md";
 
 struct ReadBeforeWrite {
-    /// Files each run has read, keyed by `(run_id, path)` so a read in one
-    /// run cannot authorize a write in another. Interior mutability because
-    /// the shared hook instance fires for every tool call, `read` and
-    /// `write` alike.
+    /// The shared hook keys reads by `(run_id, path)` so a read in one run
+    /// cannot authorize a write in another.
     read_files: Mutex<HashSet<(String, PathBuf)>>,
 }
 
@@ -88,10 +88,12 @@ impl ToolHook for ReadBeforeWrite {
                     if was_read {
                         return original.call(ctx, req).await;
                     }
+
                     println!(
                         "[ReadBeforeWrite] denying write to never-read file: {}",
                         path.display()
                     );
+
                     // Skipping `original` is what blocks the call: the real
                     // `write` sits behind it and is never reached.
                     println!("[ReadBeforeWrite] the real write was not executed");

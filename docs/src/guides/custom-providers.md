@@ -28,8 +28,8 @@ When using the defaults, later files override earlier ones per provider key:
 When using the defaults, you can have zero, one, or both files present.
 If neither exists, only the models.dev catalog is used (no custom providers).
 
-[`default_config_paths()`][default_config_paths] is also available to resolve the conventional
-paths without loading them.
+Use [`default_config_paths()`][default_config_paths] to find the default
+paths without loading the files.
 
 ## YAML format
 
@@ -153,9 +153,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## Merge Behaviour
 
-When multiple config sources define the same provider key, the **later**
-source completely replaces the earlier entry. There is no deep merge of
-model maps - the entire provider entry is replaced.
+If two sources define the same provider key, the **later** entry replaces
+the earlier one, including its entire model map.
 
 ```yaml
 # File 1: ~/.config/reloaded-code/providers.yaml

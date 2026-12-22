@@ -6,22 +6,21 @@ pub const ESTIMATED_CHARS_PER_LINE: usize = 64;
 pub const MIN_LIMIT: usize = 1;
 /// Minimum characters per output line when using `...` truncation.
 pub const MIN_LINE_LENGTH: usize = TRUNCATION_ELLIPSIS.len() + 1;
-/// Minimum value for timeout fields in milliseconds (e.g., bash.timeout_ms, webfetch.timeout_ms).
+/// Minimum timeout in milliseconds for Bash and web fetch requests.
 pub const MIN_TIMEOUT_MS: u32 = 1000;
 /// Suffix added to truncated lines.
 pub(crate) const TRUNCATION_ELLIPSIS: &str = "...";
 
 /// Appends `n` right-aligned with leading spaces to fill `width` characters.
-/// E.g. `push_padded_usize(buf, 5, 4)` appends `"   5"`.
+/// For example, `push_padded_usize(buf, 5, 4)` appends `"   5"`.
 ///
 /// When `width` equals the digit count of `n`, this appends just the digits
 /// (no padding), equivalent to a plain integer-to-string conversion.
 ///
 /// # Safety (caller contract)
 ///
-/// `width` must be >= the number of digits in `n`. This is guaranteed by
-/// construction: callers compute `width` from the maximum line number or
-/// from the number's own digit count.
+/// `width` must fit all digits of `n` and be at most 20.
+/// Callers use the digit count of `n` or the maximum line number.
 #[inline]
 pub(crate) fn push_padded_usize(output: &mut String, n: usize, width: usize) {
     debug_assert!(width <= 20, "width exceeds stack buffer");
@@ -38,6 +37,7 @@ pub(crate) fn push_padded_usize(output: &mut String, n: usize, width: usize) {
             m /= 10;
         }
     }
+
     // `width >= digit_count(n)` by contract, so `20 - width <= pos`.
     // buf[20-width..pos] is already spaces; buf[pos..20] has digits.
     let start = 20 - width;
@@ -72,6 +72,7 @@ pub(crate) fn truncate_line_with_ellipsis(line: &str, max_chars: usize) -> (&str
         let Some((keep_byte, _)) = line.char_indices().nth(max_chars) else {
             return (line, false);
         };
+
         return (&line[..keep_byte], true);
     }
 

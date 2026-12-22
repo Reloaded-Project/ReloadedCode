@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 ///
 /// # Example
 ///
-/// ```
+/// ```rust
 /// use reloaded_code_core::path::{PathResolver, AbsolutePathResolver};
 ///
 /// let resolver = AbsolutePathResolver;
@@ -44,6 +44,7 @@ impl PathResolver for AbsolutePathResolver {
                 path.display()
             )));
         }
+
         Ok(path)
     }
 }
@@ -106,14 +107,17 @@ mod tests {
     #[test]
     fn is_path_allowed_always_true() {
         let resolver = AbsolutePathResolver;
+
         // resolve succeeds for absolute paths
         let ok_path = if cfg!(windows) {
             "C:\\Users\\file.txt"
         } else {
             "/home/user/file.txt"
         };
+
         let resolved = resolver.resolve(ok_path).unwrap();
         assert!(resolver.is_path_allowed(&resolved));
+
         // is_path_allowed returns true even for paths that resolve() would reject
         assert!(resolver.is_path_allowed(Path::new("relative/path")));
     }

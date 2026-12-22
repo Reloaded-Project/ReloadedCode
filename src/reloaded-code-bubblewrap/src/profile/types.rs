@@ -19,7 +19,8 @@ use std::sync::Arc;
 ///
 /// Build this with [`crate::profile::Builder::build`].
 ///
-/// Building validates paths, locates `bwrap` and the shell, and prepares the fixed arguments.
+/// The builder checks paths, finds `bwrap` and a shell, and prepares the
+/// arguments shared by all commands.
 /// [`crate::wrap::wrap_command`] maps the working directory and adds the command.
 ///
 /// [`crate::profile::Builder::build`]: crate::profile::Builder::build
@@ -79,7 +80,7 @@ pub struct EnvVar {
 ///
 /// # Validation
 /// - The source must be an absolute regular file on the host.
-/// - The destination must stay under the mounted synthetic home, workspace, or cache root.
+/// - Keep the destination under the synthetic home, workspace, or mounted cache.
 /// - Directory mounts, sockets, and agent forwarding are not allowed.
 ///
 /// Make sure the destination parent directory exists before launch.
@@ -91,7 +92,7 @@ pub struct FileMount {
 
 /// One read-only file overlay inside the sandbox.
 ///
-/// Mounts a host file read-only at any absolute sandbox path, such as `/etc/hostname`.
+/// Mounts a host file at any absolute sandbox path, such as `/etc/hostname`.
 /// Unlike [`FileMount`], the destination can lie outside mounted prefixes.
 ///
 /// # Validation
@@ -180,9 +181,7 @@ impl Profile {
         Builder::trusted_maintenance(workspace, synthetic_home, cache_root, host_tmp).build()
     }
 
-    /// Returns the preset used to create this profile, if any.
-    ///
-    /// Returns `None` if the profile was built without a preset.
+    /// Returns the original preset, or [`None`] for [`crate::profile::Builder::new`].
     pub fn preset(&self) -> Option<Preset> {
         self.preset
     }
@@ -192,7 +191,7 @@ impl Profile {
         &self.workspace
     }
 
-    /// Returns the workspace path inside the sandbox.
+    /// Returns the sandbox workspace path, the default working directory for commands.
     pub fn workspace_dest(&self) -> &Path {
         &self.workspace_dest
     }
@@ -207,7 +206,7 @@ impl Profile {
         &self.synthetic_home_dest
     }
 
-    /// Returns the host cache root path.
+    /// Returns the host cache path even when [`Self::mount_cache_root`] is `false`.
     pub fn cache_root(&self) -> &Path {
         &self.cache_root
     }
@@ -227,12 +226,12 @@ impl Profile {
         &self.compat_symlinks
     }
 
-    /// Returns the read-only mounts as a slice.
+    /// Returns the configured read-only paths even when the sandbox mounts `/`.
     pub fn read_only_mounts(&self) -> &[Box<Path>] {
         &self.read_only_mounts
     }
 
-    /// Returns the read-write mounts as a slice.
+    /// Returns host paths mounted read-write at the same paths inside the sandbox.
     pub fn read_write_mounts(&self) -> &[Box<Path>] {
         &self.read_write_mounts
     }
@@ -242,16 +241,12 @@ impl Profile {
         &self.tmpfs_overlays
     }
 
-    /// Returns the file overlays as a slice.
-    ///
-    /// Each overlay replaces a sandbox file with a read-only bind-mount of a
-    /// host file, effectively masking the original content.
+    /// Returns the host files and the sandbox paths they mask.
     pub fn file_overlays(&self) -> &[FileOverlay] {
         &self.file_overlays
     }
 
-    /// Returns the credential file mounts as a slice.
-    ///
+    /// Returns read-only credential mounts and their sandbox destinations.
     /// Make sure destination parent directories exist before launch.
     pub fn credential_file_mounts(&self) -> &[FileMount] {
         &self.credential_file_mounts
@@ -272,17 +267,17 @@ impl Profile {
         self.clear_env
     }
 
-    /// Returns the default environment variables as a slice.
+    /// Returns the initial environment before [`Self::extra_env`] overrides it.
     pub fn default_env(&self) -> &[EnvVar] {
         &self.default_env
     }
 
-    /// Returns the extra environment variables as a slice.
+    /// Returns variables that supplement or override [`Self::default_env`].
     pub fn extra_env(&self) -> &[EnvVar] {
         &self.extra_env
     }
 
-    /// Returns the availability state.
+    /// Returns the availability of `bwrap` at build time.
     pub fn availability(&self) -> &Availability {
         &self.availability
     }
@@ -337,9 +332,8 @@ impl Profile {
         )))
     }
 
-    /// Returns true only for exact path matches against prevalidated directories:
-    /// workspace(), synthetic_home(), cache_root() (when mount_cache_root()),
-    /// TmpBacking::BindHost host_dir, and entries in read_only_mounts() and read_write_mounts().
+    /// Checks for an exact match with a host path validated at build time.
+    /// Subdirectories need their own checks.
     #[inline]
     pub(crate) fn is_prevalidated_workdir(&self, workdir: &Path) -> bool {
         workdir == self.workspace()
@@ -386,8 +380,17 @@ impl Availability {
 
     /// Creates an unavailable state with a reason.
     ///
+    /// # Arguments
+    ///
+    /// - `reason`: Explanation to report when a profile needs `bwrap`.
+    ///
+    /// # Returns
+    ///
+    /// [`Self::Unavailable`] with the supplied reason.
+    ///
     /// # Examples
-    /// ```
+    ///
+    /// ```rust
     /// use reloaded_code_bubblewrap::profile::Availability;
     ///
     /// let avail = Availability::unavailable("bwrap not found");
@@ -399,9 +402,11 @@ impl Availability {
         }
     }
 
-    /// Returns the reason when bubblewrap is unavailable.
+    /// Explains why bubblewrap cannot run.
     ///
-    /// Returns `None` for `Unknown` and `Available`.
+    /// # Returns
+    ///
+    /// The failure reason, or [`None`] for [`Self::Unknown`] and [`Self::Available`].
     pub fn reason(&self) -> Option<&str> {
         match self {
             Self::Unavailable { reason } => Some(reason.as_ref()),
@@ -476,12 +481,12 @@ impl FileOverlay {
         }
     }
 
-    /// Returns the host source file path.
+    /// Returns the source file path on the host.
     pub fn source(&self) -> &Path {
         &self.source
     }
 
-    /// Returns the sandbox destination path.
+    /// Returns the destination path inside the sandbox.
     pub fn dest(&self) -> &Path {
         &self.dest
     }
@@ -500,7 +505,7 @@ impl Symlink {
         }
     }
 
-    /// Returns the symlink target.
+    /// Returns the symlink target, which may be relative.
     pub fn target(&self) -> &str {
         &self.target
     }

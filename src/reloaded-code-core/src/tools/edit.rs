@@ -56,12 +56,20 @@ pub struct EditRequest {
 pub struct EditSettings {}
 
 impl EditRequest {
-    /// Parses a raw JSON tool payload into an edit request.
+    /// Parses an edit request.
+    ///
+    /// # Arguments
+    ///
+    /// - `args`: JSON with `file_path`, `old_string`, `new_string` and
+    ///   optional `replace_all`.
+    ///
+    /// # Returns
+    ///
+    /// The request for [`edit_file`] to validate and apply.
     ///
     /// # Errors
-    /// - Returns [`ToolError::Json`] when the JSON payload cannot be deserialized
-    ///   into an [`EditRequest`] (e.g., missing required `file_path`, `old_string`,
-    ///   or `new_string` fields, or invalid field types).
+    ///
+    /// [`ToolError::Json`] if `args` does not match [`EditRequest`].
     pub fn parse(args: Value) -> ToolResult<Self> {
         serde_json::from_value(args).map_err(ToolError::from)
     }
@@ -92,16 +100,20 @@ impl From<EditError> for ToolError {
 
 /// Performs exact string replacement in a file.
 ///
-/// Returns success message with replacement count.
-///
 /// # Arguments
-/// - `resolver`: [`PathResolver`] used to resolve `request.file_path` to a filesystem path.
-/// - `request`: [`EditRequest`] carrying the file path, `old_string`, `new_string`, and
-///   the `replace_all` flag.
-/// - `_settings`: [`EditSettings`] (currently unused).
+///
+/// - `resolver`: resolves `request.file_path` to a filesystem path.
+/// - `request`: file, search text, replacement and `replace_all` flag.
+/// - `_settings`: unused.
+///
+/// # Returns
+///
+/// A message with the number of replacements.
 ///
 /// # Errors
-/// - [`EditError::AmbiguousMatch`] if multiple matches exist and `replace_all` is false.
+///
+/// - [`EditError::AmbiguousMatch`] for multiple matches in single-edit mode,
+///   including overlaps.
 /// - [`EditError::EmptyOldString`] if `old_string` is empty.
 /// - [`EditError::IdenticalStrings`] if the replacement matches `old_string`.
 /// - [`EditError::NotFound`] if the file does not contain `old_string`.

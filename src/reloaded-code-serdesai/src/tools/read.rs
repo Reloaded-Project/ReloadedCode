@@ -4,7 +4,7 @@
 //! prefixed with line numbers and are truncated at a configurable maximum
 //! length.
 //!
-//! Works with [`AbsolutePathResolver`], [`AllowedPathResolver`], or custom resolvers.
+//! Use [`AbsolutePathResolver`], [`AllowedPathResolver`], or a custom resolver.
 //!
 //! # Public API
 //!
@@ -45,14 +45,20 @@ pub struct ReadTool<R: PathResolver + Clone> {
 }
 
 impl<R: PathResolver + Clone> ReadTool<R> {
-    /// Creates a new read tool with the given resolver and default settings.
-    ///
-    /// Uses `limit` of 2000 lines, `max_line_length` of 2000 characters,
-    /// and enables line numbers.
+    /// Creates a file reader.
     ///
     /// # Type Parameters
     ///
-    /// * `R` - A path resolver implementing [`PathResolver`].
+    /// - `R`: A path resolver implementing [`PathResolver`] and [`Clone`].
+    ///
+    /// # Arguments
+    ///
+    /// - `resolver`: resolves and validates the file to read.
+    ///
+    /// # Returns
+    ///
+    /// A reader with line numbers enabled and default limits of 2,000 lines
+    /// and 2,000 characters per line.
     pub fn new(resolver: R) -> Self {
         Self::with_settings(resolver, ReadSettings::new())
     }
@@ -73,9 +79,7 @@ impl<R: PathResolver + Clone> ReadTool<R> {
         }
     }
 
-    /// Returns the path mode for this tool instance.
-    ///
-    /// The path mode comes from the resolver implementation.
+    /// Returns the resolver's [`PathMode`] at tool creation.
     #[must_use]
     pub fn path_mode(&self) -> PathMode {
         self.path_mode

@@ -1,3 +1,5 @@
+//! Builds compact lookup tables for providers and models.
+
 use crate::models::catalog::internal::{
     hash_provider_key, hash_provider_model_key, hash_state_for_seed,
     provider_model_table_entry_hash, provider_table_entry_hash, ModelConfigEntry, PackedEnvRange,
@@ -97,6 +99,7 @@ fn analyze_provider_sources(
 
         let provider_info = &provider.provider;
         let env_count = provider_info.env_vars.len();
+
         // SAFETY: per-provider count must fit the 3-bit count field.
         if env_count > max_env_count {
             return Err(
@@ -191,6 +194,7 @@ fn populate_tables_once(
                 key: format!("{}/{}", provider.provider_key, provider_model.model_key),
             });
         }
+
         insert_provider_model(state, provider.provider_key.as_str(), provider_model)?;
     }
 
@@ -694,6 +698,7 @@ mod tests {
                 provider("https://example.com", &["VAR1"], ProviderType::Azure),
             ));
         }
+
         let mut provider_models = Vec::with_capacity(1);
         provider_models.push(provider_model_source(
             ProviderIdx::new(0),
@@ -730,6 +735,7 @@ mod tests {
                 ),
             ));
         }
+
         providers.push(provider_source(
             "provider_1170",
             provider("https://example.com", &["VAR1"], ProviderType::Azure),

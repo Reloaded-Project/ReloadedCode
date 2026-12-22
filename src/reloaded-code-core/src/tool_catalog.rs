@@ -72,14 +72,27 @@ pub enum ToolCatalogKind {
 }
 
 impl ToolCatalogEntry {
-    /// Creates a tool entry from its name and kind.
+    /// Describes a tool for a framework adapter.
+    ///
+    /// # Arguments
+    ///
+    /// - `name`: name the model uses to call the tool.
+    /// - `kind`: tool implementation the adapter should build.
+    ///
+    /// # Returns
+    ///
+    /// A catalog entry pairing the name with its implementation kind.
     #[must_use]
     pub const fn new(name: &'static str, kind: ToolCatalogKind) -> Self {
         Self { name, kind }
     }
 }
 
-/// Returns the standard tool set.
+/// Copies the standard tool catalog.
+///
+/// # Returns
+///
+/// An owned list of built-in tools in their default order.
 #[must_use]
 pub fn default_tools() -> Vec<ToolCatalogEntry> {
     DEFAULT_TOOLS.to_vec()

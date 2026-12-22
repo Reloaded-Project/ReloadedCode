@@ -1,10 +1,10 @@
 # Tools
 
-!!! tip "reloaded-code provides 10 standard tools that cover the core needs of a coding agent."
+!!! tip "reloaded-code provides 10 standard tools for coding agents."
 
-Every tool has a plain function implementation in [reloaded-code-core]. Adapter
-implementations that integrate those functions with LLM frameworks live in crates
-like [reloaded-code-serdesai].
+Each tool is a plain function in [reloaded-code-core].
+Adapter crates like [reloaded-code-serdesai] connect these functions to LLM
+frameworks.
 
 Jump to [Tool overview] for the tool list, or read on for how
 configuration and permissions work.
@@ -74,9 +74,9 @@ all tools support this:
 For file tools, patterns match against the path as given.
 Absolute paths start with `/` or a drive letter like `C:/`.
 
-Relative paths have no such prefix and are resolved against the **workspace
-root**: the git repository root if one is found, otherwise the current working
-directory.
+Relative paths have no such prefix and start at the **workspace root**.
+This is the Git repository root if available, or the current working directory
+otherwise.
 
 | Pattern | Matches                                                   |
 | ------- | --------------------------------------------------------- |
@@ -491,7 +491,8 @@ See the [API reference] for the full builder API on each settings type.
 
 ## Path resolvers
 
-File tools (`read`, `write`, `edit`, `glob`, `grep`) are generic over a `PathResolver`.  
+File tools (`read`, `write`, `edit`, `glob`, `grep`) are generic over a
+`PathResolver`.
 This controls which paths the tools can access:
 
 | Resolver               | Behaviour                                                 |

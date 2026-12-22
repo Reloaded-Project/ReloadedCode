@@ -25,16 +25,22 @@ pub struct CredentialResolver<const READ_ENV: bool = true> {
 /// Trait for resolving named credentials.
 ///
 /// Implemented by [`CredentialResolver`] regardless of its `READ_ENV` parameter.
-/// Use `&impl CredentialLookup` in function signatures to accept any resolver variant.
+/// Accept `&impl CredentialLookup` to support either resolver variant.
 pub trait CredentialLookup {
     /// Resolves one named credential.
     ///
-    /// Returns `None` when neither overrides nor environment variables provide a non-empty value.
+    /// # Arguments
+    ///
+    /// - `name`: credential name to look up.
+    ///
+    /// # Returns
+    ///
+    /// The first non-empty value, or [`None`] if no source provides one.
     fn resolve(&self, name: &str) -> Option<String>;
 }
 
 impl CredentialResolver {
-    /// Creates a resolver that checks overrides first and then falls back to environment variables.
+    /// Creates a resolver that checks overrides before environment variables.
     #[inline]
     pub fn new() -> Self {
         Self {
@@ -54,7 +60,12 @@ impl CredentialResolver<false> {
 }
 
 impl<const READ_ENV: bool> CredentialResolver<READ_ENV> {
-    /// Stores a value to return when callers resolve `name`.
+    /// Sets or replaces a credential override.
+    ///
+    /// # Arguments
+    ///
+    /// - `name`: credential name to override.
+    /// - `value`: preferred value, or an empty string to allow fallback.
     #[inline]
     pub fn set_override(&mut self, name: impl Into<Box<str>>, value: impl Into<Box<str>>) {
         self.overrides.insert(name.into(), value.into());
@@ -77,7 +88,7 @@ impl<const READ_ENV: bool> CredentialLookup for CredentialResolver<READ_ENV> {
             }
         }
 
-        // Statically resolved: when READ_ENV is false, the compiler eliminates this branch entirely.
+        // The compiler removes this branch when READ_ENV is false.
         if READ_ENV {
             if let Ok(value) = std::env::var(name) {
                 if !value.is_empty() {

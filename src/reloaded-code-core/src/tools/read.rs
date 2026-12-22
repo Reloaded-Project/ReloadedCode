@@ -38,13 +38,7 @@ pub struct ReadRequest {
     pub limit: Option<usize>,
 }
 
-/// Runtime settings applied to read requests.
-///
-/// Controls how many lines a read returns using a two-limit model:
-/// - **Default limit**: line count used when the caller doesn't specify one.
-/// - **Max limit**: hard cap applied regardless of what the caller requests.
-///
-/// Additional settings control per-line truncation and line-number display.
+/// Default and maximum line counts, truncation and numbering for [`read_file`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadSettings {
     default_limit: usize,
@@ -54,12 +48,16 @@ pub struct ReadSettings {
 }
 
 impl ReadRequest {
-    /// Parses a raw JSON tool payload into a read request.
+    /// Parses a file read request.
+    ///
+    /// # Arguments
+    /// - `args`: JSON with `file_path` and optional `offset` and `limit`.
+    ///
+    /// # Returns
+    /// The file path and line range for [`read_file`].
     ///
     /// # Errors
-    /// - Returns [`ToolError::Json`] when the JSON payload cannot be deserialized
-    ///   into a [`ReadRequest`] (e.g., missing required `file_path` field or
-    ///   invalid field types).
+    /// [`ToolError::Json`] if `args` does not match [`ReadRequest`].
     pub fn parse(args: Value) -> ToolResult<Self> {
         serde_json::from_value(args).map_err(ToolError::from)
     }
@@ -77,13 +75,17 @@ impl ReadSettings {
         }
     }
 
-    /// Sets the line count used when the caller doesn't specify one.
+    /// Sets the default line count.
     ///
-    /// The new value must not exceed the current max limit.
+    /// # Arguments
+    /// - `default_limit`: line count for requests that omit `limit`.
+    ///
+    /// # Returns
+    /// Settings with the new default and the same maximum.
     ///
     /// # Errors
-    /// - Returns an error when `default_limit` is below [`MIN_LIMIT`] or
-    ///   exceeds the current max limit.
+    /// [`ToolError::Validation`] if the default falls below [`MIN_LIMIT`]
+    /// or exceeds the maximum.
     ///
     /// [`MIN_LIMIT`]: crate::util::MIN_LIMIT
     pub fn with_default_limit(self, default_limit: usize) -> ToolResult<Self> {
@@ -91,14 +93,17 @@ impl ReadSettings {
         self.with_limits(default_limit, max_limit)
     }
 
-    /// Sets the hard cap on lines returned regardless of what the caller
-    /// requests.
+    /// Limits the number of lines per read.
     ///
-    /// The new value must be at least as large as the current default limit.
+    /// # Arguments
+    /// - `max_limit`: maximum line count, even for larger requests.
+    ///
+    /// # Returns
+    /// Settings with the new maximum and the same default.
     ///
     /// # Errors
-    /// - Returns an error when `max_limit` is below [`MIN_LIMIT`] or below
-    ///   the current default limit.
+    /// [`ToolError::Validation`] if the maximum falls below [`MIN_LIMIT`]
+    /// or the default line count.
     ///
     /// [`MIN_LIMIT`]: crate::util::MIN_LIMIT
     pub fn with_max_limit(self, max_limit: usize) -> ToolResult<Self> {
@@ -106,20 +111,18 @@ impl ReadSettings {
         self.with_limits(default_limit, max_limit)
     }
 
-    /// Sets the default and maximum line count for read operations in one
-    /// validated step.
-    ///
-    /// The default limit is used when the caller doesn't specify a line count;
-    /// the max limit caps any explicitly requested count. Both limits must be
-    /// at least [`MIN_LIMIT`], and `default_limit` must not exceed `max_limit`.
+    /// Sets both line count limits together.
     ///
     /// # Arguments
-    /// - `default_limit`: Line count used when the request omits `limit`.
-    /// - `max_limit`: Upper bound on lines returned regardless of the request.
+    /// - `default_limit`: line count for requests that omit `limit`.
+    /// - `max_limit`: maximum line count, even for larger requests.
+    ///
+    /// # Returns
+    /// Settings with both limits updated and formatting unchanged.
     ///
     /// # Errors
-    /// - Returns an error when either limit is below [`MIN_LIMIT`] or
-    ///   `default_limit > max_limit`.
+    /// [`ToolError::Validation`] if either limit falls below [`MIN_LIMIT`]
+    /// or the default exceeds the maximum.
     ///
     /// [`MIN_LIMIT`]: crate::util::MIN_LIMIT
     pub fn with_limits(mut self, default_limit: usize, max_limit: usize) -> ToolResult<Self> {
@@ -131,9 +134,14 @@ impl ReadSettings {
 
     /// Updates the per-line truncation length.
     ///
+    /// # Arguments
+    /// - `max_line_length`: character limit excluding the line number.
+    ///
+    /// # Returns
+    /// Settings with the new length limit and unchanged line counts.
+    ///
     /// # Errors
-    /// - Returns an error when `max_line_length` is below
-    ///   [`MIN_LINE_LENGTH`].
+    /// [`ToolError::Validation`] if the limit is below [`MIN_LINE_LENGTH`].
     ///
     /// [`MIN_LINE_LENGTH`]: crate::util::MIN_LINE_LENGTH
     pub fn with_max_line_length(mut self, max_line_length: usize) -> ToolResult<Self> {
@@ -198,25 +206,22 @@ impl Default for ReadSettings {
     }
 }
 
-/// Reads a range of lines from a file using buffered, streaming I/O with
-/// SIMD-accelerated newline scanning.
-///
-/// Reading starts at the one-based `offset`.
-/// Lines can include a `{number}: ` prefix and are truncated at `max_line_length`.
+/// Reads a range of lines from a file.
 ///
 /// # Arguments
-/// - `resolver`: [`PathResolver`] used to resolve `request.file_path` to a filesystem path.
-/// - `request`: [`ReadRequest`] carrying the file path, 1-indexed offset, and optional line limit.
-/// - `settings`: [`ReadSettings`] controlling line numbers and max line length.
+/// - `resolver`: resolves `request.file_path` to a filesystem path.
+/// - `request`: path, one-based starting line and optional line count.
+/// - `settings`: line count limits, numbering and truncation length.
 ///
 /// # Returns
-/// - [`ToolOutput`] containing the requested line range, each line optionally
-///   prefixed with a line number and truncated to `max_line_length`.
+/// [`ToolOutput`] with the selected lines, optionally numbered.
+/// An ellipsis marks each shortened line.
 ///
 /// # Errors
-/// - Returns [`ToolError::OutOfBounds`] when `offset` is `0` or exceeds the file's line count.
-/// - Returns [`ToolError::validation_for`] when `limit` resolves to `0`.
-/// - Returns an I/O error when the file cannot be opened or read.
+/// - [`ToolError::OutOfBounds`] if `offset` is zero or past the last line.
+/// - [`ToolError::Validation`] if the line limit is zero.
+/// - The resolver's error if it rejects the path.
+/// - I/O errors if opening or reading the file fails.
 #[maybe_async::maybe_async]
 pub async fn read_file<R: PathResolver>(
     resolver: &R,
@@ -283,9 +288,7 @@ async fn skip_to_line(reader: &mut BufFile, offset: usize) -> ToolResult<()> {
         for pos in memchr_iter(b'\n', buf) {
             num_lines_skipped += 1;
 
-            // If this is just before the line we want.
-            // Then we skip the reader there and bail out.
-            // User can then consume reader from right spot.
+            // Stop immediately after the newline preceding the requested line.
             if num_lines_skipped == offset - 1 {
                 reader.consume(pos + 1);
                 return Ok(());
@@ -346,8 +349,7 @@ async fn read_lines<const LINE_NUMBERS: bool>(
 
         // Go to end of next line
         for line_end_idx in memchr_iter(b'\n', buf) {
-            // Some lines cross buffer bounds.
-            // We'll need to copy these. (overflow == true)
+            // Only lines spanning buffers need a copy.
             let fragment = &buf[pos..line_end_idx];
             let line = if overflow.is_empty() {
                 fragment
@@ -458,6 +460,7 @@ fn ensure_max_line_length(max_line_length: usize) -> ToolResult<()> {
             format!("max_line_length must be >= {}", MIN_LINE_LENGTH),
         ));
     }
+
     Ok(())
 }
 
@@ -468,18 +471,21 @@ fn ensure_read_limits(default_limit: usize, max_limit: usize) -> ToolResult<()> 
             format!("default_limit must be >= {}", MIN_LIMIT),
         ));
     }
+
     if max_limit < MIN_LIMIT {
         return Err(ToolError::validation_for(
             "max_limit",
             format!("max_limit must be >= {}", MIN_LIMIT),
         ));
     }
+
     if default_limit > max_limit {
         return Err(ToolError::validation_for(
             "default_limit",
             format!("default_limit ({default_limit}) must be <= max_limit ({max_limit})"),
         ));
     }
+
     Ok(())
 }
 
@@ -569,6 +575,7 @@ mod tests {
         let result = read_temp_file(b"hello\nworld\n", 1, 2000, true)
             .await
             .unwrap();
+
         // With limit=2000, last_line=2000, width=4: "   1: hello\n   2: world"
         assert_eq!(result.content, "   1: hello\n   2: world");
     }
@@ -583,7 +590,7 @@ mod tests {
 
     #[maybe_async::test(feature = "blocking", async(feature = "tokio", tokio::test))]
     async fn reads_file_with_multi_digit_line_numbers() {
-        // 12-line file with limit=12: last_line=12, width=2, so line 1 is " 1:" (space-padded)
+        // Line 12 sets the width to two digits, so line 1 needs one space.
         let content = (1..=12).map(|i| format!("line{i}\n")).collect::<String>();
         let result = read_temp_file(content.as_bytes(), 1, 12, true)
             .await

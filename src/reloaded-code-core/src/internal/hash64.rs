@@ -1,8 +1,7 @@
 //! Wrapper for an internal 64-bit hash.
 //!
-//! Currently uses ahash64 under the hood, based on performance requirements
-//! (handling short strings, while also scaling well); but given this is an
-//! internal type, that's an implementation detail.
+//! We use ahash for speed on both short and long strings.
+//! The algorithm is an implementation detail.
 
 /// A 64-bit hash value using the ahash algorithm.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

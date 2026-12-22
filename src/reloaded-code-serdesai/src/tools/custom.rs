@@ -4,9 +4,8 @@
 //! [`AgentBuilder`] via
 //! [`AgentBuilderExt`](crate::agent_ext::AgentBuilderExt).
 //!
-//! The adapter is also used internally by the agent-runtime build layer, but
-//! it lives here so non-agent users can attach portable custom tools to a plain
-//! SerdesAI agent without going through [`AgentRuntimeBuilder`].
+//! The agent runtime uses this adapter to register portable tools.
+//! You can also attach it directly to a plain SerdesAI agent.
 //!
 //! # Example
 //!
@@ -62,7 +61,6 @@
 //! ```
 //!
 //! [`AgentBuilder`]: serdes_ai::AgentBuilder
-//! [`AgentRuntimeBuilder`]: reloaded_code_agents::AgentRuntimeBuilder
 //! [`AgentBuilderExt`]: crate::agent_ext::AgentBuilderExt
 
 use async_trait::async_trait;
@@ -92,7 +90,15 @@ pub struct CustomToolAdapter {
 }
 
 impl CustomToolAdapter {
-    /// Creates a new adapter wrapping the given portable custom tool.
+    /// Adapts a portable tool for SerdesAI.
+    ///
+    /// # Arguments
+    ///
+    /// - `inner`: shared [`CustomTool`] that handles calls.
+    ///
+    /// # Returns
+    ///
+    /// An adapter that exposes the tool's definition and prompt to SerdesAI.
     #[inline]
     pub fn new(inner: Arc<dyn CustomTool>) -> Self {
         Self { inner }

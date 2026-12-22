@@ -94,8 +94,8 @@ This context holds references to shared resources and can build multiple agents.
 
 ### Building a SerdesAI Agent (Runtime)
 
-Build individual [SerdesAI] agents from the context (can be called multiple times).
-Transforms the framework-agnostic [`AgentConfig`] into a runnable [SerdesAI]
+Reuse the context to build multiple [SerdesAI] agents.
+Each call transforms a framework-agnostic [`AgentConfig`] into a runnable
 [`Agent`]:
 
 ```text

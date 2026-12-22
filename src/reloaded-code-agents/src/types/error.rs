@@ -47,17 +47,44 @@ pub enum AgentLoadError {
 }
 
 impl AgentLoadError {
-    /// Creates a new Io error.
+    /// Creates an error for a failed file read or directory scan.
+    ///
+    /// # Arguments
+    ///
+    /// - `path`: Affected path, or [`None`] for an in-memory source.
+    /// - `source`: Underlying I/O error.
+    ///
+    /// # Returns
+    ///
+    /// An [`AgentLoadError::Io`] with the original cause.
     pub fn io(path: Option<PathBuf>, source: std::io::Error) -> Self {
         Self::Io { path, source }
     }
 
-    /// Creates a new Parse error.
+    /// Creates an error for invalid agent frontmatter.
+    ///
+    /// # Arguments
+    ///
+    /// - `path`: Agent file, or [`None`] for an in-memory source.
+    /// - `source`: Underlying parser error.
+    ///
+    /// # Returns
+    ///
+    /// An [`AgentLoadError::Parse`] with the original cause.
     pub fn parse(path: Option<PathBuf>, source: AgentParseError) -> Self {
         Self::Parse { path, source }
     }
 
-    /// Creates a new SchemaValidation error.
+    /// Creates an error for an invalid agent definition.
+    ///
+    /// # Arguments
+    ///
+    /// - `path`: Agent file, or [`None`] for an in-memory source.
+    /// - `message`: Explanation of the failed validation rule.
+    ///
+    /// # Returns
+    ///
+    /// An [`AgentLoadError::SchemaValidation`] with the supplied message.
     pub fn schema_validation(path: Option<PathBuf>, message: impl Into<String>) -> Self {
         Self::SchemaValidation {
             path,

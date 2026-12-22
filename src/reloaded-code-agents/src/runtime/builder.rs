@@ -21,7 +21,11 @@ pub struct AgentRuntimeBuilder {
 }
 
 impl AgentRuntimeBuilder {
-    /// Creates a builder with empty catalog, empty defaults, default Task settings, and the standard tool set.
+    /// Creates a builder with the standard tools and default Task settings.
+    ///
+    /// # Returns
+    ///
+    /// A builder with an empty catalog and no model or sampling defaults.
     #[inline]
     pub fn new() -> Self {
         Self {
@@ -35,13 +39,21 @@ impl AgentRuntimeBuilder {
     }
 
     /// Sets the agent catalog.
+    ///
+    /// # Arguments
+    ///
+    /// - `catalog`: Agents to make available at runtime.
     #[inline]
     pub fn catalog(mut self, catalog: AgentCatalog) -> Self {
         self.catalog = catalog;
         self
     }
 
-    /// Sets the default settings.
+    /// Sets fallback values for agents that omit model or sampling settings.
+    ///
+    /// # Arguments
+    ///
+    /// - `defaults`: Model, temperature and top-p defaults.
     #[inline]
     pub fn defaults(mut self, defaults: AgentDefaults) -> Self {
         self.defaults = defaults;
@@ -49,20 +61,32 @@ impl AgentRuntimeBuilder {
     }
 
     /// Sets the shared Task delegation settings.
+    ///
+    /// # Arguments
+    ///
+    /// - `task_settings`: Delegation limits for all agents in the runtime.
     #[inline]
     pub fn task_settings(mut self, task_settings: TaskSettings) -> Self {
         self.task_settings = task_settings;
         self
     }
 
-    /// Sets the maximum number of Task delegation hops.
+    /// Limits how many times agents can delegate a task in a chain.
+    ///
+    /// # Arguments
+    ///
+    /// - `max_depth`: Maximum number of delegation hops, or zero to disable them.
     #[inline]
     pub fn max_task_depth(mut self, max_depth: u8) -> Self {
         self.task_settings = TaskSettings::with_max_depth(max_depth);
         self
     }
 
-    /// Sets the available tools.
+    /// Replaces the tool catalog.
+    ///
+    /// # Arguments
+    ///
+    /// - `tools`: Tools in the order agents should see them, before filtering.
     #[inline]
     pub fn tools(mut self, tools: Vec<ToolCatalogEntry>) -> Self {
         self.tools = tools;
@@ -71,9 +95,10 @@ impl AgentRuntimeBuilder {
 
     /// Registers a custom tool factory.
     ///
-    /// The factory's name (via [`ToolContext::name`])
-    /// must match the `name` field of the corresponding [`ToolCatalogEntry`] with kind
-    /// [`ToolCatalogKind::Custom`].
+    /// # Arguments
+    ///
+    /// - `factory`: Factory whose [`ToolContext::name`] matches a
+    ///   [`ToolCatalogKind::Custom`] entry in [`Self::tools`].
     ///
     /// [`ToolContext::name`]: reloaded_code_core::ToolContext::name
     /// [`ToolCatalogKind::Custom`]: reloaded_code_core::ToolCatalogKind::Custom
@@ -83,16 +108,26 @@ impl AgentRuntimeBuilder {
     }
 
     /// Sets the hook set for tool interception and run lifecycle.
+    ///
+    /// # Arguments
+    ///
+    /// - `hooks`: Handlers for tool calls and run events.
     #[inline]
     pub fn hooks(mut self, hooks: HookSet) -> Self {
         self.hooks = hooks;
         self
     }
 
-    /// Finishes building and returns the [`AgentRuntime`].
+    /// Builds the runtime and resolves each agent's permissions.
+    ///
+    /// # Returns
+    ///
+    /// An [`AgentRuntime`] with cached tools and delegation targets per agent.
     ///
     /// # Errors
-    /// - Returns [`ExpandError`] when any agent's permission configuration contains invalid patterns.
+    ///
+    /// [`ExpandError`] if a permission pattern cannot read a variable.
+    /// An unset variable without a fallback causes [`std::env::VarError::NotPresent`].
     #[inline]
     pub fn build(self) -> Result<AgentRuntime, ExpandError> {
         AgentRuntime::from_parts(
@@ -182,7 +217,8 @@ mod tests {
 
     #[test]
     fn builder_defaults_and_overrides() -> TestResult {
-        // default: empty catalog, default AgentDefaults, default task settings, default tools
+        // default: empty catalog, default AgentDefaults, default task settings,
+        // default tools
         let runtime = AgentRuntimeBuilder::new().build()?;
 
         assert_eq!(runtime.catalog().iter().count(), 0);

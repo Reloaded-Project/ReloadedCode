@@ -28,13 +28,26 @@ pub struct PackedProviderTableEntry {
 }
 
 impl PackedProviderTableEntry {
-    /// Truncates a 64-bit hash to the retained 48-bit key.
+    /// Derives the lookup key stored in the table.
+    ///
+    /// # Arguments
+    ///
+    /// - `hash`: full hash of the provider key.
+    ///
+    /// # Returns
+    ///
+    /// The low 48 bits of `hash`.
     #[inline]
     pub const fn truncate_hash48(hash: u64) -> u64 {
         hash & PROVIDER_TABLE_HASH_MASK
     }
 
-    /// Creates one packed provider-table entry.
+    /// Packs a lookup key and a raw provider index.
+    ///
+    /// # Arguments
+    ///
+    /// - `hash64`: provider hash, truncated to 48 bits.
+    /// - `provider_idx`: row in the provider table.
     #[inline]
     pub fn from_parts(hash64: u64, provider_idx: u16) -> Self {
         let mut packed = Self::new_without_defaults();
@@ -43,13 +56,22 @@ impl PackedProviderTableEntry {
         packed
     }
 
-    /// Creates one packed provider-table entry using [`ProviderIdx`].
+    /// Packs a lookup key and a typed provider index.
+    ///
+    /// # Arguments
+    ///
+    /// - `hash64`: provider hash, truncated to 48 bits.
+    /// - `provider_idx`: row in the provider table.
     #[inline]
     pub fn from_parts_idx(hash64: u64, provider_idx: ProviderIdx) -> Self {
         Self::from_parts(hash64, provider_idx.as_u16())
     }
 
-    /// Returns the provider index as a [`ProviderIdx`].
+    /// Unpacks the provider index.
+    ///
+    /// # Returns
+    ///
+    /// The [`ProviderIdx`] of the matching provider.
     #[inline]
     pub fn provider_idx_val(self) -> ProviderIdx {
         ProviderIdx::new(self.provider_idx())

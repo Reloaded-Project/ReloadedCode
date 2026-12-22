@@ -34,7 +34,11 @@ pub struct PackedModelEntry {
 }
 
 impl PackedModelEntry {
-    /// Creates one packed model metadata row.
+    /// Packs model capabilities and token limits without sampling settings.
+    ///
+    /// # Arguments
+    ///
+    /// - `info`: model with input and output limits that fit 29 and 27 bits.
     #[inline]
     pub fn from_model_info(info: ModelInfo) -> Self {
         debug_assert!(info.max_output <= MAX_OUTPUT_TOKENS);
@@ -47,7 +51,11 @@ impl PackedModelEntry {
         packed
     }
 
-    /// Converts a packed row into model metadata (without sampling config).
+    /// Unpacks the model capabilities and token limits.
+    ///
+    /// # Returns
+    ///
+    /// Model metadata with `temperature` and `top_p` set to [`None`].
     #[inline]
     pub fn into_model_info(self) -> ModelInfo {
         ModelInfo {

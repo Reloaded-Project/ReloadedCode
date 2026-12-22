@@ -93,7 +93,7 @@ fn bench_dense_file(c: &mut Criterion) {
     });
 }
 
-/// Benchmarks formatting of precomputed search results (isolates formatting overhead from search).
+/// Measures formatting time without repeating the search.
 fn bench_grep_format(c: &mut Criterion) {
     let mut group = c.benchmark_group("grep_format");
 
@@ -220,7 +220,7 @@ fn bench_grep_search(c: &mut Criterion) {
     group.finish();
 }
 
-/// Creates a test fixture with nested directories for benchmarking large tree traversal.
+/// Creates a nested directory tree for traversal benchmarks.
 ///
 /// Layout:
 /// ```text
@@ -241,6 +241,7 @@ fn create_large_tree() -> TestDir {
         fs::write(dir.join(format!("mod_{i}.rs")), content).unwrap();
         total_matches += content.lines().filter(|l| l.contains("fn ")).count();
     }
+
     TestDir {
         path: temp_dir.path().to_str().unwrap().to_owned(),
         temp_dir,
@@ -248,7 +249,7 @@ fn create_large_tree() -> TestDir {
     }
 }
 
-/// Creates a single-file test fixture for benchmarking single-file grep performance.
+/// Creates a fixture for single-file searches.
 ///
 /// Layout:
 /// ```text
@@ -303,6 +304,7 @@ fn create_test_files(prefix: &str) -> TestDir {
         fs::write(temp_dir.path().join(name), content).unwrap();
         total_matches += content.lines().filter(|l| l.contains("fn ")).count();
     }
+
     TestDir {
         path: temp_dir.path().to_str().unwrap().to_owned(),
         temp_dir,

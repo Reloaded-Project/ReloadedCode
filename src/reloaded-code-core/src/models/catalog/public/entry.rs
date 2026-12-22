@@ -79,13 +79,21 @@ impl Model {
         }
     }
 
-    /// Returns temperature as an `f32`, or `None` if not specified.
+    /// Reads the model's sampling temperature.
+    ///
+    /// # Returns
+    ///
+    /// The default temperature, or [`None`] if the source omitted it.
     #[inline]
     pub fn temperature(&self) -> Option<f32> {
         self.temperature.value()
     }
 
-    /// Returns top_p as an `f32`, or `None` if not specified.
+    /// Reads the model's nucleus sampling threshold.
+    ///
+    /// # Returns
+    ///
+    /// The default `top_p`, or [`None`] if the source omitted it.
     #[inline]
     pub fn top_p(&self) -> Option<f32> {
         self.top_p.value()
@@ -109,7 +117,11 @@ impl<'a> Provider<'a> {
         }
     }
 
-    /// Returns the candidate environment variables used to resolve API keys.
+    /// Lists where to look for this provider's API key.
+    ///
+    /// # Returns
+    ///
+    /// Environment variable names in the order supplied by the source.
     #[inline]
     pub fn env_vars(&self) -> &[&'a str] {
         self.env_vars.as_slice()

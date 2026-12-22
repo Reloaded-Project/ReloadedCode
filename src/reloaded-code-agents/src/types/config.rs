@@ -166,16 +166,17 @@ pub enum PermissionRule {
 }
 
 impl AgentConfig {
-    /// Returns the provider and model identifier from [`AgentConfig::model`].
-    ///
-    /// Delegates to [`parse_model_parts`] for parsing.
+    /// Splits the agent's model override using [`parse_model_parts`].
     ///
     /// ## Expected Format
-    /// `"provider/model-id"` (e.g., `"openai/gpt-4"`, `"synthetic/hf:moonshotai/Kimi-K2.5"`).
     ///
-    /// ## Returns
-    /// - `Some(("provider", "model-id"))` on valid input
-    /// - `None` if [`AgentConfig::model`] is unset or malformed (missing `/` or empty segments)
+    /// `"provider/model-id"` (e.g., `"openai/gpt-4"`,
+    /// `"synthetic/hf:moonshotai/Kimi-K2.5"`).
+    ///
+    /// # Returns
+    ///
+    /// - [`Some`] with the provider and model borrowed from [`Self::model`].
+    /// - [`None`] if the override is missing or malformed.
     #[inline]
     pub fn get_provider_model(&self) -> Option<(&str, &str)> {
         self.model.as_deref().and_then(parse_model_parts)
@@ -191,6 +192,7 @@ impl AgentConfig {
             Some(s) => s,
             None => default_name.into(),
         };
+
         Self {
             name,
             mode: raw.mode,
@@ -213,25 +215,28 @@ impl Default for PermissionRule {
     }
 }
 
-/// Parses a model identifier string into `(provider, model)` parts.
+/// Splits a model identifier at the first `/`.
 ///
 /// # Arguments
 ///
-/// - `value` - the model identifier string to parse, expected in `"provider/model-id"`
-///   form (e.g., `"openai/gpt-4"`, `"synthetic/hf:moonshotai/Kimi-K2.5"`).
+/// - `value`: The model identifier to split.
 ///
 /// ## Expected Format
-/// `"provider/model-id"` (e.g., `"openai/gpt-4"`, `"synthetic/hf:moonshotai/Kimi-K2.5"`).
 ///
-/// ## Returns
-/// - `Some(("provider", "model-id"))` on valid input
-/// - `None` if the value lacks a `/` separator or has empty segments
+/// `"provider/model-id"` (e.g., `"openai/gpt-4"`,
+/// `"synthetic/hf:moonshotai/Kimi-K2.5"`).
+///
+/// # Returns
+///
+/// - [`Some`] with `(provider, model)`, preserving any `/` inside the model.
+/// - [`None`] if the separator is missing or either part is empty.
 #[inline]
 pub fn parse_model_parts(value: &str) -> Option<(&str, &str)> {
     let (provider, model) = value.split_once('/')?;
     if provider.is_empty() || model.is_empty() {
         return None;
     }
+
     Some((provider, model))
 }
 

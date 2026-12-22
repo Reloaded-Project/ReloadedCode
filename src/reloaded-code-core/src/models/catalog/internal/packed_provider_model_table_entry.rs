@@ -28,13 +28,26 @@ pub struct PackedProviderModelTableEntry {
 }
 
 impl PackedProviderModelTableEntry {
-    /// Truncates a 64-bit hash to the retained 48-bit key.
+    /// Derives the lookup key stored in the table.
+    ///
+    /// # Arguments
+    ///
+    /// - `hash`: full hash of the provider and model keys.
+    ///
+    /// # Returns
+    ///
+    /// The low 48 bits of `hash`.
     #[inline]
     pub const fn truncate_hash48(hash: u64) -> u64 {
         hash & PROVIDER_MODEL_TABLE_HASH_MASK
     }
 
-    /// Creates one packed provider-model-table entry.
+    /// Packs a lookup key and a raw model index.
+    ///
+    /// # Arguments
+    ///
+    /// - `hash64`: provider-model hash, truncated to 48 bits.
+    /// - `model_config_idx`: row in the model configuration table.
     #[inline]
     pub fn from_parts(hash64: u64, model_config_idx: u16) -> Self {
         let mut packed = Self::new_without_defaults();
@@ -43,13 +56,22 @@ impl PackedProviderModelTableEntry {
         packed
     }
 
-    /// Creates one packed provider-model-table entry using [`ModelIdx`].
+    /// Packs a lookup key and a typed model index.
+    ///
+    /// # Arguments
+    ///
+    /// - `hash64`: provider-model hash, truncated to 48 bits.
+    /// - `model_config_idx`: row in the model configuration table.
     #[inline]
     pub fn from_parts_idx(hash64: u64, model_config_idx: ModelIdx) -> Self {
         Self::from_parts(hash64, model_config_idx.as_u16())
     }
 
-    /// Returns the model configuration index as a [`ModelIdx`].
+    /// Unpacks the model index.
+    ///
+    /// # Returns
+    ///
+    /// The [`ModelIdx`] of the matching configuration.
     #[inline]
     pub fn model_config_idx_val(self) -> ModelIdx {
         ModelIdx::new(self.model_config_idx())

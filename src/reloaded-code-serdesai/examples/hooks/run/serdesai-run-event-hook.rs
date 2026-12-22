@@ -22,7 +22,10 @@
 //!   run complete
 //!
 //! Run with:
-//!   cargo run --example serdesai-run-event-hook -p reloaded-code-serdesai --features mock
+//! ```sh
+//! cargo run --example serdesai-run-event-hook \
+//!     -p reloaded-code-serdesai --features mock
+//! ```
 
 use futures::StreamExt;
 use reloaded_code_agents::AgentCatalog;
@@ -44,6 +47,7 @@ impl RunEventHook for SuppressOutputReady {
             println!("[SuppressOutputReady] dropping output-ready");
             return Ok(None);
         }
+
         Ok(Some(event))
     }
 }
@@ -94,5 +98,6 @@ async fn main() -> Result<(), Box<dyn core::error::Error>> {
             _ => {}
         }
     }
+
     Ok(())
 }

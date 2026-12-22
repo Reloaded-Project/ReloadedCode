@@ -19,8 +19,8 @@ use reloaded_code_serdesai::{BashTool, SystemPromptBuilder, WebFetchTool, create
 use serdes_ai::prelude::*;
 use serdes_ai_models::OpenAIChatModel;
 
-// Set your OpenAI API key here or via OPENAI_API_KEY environment variable.
-/// Fallback API key if env var is not set. Leave empty to require env var.
+/// Fallback key when the `OPENAI_API_KEY` environment variable is unset.
+/// Leave empty to require the environment variable.
 const OPENAI_API_KEY: &str = "";
 const OPENAI_BASE_URL: &str = "https://api.synthetic.new/openai/v1";
 const OPENAI_MODEL: &str = "hf:zai-org/GLM-4.7-Flash";

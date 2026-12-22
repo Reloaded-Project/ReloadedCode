@@ -3,11 +3,15 @@
 //! Provides [`AllowedGlobResolver`] which restricts path access to a workspace
 //! root directory with glob pattern filtering.
 //!
+//! ## Re-exports
+//!
+//! - [`GlobPolicyBuilder`] builds a [`GlobPolicy`] from ordered patterns.
+//! - [`RuleAction`] selects whether a matching rule allows or denies access.
+//!
 //! # Resolution algorithm
 //!
-//! The entry point (`PathResolver::resolve`) rejects paths that lexically
-//! escape the workspace root, then joins relative paths with the workspace root
-//! and dispatches to `resolve_candidate`.
+//! [`PathResolver::resolve`] rejects relative paths that climb above the root.
+//! It joins other relative paths to the root before `resolve_candidate`.
 //!
 //! ## `resolve_candidate`
 //!
@@ -40,7 +44,7 @@ use std::sync::Arc;
 pub mod normalize;
 mod policy;
 
-/// Path resolver that restricts access to a workspace root with glob pattern filtering.
+/// Restricts paths to a workspace and optionally filters them with glob rules.
 ///
 /// This is the agent-facing resolver, used when file permissions are configured
 /// via frontmatter. For code-level multi-directory containment without glob
@@ -50,8 +54,8 @@ mod policy;
 ///
 /// - **Absolute paths**: Canonicalized and checked against the policy directly.
 /// - **Relative paths**: Joined with the workspace root before canonicalization.
-/// - **Policy matching**: Last-match-wins against the full canonicalized absolute path.
-/// - **Unmatched paths**: Denied.
+/// - **Policy matching**: The last rule matching the canonical path wins.
+/// - **Unmatched paths**: Denied when a policy is attached.
 #[derive(Debug, Clone)]
 pub struct AllowedGlobResolver {
     /// Canonicalized workspace root directory.
@@ -82,8 +86,10 @@ impl AllowedGlobResolver {
     /// - The path cannot be canonicalized.
     pub fn new(workspace_root: impl AsRef<Path>) -> ToolResult<Self> {
         let path = workspace_root.as_ref();
+
         // Expand shell patterns like ~/, $HOME/, etc.
         let expanded = expand_shell(&path.to_string_lossy())?;
+
         // Verify the path points to an existing directory.
         if !expanded.is_dir() {
             return Err(ToolError::InvalidPath(format!(
@@ -91,6 +97,7 @@ impl AllowedGlobResolver {
                 path.display()
             )));
         }
+
         // Canonicalize to resolve symlinks and normalize the path.
         let canonicalized = soft_canonicalize(&expanded).map_err(|e| {
             ToolError::InvalidPath(format!(
@@ -112,7 +119,7 @@ impl AllowedGlobResolver {
     ///
     /// # Arguments
     ///
-    /// - `workspace_root`: An already-canonicalized absolute path to the workspace root.
+    /// - `workspace_root`: canonical absolute path to the workspace root.
     ///
     /// # Returns
     ///
@@ -147,7 +154,11 @@ impl AllowedGlobResolver {
         &self.workspace_root
     }
 
-    /// Returns the current glob policy, if any.
+    /// Gets the workspace's glob rules.
+    ///
+    /// # Returns
+    ///
+    /// The attached policy, or [`None`] for workspace containment alone.
     pub fn policy(&self) -> Option<&GlobPolicy> {
         self.policy.as_deref()
     }
@@ -162,6 +173,7 @@ impl PathResolver for AllowedGlobResolver {
         if !path.starts_with(&self.workspace_root) {
             return false;
         }
+
         if let Some(policy) = &self.policy {
             let normalized = normalize_path(path);
             policy.is_allowed(normalized.as_ref())
@@ -330,6 +342,7 @@ mod tests {
         } else {
             PathBuf::from("/nonexistent/path")
         };
+
         let resolver = AllowedGlobResolver::from_canonical(&fake_abs);
         assert_eq!(resolver.workspace_root(), fake_abs);
     }
@@ -364,7 +377,7 @@ mod tests {
         let dir = setup_test_dir()?;
         let resolver = AllowedGlobResolver::new(dir.path())?;
 
-        // write targets should still resolve when some parent directories do not exist yet.
+        // Write targets should resolve even when some parents do not exist yet.
         let result = resolver.resolve("src/new_dir/nested/new_file.rs");
         assert!(result.is_ok());
         assert!(result?.ends_with("src/new_dir/nested/new_file.rs"));

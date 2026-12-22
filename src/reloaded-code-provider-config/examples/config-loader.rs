@@ -1,4 +1,4 @@
-//! Demonstrates loading custom provider configuration from files and programmatic entries.
+//! Loads provider settings from YAML files and adds a provider in code.
 //!
 //! ```sh
 //! cargo run -p reloaded-code-provider-config --example config-loader
@@ -11,7 +11,7 @@ fn main() -> Result<(), Box<dyn core::error::Error>> {
     // Only files that exist on disk are included.
     let mut loader = ProviderConfigLoader::with_default_paths()?;
 
-    // Add a programmatic provider entry (loaded last, overrides any file entry with the same key).
+    // Add this provider last to override any file entry with the same key.
     loader.add_provider(
         "example-provider",
         ProviderConfig {
@@ -49,6 +49,7 @@ fn main() -> Result<(), Box<dyn core::error::Error>> {
             ps.provider_key, ps.provider.api_type
         );
     }
+
     for ms in &models {
         println!(
             "  model: {} (max_input={}, max_output={})",

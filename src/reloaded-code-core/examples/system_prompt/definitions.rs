@@ -30,6 +30,7 @@ fn push_read_definition(definitions: &mut Vec<Value>, case: PromptCase) {
         PathMode::Absolute => tool_metadata::read::param::FILE_PATH_ABSOLUTE,
         PathMode::Allowed => tool_metadata::read::param::FILE_PATH_ALLOWED,
     };
+
     let description = match read.path_mode {
         PathMode::Absolute => tool_metadata::read::description::absolute(read.line_numbers),
         PathMode::Allowed => tool_metadata::read::description::allowed(read.line_numbers),
@@ -68,6 +69,7 @@ fn push_write_definition(definitions: &mut Vec<Value>, case: PromptCase) {
         PathMode::Absolute => tool_metadata::write::param::FILE_PATH_ABSOLUTE,
         PathMode::Allowed => tool_metadata::write::param::FILE_PATH_ALLOWED,
     };
+
     let description = match write {
         PathMode::Absolute => tool_metadata::write::description::ABSOLUTE,
         PathMode::Allowed => tool_metadata::write::description::ALLOWED,
@@ -98,6 +100,7 @@ fn push_edit_definition(definitions: &mut Vec<Value>, case: PromptCase) {
         PathMode::Absolute => tool_metadata::edit::param::FILE_PATH_ABSOLUTE,
         PathMode::Allowed => tool_metadata::edit::param::FILE_PATH_ALLOWED,
     };
+
     let description = match edit {
         PathMode::Absolute => tool_metadata::edit::description::ABSOLUTE,
         PathMode::Allowed => tool_metadata::edit::description::ALLOWED,
@@ -176,6 +179,7 @@ fn push_glob_definition(definitions: &mut Vec<Value>, case: PromptCase) {
         PathMode::Absolute => tool_metadata::glob::param::PATH_ABSOLUTE,
         PathMode::Allowed => tool_metadata::glob::param::PATH_ALLOWED,
     };
+
     let description = match glob {
         PathMode::Absolute => tool_metadata::glob::description::ABSOLUTE,
         PathMode::Allowed => tool_metadata::glob::description::ALLOWED,
@@ -206,6 +210,7 @@ fn push_grep_definition(definitions: &mut Vec<Value>, case: PromptCase) {
         PathMode::Absolute => tool_metadata::grep::param::PATH_ABSOLUTE,
         PathMode::Allowed => tool_metadata::grep::param::PATH_ALLOWED,
     };
+
     let description = match grep.path_mode {
         PathMode::Absolute => tool_metadata::grep::description::absolute(grep.line_numbers),
         PathMode::Allowed => tool_metadata::grep::description::allowed(grep.line_numbers),
@@ -379,6 +384,7 @@ fn object_schema(properties: Vec<(&str, Value)>, required: &[&str]) -> Value {
             ),
         );
     }
+
     Value::Object(object)
 }
 
@@ -393,6 +399,7 @@ fn task_description(targets: &[TaskTarget]) -> String {
         description.push_str(target.description);
         description.push('\n');
     }
+
     description.truncate(description.trim_end().len());
     description
 }
@@ -422,9 +429,11 @@ fn integer_schema(description: &str, minimum: Option<i64>, maximum: Option<i64>)
     if let Some(min) = minimum {
         schema.insert("minimum".to_string(), Value::from(min));
     }
+
     if let Some(max) = maximum {
         schema.insert("maximum".to_string(), Value::from(max));
     }
+
     Value::Object(schema)
 }
 
@@ -449,8 +458,10 @@ fn string_schema_constrained(
     if let Some(min) = min_length {
         schema.insert("minLength".to_string(), Value::from(min));
     }
+
     if let Some(max) = max_length {
         schema.insert("maxLength".to_string(), Value::from(max));
     }
+
     Value::Object(schema)
 }

@@ -1,6 +1,6 @@
 //! Minimal models.dev API schema used by this crate.
 //!
-//! We read only the provider metadata, token limits and input/output formats used by the catalog.
+//! The catalog reads only provider metadata, token limits and input/output formats.
 //!
 //! Representative payload shape from `https://models.dev/api.json`:
 //!

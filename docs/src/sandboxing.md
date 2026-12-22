@@ -1,8 +1,7 @@
 # Sandboxing
 
-Sandboxing prevents a compromised or misbehaving LLM from reaching the host
-filesystem, the network, and your secrets. This page helps you pick the right
-profile and verify your setup before deploying.
+Sandboxing limits an LLM's access to host files, networks, and secrets.
+Choose a profile and verify your setup before deploying.
 
 !!! warning
 
@@ -21,7 +20,8 @@ protection:
 
 1. **Path resolvers** - restrict which files the file tools (`read`,
    `write`, `edit`, `glob`, `grep`) can access. This does NOT protect against
-   shell execution. See [Path resolvers] for the full resolver types and configuration.
+   shell execution.
+   See [Path resolvers] for resolver types and configuration.
 2. **Shell sandboxing** (Linux only) - sandbox the `bash` tool
    with kernel-level filesystem, network, and process isolation.
 
@@ -204,7 +204,7 @@ When you enable sandboxing, start with the **Public Bot** profile.
 
 ### The two profiles
 
-!!! info "reloaded-code ships two profiles for common use cases: **Public Bot** and **Trusted Maintenance**."
+!!! info "Choose between **Public Bot** and **Trusted Maintenance**."
 
 #### Public Bot
 
@@ -228,7 +228,8 @@ network exfiltration, credential theft, and host filesystem writes.
 - Commands run via the system `bash` or `sh` (resolved from mounted system
   paths)
 
-See [Profile Reference] for the full mount table, environment variables, and design rationale.
+See [Profile Reference] for the full mount table, environment variables,
+and design rationale.
 
 #### Trusted Maintenance
 
@@ -273,9 +274,8 @@ full mount table, environment variables, and design rationale.
 
 ### Under the hood
 
-The sandbox starts from an empty filesystem view. Nothing from the host is
-visible unless explicitly mounted in. The kernel enforces filesystem, network,
-and process isolation - this is not a userspace restriction.
+The sandbox sees only the host paths you mount.
+The kernel enforces filesystem, network, and process isolation.
 
 For the full mount-type reference, per-profile mount and environment tables,
 and design rationale, see [Profile Reference](extra-sandboxing-notes.md).

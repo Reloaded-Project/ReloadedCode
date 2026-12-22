@@ -1,3 +1,5 @@
+//! Estimates prompt costs and reports sizes by tool and guideline section.
+
 use super::{sort_sizes_desc, PromptArtifacts};
 
 /// Approximates token count from character count.
@@ -5,6 +7,10 @@ use super::{sort_sizes_desc, PromptArtifacts};
 /// # Arguments
 ///
 /// - `chars`: the number of characters to estimate tokens for.
+///
+/// # Returns
+///
+/// One token per four characters, rounded up.
 pub fn estimate_tokens(chars: usize) -> usize {
     chars.div_ceil(4)
 }
@@ -67,11 +73,15 @@ pub fn print_tool_definitions(artifacts: &super::PromptArtifacts) {
     }
 }
 
-/// Returns rendered tool-guideline section sizes sorted from largest to smallest.
+/// Ranks guideline sections by size.
 ///
 /// # Arguments
 ///
 /// - `artifacts`: the rendered prompt artifacts to measure.
+///
+/// # Returns
+///
+/// Section names and byte counts, largest first.
 pub fn section_sizes(artifacts: &PromptArtifacts) -> Vec<(String, usize)> {
     let mut sections = artifacts.guideline_sections.clone();
     sort_sizes_desc(&mut sections);
@@ -96,21 +106,26 @@ pub(super) fn collect_guideline_sections(prompt: &str) -> Vec<(String, usize)> {
             in_guidelines = true;
             continue;
         }
+
         if in_guidelines && trimmed.starts_with("# ") && !trimmed.starts_with("## ") {
             break;
         }
+
         if !in_guidelines {
             continue;
         }
+
         if let Some(name) = trimmed.strip_prefix("## ") {
             if let Some(previous) = current_name.take() {
                 sections.push((previous, current_len));
             }
+
             let name = name.strip_suffix(" Tool").unwrap_or(name).trim_matches('`');
             current_name = Some(name.to_string());
             current_len = line.len();
             continue;
         }
+
         if current_name.is_some() {
             current_len += line.len();
         }

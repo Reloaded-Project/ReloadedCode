@@ -12,7 +12,7 @@
 //! with friendly APIs to return them separately or combined when needed:
 //!
 //! - `ProviderTable`: `hash(provider_key) -> provider_idx`
-//! - `ProviderModelTable`: `hash(provider_key + 0xFF + model_key) -> model_config_idx`
+//! - `ProviderModelTable`: `hash(provider + 0xFF + model) -> model_config_idx`
 //!
 //! The `ProviderModelTable` hashes the provider key and model key together,
 //! separated by `0xFF`, so the same model name can exist under multiple
@@ -27,7 +27,7 @@
 //!
 //! - [`ModelCatalog::build`] - Batch builder entry point
 //! - [`ProviderSource`] - Provider key + metadata input
-//! - [`ProviderModelSource`] - Model key + metadata input keyed by [`ProviderIdx`] and model key
+//! - [`ProviderModelSource`] - Model key and metadata for one [`ProviderIdx`]
 //! - [`ModelInfo`] - Model metadata input (modalities, token limits, sampling)
 //! - [`ProviderInfo`] - Provider metadata input (API URL, env vars, type)
 //! - [`Modality`] - Content modality flags (text, image, audio, video)
@@ -70,10 +70,8 @@
 //!
 //! # Extra Memory Optimizations
 //!
-//! To save memory, we do not store the original provider or model strings in
-//! the catalog. The usual use case is that a caller already has a provider and
-//! model ID, such as `synthetic/hf:moonshotai/Kimi-K2.5`, and just needs to
-//! pull up metadata for it.
+//! To save memory, the catalog stores hashes instead of provider and model keys.
+//! Callers supply both keys to look up model metadata.
 //!
 //! Because `ModelCatalog` is usually built once at startup, we can reject
 //! collisions and retry with new seeds if needed.
@@ -188,9 +186,8 @@
 //!
 //! ## Optional Metadata
 //!
-//! The `model_config_entries` field stores preset sampling parameters (`temperature`,
-//! `top_p`) as [`ModelConfigEntry`] (4 bytes each). models.dev does not provide
-//! this so we count this as 0.
+//! Each [`ModelConfigEntry`] stores `temperature` and `top_p` in four bytes.
+//! The models.dev data has no sampling presets, so the table is empty.
 //!
 //! | Field                  | Type                              | Size | Count | Total |
 //! | ---------------------- | --------------------------------- | ---- | ----- | ----: |
@@ -218,9 +215,8 @@
 //!
 //! ## Deduplication
 //!
-//! `ProviderModelTable` keys point to shared `model_entries` and optional
-//! `model_config_entries` rows. If multiple provider models share the same
-//! model metadata, the metadata is stored once and reused by index.
+//! Models with identical metadata share an index into `model_entries`
+//! and the optional `model_config_entries` table.
 //!
 //! [Preshing]: https://preshing.com/20110504/hash-collision-probabilities/
 
@@ -284,21 +280,29 @@ impl ModelCatalog {
         }
     }
 
-    /// Builds a catalog from provider sources and provider model sources.
+    /// Builds a catalog of providers and their models.
     ///
-    /// # Parameters
+    /// # Arguments
     ///
-    /// * `providers` - [`ProviderSource`] values keyed by provider identifier.
-    /// * `provider_models` - [`ProviderModelSource`] values keyed by [`ProviderIdx`] and model key.
-    ///   The `provider_idx` must point at an element in the `providers` slice.
+    /// - `providers`: providers in [`ProviderIdx`] order.
+    /// - `provider_models`: models whose `provider_idx` indexes `providers`.
+    ///
+    /// # Returns
+    ///
+    /// A catalog that shares identical model configurations across providers.
     ///
     /// # Errors
     ///
-    /// Returns [`ModelCatalogBuildError`] when:
-    /// - input exceeds supported numeric limits,
-    /// - token limits cannot be represented in packed model entries,
-    /// - provider model sources reference out-of-range provider indices,
-    /// - or all seed-retry attempts still result in collisions.
+    /// - [`ModelCatalogBuildError::DuplicateKey`]: repeated provider key or
+    ///   repeated model key within a provider.
+    /// - [`ModelCatalogBuildError::ProviderIdxOutOfRangeForModel`]: a model
+    ///   references a provider outside `providers`.
+    /// - [`ModelCatalogBuildError::InvalidSamplingValue`]: a sampling value
+    ///   is negative or too large to encode.
+    /// - [`ModelCatalogBuildError::HashCollisionExhausted`]: every hash seed
+    ///   tried produced a collision.
+    /// - Other [`ModelCatalogBuildError`] variants if counts, strings or token
+    ///   limits exceed catalog capacity.
     #[inline]
     pub fn build(
         providers: &[ProviderSource],

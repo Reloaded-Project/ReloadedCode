@@ -8,7 +8,7 @@ use std::path::Path;
 /// # Safety
 ///
 /// `read_exact` uses the size at open time and misses later appends.
-/// Cache writers replace the file by renaming a temporary file, so they never append in place.
+/// Cache writers rename a temporary file into place instead of appending.
 #[inline]
 pub(crate) fn read(path: impl AsRef<Path>) -> std::io::Result<Box<[u8]>> {
     let mut file = std::fs::File::open(path)?;

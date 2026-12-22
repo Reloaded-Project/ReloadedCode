@@ -108,6 +108,7 @@ impl ToolPromptFacts {
         for prompt in prompts {
             facts.record(prompt);
         }
+
         facts
     }
 

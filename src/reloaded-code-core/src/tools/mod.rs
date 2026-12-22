@@ -1,8 +1,13 @@
 //! Core tools for file systems and utilities.
 //!
-//! This module contains framework-agnostic implementations of:
-//! - File tools (read, write, edit, glob, grep, bash, todo) - always available
-//! - Web fetching (fetch_url) - requires `async` or `blocking` feature
+//! ## Re-exports
+//!
+//! - File operations: [`read_file`], [`write_file`], [`edit_file`].
+//! - Search: [`glob_files`], [`grep_search`].
+//! - Commands: [`execute_command`], [`execute_command_with_mode`].
+//! - Tasks: [`TaskInput`], [`TaskOutput`], [`TaskSettings`].
+//! - Todo lists: [`read_todos`], [`write_todos`].
+//! - Web requests: `fetch_url` with the `tokio` or `blocking` feature.
 
 // Always available (sync or async based on runtime feature)
 #[cfg(all(feature = "linux-bubblewrap", target_os = "linux"))]

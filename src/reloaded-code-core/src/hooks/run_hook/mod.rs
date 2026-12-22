@@ -1,27 +1,27 @@
-//! Run hook types: intercept trait, config, output, and chain trampoline.
+//! Hooks for configuring and intercepting agent runs.
 //!
 //! # What a run is
 //!
-//! One run = one `agent.run()` call, start to finish.
-//! The framework is headless: no persistent conversation, no branching,
-//! no multi-session switching. One API call starts exactly one run.
+//! Each `agent.run()` call starts exactly one run.
+//!
+//! The framework does not persist conversations, branch or switch sessions.
 //!
 //! A run holds N steps. One step = one LLM request plus the tool calls
 //! it triggers. A run with no tool calls is a single step.
 //!
 //! # The run boundary
 //!
-//! A run hook wraps that whole boundary.
-//! Code before `original` runs before the first step and observes the final
-//! config read-only; code after sees the finished [`RunOutput`].
+//! A run hook wraps the whole run.
 //!
-//! Skipping `original` skips the run and returns a synthetic result instead.
+//! - Before `original`, inspect the final settings before the first step.
+//! - After `original`, inspect the finished [`RunOutput`].
+//! - Skip `original` to supply a result without starting the run.
 //!
 //! # Hook ownership
 //!
-//! [`RunConfigHook`] amends config before the run. [`RunHook`]
-//! controls run lifecycle on `run()` only. [`RunEventHook`] owns
-//! streamed events.
+//! - [`RunConfigHook`] updates settings before either kind of run.
+//! - [`RunHook`] intercepts non-streaming `run()` calls.
+//! - [`RunEventHook`] intercepts streamed events.
 //!
 //! # Run identity
 //!
@@ -45,14 +45,9 @@ pub type RunConfigHookFuture<'a> = Pin<Box<dyn Future<Output = RunResult<()>> + 
 /// Boxed future returned by [`RunHook::hook`] and [`RunExecutor::execute`].
 pub type RunHookFuture<'a> = Pin<Box<dyn Future<Output = RunResult<RunOutput>> + Send + 'a>>;
 
-/// Managed trampoline to the next hook or real run executor.
+/// Handle to the next hook or run executor.
 ///
-/// `RunOriginal` is consumed by [`call`], so normal hooks call
-/// the continuation once. It carries a shared view of the final
-/// [`RunConfig`]; the chain end hands the executor an owned clone
-/// of it (the only copy on the config flow).
-///
-/// [`call`]: Self::call
+/// [`Self::call`] consumes the handle, so a hook can continue at most once.
 pub struct RunOriginal<'a> {
     chain: &'a [Arc<dyn RunHook>],
     index: usize,
@@ -60,7 +55,7 @@ pub struct RunOriginal<'a> {
     config: &'a RunConfig,
 }
 
-/// Compact event callback. Name preserved - compact is its own concept, distinct from "run".
+/// Callback for session compaction, independent of run hooks.
 pub type SessionCompactFn = for<'a> fn(&'a HookRunContext<'a>);
 
 /// Context given to hook run lifecycle events.
@@ -230,8 +225,13 @@ pub trait RunHook: Send + Sync + 'static {
 }
 
 impl<'a> RunOriginal<'a> {
-    /// Creates a trampoline over the provided hook chain, final
-    /// config, and real run executor.
+    /// Creates a handle to the start of a run hook chain.
+    ///
+    /// # Arguments
+    ///
+    /// - `chain`: run hooks in dispatch order.
+    /// - `real_run`: executor to call when no hooks remain.
+    /// - `config`: final settings that all hooks share read-only.
     #[inline]
     #[must_use]
     pub fn new(
@@ -250,12 +250,21 @@ impl<'a> RunOriginal<'a> {
     /// Calls the next hook, or the real run executor when no hooks
     /// remain.
     ///
-    /// The chain end hands the executor an owned clone of the final
-    /// config: the single copy on the config flow when run hooks are
-    /// registered.
+    /// # Arguments
+    ///
+    /// - `ctx`: identifies the agent, run and model.
+    ///
+    /// # Returns
+    ///
+    /// A future yielding the next hook's or executor's run output.
     ///
     /// # Errors
-    /// Returns `ToolError` if a downstream hook or the real executor returns an error.
+    ///
+    /// [`ToolError`] if the next hook or executor fails.
+    ///
+    /// # Remarks
+    ///
+    /// Only the executor receives an owned clone of the final configuration.
     #[inline]
     pub fn call(self, ctx: &'a HookRunContext<'a>) -> RunHookFuture<'a> {
         if let Some(hook) = self.chain.get(self.index) {

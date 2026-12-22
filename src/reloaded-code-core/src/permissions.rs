@@ -137,6 +137,14 @@ impl Ruleset {
     }
 
     /// Creates a ruleset with preallocated capacity.
+    ///
+    /// # Arguments
+    ///
+    /// - `capacity`: number of rules to reserve space for.
+    ///
+    /// # Returns
+    ///
+    /// An empty ruleset that can grow beyond `capacity`.
     #[inline]
     pub fn with_capacity(capacity: usize) -> Self {
         Self {
@@ -144,13 +152,21 @@ impl Ruleset {
         }
     }
 
-    /// Appends a rule to the ruleset.
+    /// Appends a rule with higher priority than all earlier rules.
+    ///
+    /// # Arguments
+    ///
+    /// - `rule`: permission and subject patterns with the action to apply.
     #[inline]
     pub fn push(&mut self, rule: Rule) {
         self.rules.push(rule);
     }
 
-    /// Returns the number of rules.
+    /// Counts the rules in this set.
+    ///
+    /// # Returns
+    ///
+    /// The number of rules, including duplicates.
     #[inline]
     pub fn len(&self) -> usize {
         self.rules.len()
@@ -162,26 +178,31 @@ impl Ruleset {
         self.rules.is_empty()
     }
 
-    /// Returns an iterator over the rules.
+    /// Visits rules in insertion order.
+    ///
+    /// # Returns
+    ///
+    /// An iterator over borrowed rules, lowest priority first.
     #[inline]
     pub fn iter(&self) -> impl Iterator<Item = &Rule> {
         self.rules.iter()
     }
 
-    /// Evaluates the ruleset for a given permission and subject.
+    /// Decides whether a tool may act on a subject.
     ///
-    /// Returns the action from the last matching rule, or [`PermissionAction::Deny`]
-    /// if no rule matches (default deny).
-    ///
-    /// Permission keys can be exact text, or patterns.
-    /// In patterns, `*` means any number of characters (including none),
-    /// and `?` means exactly one.
+    /// Permission keys can be exact text or patterns.
+    /// In patterns, `*` matches zero or more characters,
+    /// and `?` matches exactly one.
     ///
     /// # Arguments
     ///
-    /// * `permission` - The permission key (tool name) to check;
-    ///   `*` means any number of chars, `?` means one char.
-    /// * `subject` - The subject to match against rule patterns (e.g., agent name, path)
+    /// - `permission`: tool name to check.
+    /// - `subject`: target of the operation, such as a path or agent name.
+    ///
+    /// # Returns
+    ///
+    /// The last matching rule's action, or [`PermissionAction::Deny`] if no
+    /// rule matches both inputs.
     pub fn evaluate(&self, permission: &str, subject: &str) -> PermissionAction {
         // Hashes pay off only when we can reuse them across rules.
         match self.rules.as_slice() {
@@ -201,6 +222,7 @@ impl Ruleset {
             } else {
                 rule.permission_hash == permission_hash && &*rule.permission == permission
             };
+
             if !matches {
                 continue;
             }
@@ -222,10 +244,14 @@ impl Ruleset {
 
     /// Checks if a permission is allowed for the given subject.
     ///
-    /// Convenience method that returns `true` if [`evaluate`]
-    /// returns [`PermissionAction::Allow`].
+    /// # Arguments
     ///
-    /// [`evaluate`]: Self::evaluate
+    /// - `permission`: tool name to check.
+    /// - `subject`: target of the operation, such as a path or agent name.
+    ///
+    /// # Returns
+    ///
+    /// `true` only if [`Self::evaluate`] selects [`PermissionAction::Allow`].
     #[inline]
     pub fn is_allowed(&self, permission: &str, subject: &str) -> bool {
         self.evaluate(permission, subject) == PermissionAction::Allow
@@ -233,8 +259,9 @@ impl Ruleset {
 
     /// Merges another ruleset into this one.
     ///
-    /// Rules from `other` are appended in order, giving them higher priority
-    /// in last-match-wins evaluation.
+    /// # Arguments
+    ///
+    /// - `other`: rules to append in order, ahead of existing rules in priority.
     pub fn merge(&mut self, other: &Ruleset) {
         self.rules.reserve(other.rules.len());
         self.rules.extend(other.rules.iter().cloned());
@@ -242,7 +269,13 @@ impl Ruleset {
 
     /// Creates a new ruleset by merging multiple rulesets.
     ///
-    /// Rules are concatenated in order; later rulesets have higher priority.
+    /// # Arguments
+    ///
+    /// - `rulesets`: sets to combine, lowest priority first.
+    ///
+    /// # Returns
+    ///
+    /// A ruleset that preserves the order of rules within each set.
     pub fn merged<'a>(rulesets: impl IntoIterator<Item = &'a Ruleset>) -> Self {
         let rulesets: Vec<_> = rulesets.into_iter().collect();
         let capacity = rulesets.iter().map(|r| r.len()).sum();
@@ -250,20 +283,29 @@ impl Ruleset {
         for ruleset in &rulesets {
             result.merge(ruleset);
         }
+
         result
     }
 }
 
 impl Rule {
-    /// Creates a new rule with the provided permission and pattern.
+    /// Creates a rule that matches a tool name and a subject.
     ///
-    /// Permission keys with `*` or `?` are treated as patterns.
-    /// `*` matches any number of characters (including none), and `?`
-    /// matches exactly one.
+    /// In either pattern, `*` matches any number of bytes and `?` matches one.
+    ///
+    /// # Arguments
+    ///
+    /// - `permission`: tool name or wildcard pattern.
+    /// - `pattern`: subject pattern, with tilde and variable expansion.
+    /// - `action`: decision to apply when both patterns match.
+    ///
+    /// # Returns
+    ///
+    /// A rule with the subject pattern expanded at construction time.
     ///
     /// # Examples
     ///
-    /// ```
+    /// ```rust
     /// use reloaded_code_core::permissions::{Rule, PermissionAction};
     ///
     /// // Exact match on permission key
@@ -275,8 +317,8 @@ impl Rule {
     ///
     /// # Errors
     ///
-    /// [`ExpandError`] if shell expansion fails, for example when `pattern`
-    /// references an unset variable without a default.
+    /// [`ExpandError`] wraps a variable lookup failure, such as
+    /// [`std::env::VarError::NotPresent`] for an unset variable without a default.
     pub fn new(
         permission: impl Into<Box<str>>,
         pattern: impl Into<Box<str>>,
@@ -289,6 +331,7 @@ impl Rule {
             Ok(Cow::Owned(s)) => s.into_boxed_str(),
             Err(e) => return Err(e),
         };
+
         Ok(Self {
             permission_hash: hash_u64(&permission),
             pattern_hash: hash_u64(&pattern),
@@ -306,25 +349,33 @@ impl Rule {
         &self.permission
     }
 
-    /// Returns the stored pattern.
+    /// Returns the pattern after shell expansion.
     #[inline]
     pub fn pattern(&self) -> &str {
         &self.pattern
     }
 
-    /// Returns the action for this rule.
+    /// Returns the action to apply if this is the last matching rule.
     #[inline]
     pub fn action(&self) -> PermissionAction {
         self.action
     }
 
-    /// Returns the stored 64-bit permission hash.
+    /// Reads the cached permission hash.
+    ///
+    /// # Returns
+    ///
+    /// The 64-bit hash of [`Self::permission`], including any wildcards.
     #[inline]
     pub fn permission_hash(&self) -> u64 {
         self.permission_hash.as_u64()
     }
 
-    /// Returns the stored 64-bit pattern hash.
+    /// Reads the cached subject pattern hash.
+    ///
+    /// # Returns
+    ///
+    /// The 64-bit hash of [`Self::pattern`] after shell expansion.
     #[inline]
     pub fn pattern_hash(&self) -> u64 {
         self.pattern_hash.as_u64()
@@ -372,17 +423,8 @@ impl Rule {
 
 /// Matches a string against a wildcard pattern.
 ///
-/// `*` matches any number of characters (including none), and `?`
-/// matches exactly one character.
-///
-/// # Examples
-///
-/// ```ignore
-/// assert!(wildcard_match("bash", "*"));
-/// assert!(wildcard_match("orchestrator-builder", "orchestrator-*"));
-/// assert!(wildcard_match("test", "te?t"));
-/// assert!(!wildcard_match("bash", "task"));
-/// ```
+/// `*` matches any number of bytes, including zero, and `?` matches one byte.
+/// For example, `te?t` matches `test` but not `textbook`.
 #[inline(never)]
 fn wildcard_match(input: &str, pattern: &str) -> bool {
     // Fast path: universal wildcard
@@ -450,6 +492,7 @@ mod tests {
                 )
             }));
         }
+
         ruleset.evaluate(permission, subject)
     }
 
@@ -539,7 +582,7 @@ mod tests {
         Ok(())
     }
 
-    /// A subject pattern containing `*` must set the pattern wildcard flag, leaving permission untouched.
+    /// A wildcard in the subject alone sets only the subject wildcard flag.
     #[test]
     fn wildcard_subject_should_set_wildcard_flag() -> TestResult {
         let rule = Rule::new("bash", "orchestrator-*", PermissionAction::Allow)?;

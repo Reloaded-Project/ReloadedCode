@@ -6,8 +6,9 @@
 //!
 //! # Directory ownership
 //!
-//! [`SandboxDirs`] borrows host paths for the duration of the call.
-//! [`TempSandboxDirs`] owns the temporary tree and lends its paths through [`TempSandboxDirs::as_dirs`].
+//! [`SandboxDirs`] borrows host paths.
+//! [`TempSandboxDirs`] owns a temporary tree and lends its paths through
+//! [`TempSandboxDirs::as_dirs`].
 
 use super::builder::Builder;
 use super::types::{Availability, Preset, Profile};
@@ -117,10 +118,9 @@ impl TempSandboxDirs {
     ///   `host-tmp` subdirectories created under a system temp directory.
     ///
     /// # Errors
-    /// - Returns [`std::io::Error`] when the system temp directory cannot be
-    ///   created (e.g., no writable temp dir, disk full, or permission denied),
-    ///   or when any subdirectory (`home`, `cache`, or `host-tmp`) cannot be
-    ///   created inside the temp directory.
+    ///
+    /// [`std::io::Error`] if creating the temporary directory or any of its
+    /// subdirectories fails.
     pub fn new() -> std::io::Result<Self> {
         let tmpdir = tempfile::Builder::new()
             .prefix("reloaded-code-sandbox-")
@@ -143,10 +143,11 @@ impl TempSandboxDirs {
         })
     }
 
-    /// Returns a [`SandboxDirs`] view over this temp directory layout.
+    /// Borrows the paths for [`create_sandbox`] or [`create_sandbox_with`].
     ///
-    /// Useful for passing to [`create_sandbox`] or [`create_sandbox_with`]
-    /// when all directories come from this auto-managed temp tree.
+    /// # Returns
+    ///
+    /// A [`SandboxDirs`] view of the three temporary directories.
     pub fn as_dirs(&self) -> SandboxDirs<'_> {
         SandboxDirs::new(self.home(), self.cache(), self.host_tmp())
     }
@@ -183,7 +184,7 @@ impl TempSandboxDirs {
 /// - `Ok(`[`Arc<Profile>`]`)`: A ready-to-use sandbox profile.
 ///
 /// # Errors
-/// - [`CreateSandboxError::Profile`] if [`Builder::build`] rejects the paths or shell.
+/// - [`CreateSandboxError::Profile`] if [`Builder::build`] fails.
 /// - [`CreateSandboxError::Unavailable`] if the host cannot find or run `bwrap`.
 pub fn create_sandbox(
     workspace: &Path,
@@ -209,7 +210,7 @@ pub fn create_sandbox(
 /// - `Ok(`[`Arc<Profile>`]`)`: A ready-to-use sandbox profile.
 ///
 /// # Errors
-/// - [`CreateSandboxError::Profile`] if [`Builder::build`] rejects the paths or shell.
+/// - [`CreateSandboxError::Profile`] if [`Builder::build`] fails.
 /// - [`CreateSandboxError::Unavailable`] if the host cannot find or run `bwrap`.
 pub fn create_sandbox_with<F>(
     workspace: &Path,
@@ -245,7 +246,7 @@ where
 /// # Errors
 /// - Returns [`CreateSandboxError::Dirs`] when the system temp directory or
 ///   any subdirectory cannot be created (see [`TempSandboxDirs::new`]).
-/// - [`CreateSandboxError::Profile`] if [`Builder::build`] rejects the paths or shell.
+/// - [`CreateSandboxError::Profile`] if [`Builder::build`] fails.
 /// - [`CreateSandboxError::Unavailable`] if the host cannot find or run `bwrap`.
 pub fn create_temp_sandbox(
     workspace: &Path,
@@ -269,6 +270,7 @@ fn detect_availability() -> Result<Availability, CreateSandboxError> {
                 .to_string(),
         ));
     }
+
     Ok(availability)
 }
 

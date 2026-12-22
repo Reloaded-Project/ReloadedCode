@@ -2,12 +2,11 @@
 
 [![Crates.io]][crates-io] [![Docs.rs]][docs-rs]
 
-Load agent markdown files into a typed catalog with runtime defaults and permission evaluation.
+Load Markdown agents into a typed catalog and evaluate tool permissions.
 
 [Documentation] · [API Reference]
 
-The agent file format mirrors [OpenCode]'s schema - similar enough that many
-files are drop-in compatible, but [not identical].
+Agent files resemble [OpenCode] v1 files, but permissions are [not identical].
 
 ## Loading agents
 
@@ -32,8 +31,8 @@ for agent in catalog.iter() {
 
 Agent files are markdown with YAML frontmatter.
 
-The format is similar to [OpenCode]'s agent schema; so fields like [`mode`], 
-[`model`] and [`permissions`] should be familiar.
+If you use [OpenCode], you may recognize fields such as [`mode`],
+[`model`] and [`permissions`].
 
 ### Complete example
 
@@ -95,7 +94,8 @@ Examples:
 
 Map tool names to `allow` or `deny`.
 Unlisted tools are denied except for `task`.
-Omitting `task` allows delegation to non-primary agents, subject to the depth limit.
+
+Omitting `task` allows delegation to non-primary agents up to the depth limit.
 
 ```yaml
 permission:
@@ -105,7 +105,7 @@ permission:
   task: allow  # All non-primary agents
 ```
 
-Several tools support **pattern-based rules** instead of a simple `allow`/`deny`.
+Several tools support **pattern-based rules** instead of a single action.
 Evaluation uses **last-match-wins**: the final matching rule takes effect.
 
 | Tool(s)                       | Pattern matches against          | Supports patterns    |
@@ -211,49 +211,34 @@ fn main() {
 }
 ```
 
-**When to use:**
+**Line numbers:**
 
-- **`line_numbers: true`** (default) - When the agent needs to reference specific
-  lines, use the `edit` tool, or do code review. Most agents should use this.
-  
-- **`line_numbers: false`** - For read-only agents that summarize, analyse, or answer
-  questions without citing line numbers. Saves tokens and produces cleaner output.
+- Keep `line_numbers: true` for code review, edits and line references.
+- Use `line_numbers: false` to save tokens when a read-only agent can
+  summarize or answer questions without citing lines.
 
-- **`read.limit`** - Maximum number of lines returned when the LLM doesn't specify a
-  `limit` in its tool call. Lines beyond this are not read.
+**File and search limits:**
 
-- **`read.max_line_length`** - Maximum characters per line in read output. Longer lines
-  are truncated with `...` appended.
+- `read.limit` caps lines read when the agent omits `limit`.
+- `grep.limit` caps matches returned when the agent omits `limit`.
+- `read.max_line_length` and `grep.max_line_length` cap characters per line.
+  Truncated lines end in `...`.
+- `glob.limit` caps returned paths.
+  When more paths match, the result includes `truncated: true`.
 
-- **`grep.limit`** - Maximum number of matches returned when the LLM doesn't specify a
-  `limit`. Extra matches are dropped.
+**Command and network limits:**
 
-- **`grep.max_line_length`** - Maximum characters per line in grep output. Longer lines
-  are truncated with `...` appended.
-
-- **`glob.limit`** - Maximum number of file paths returned. Results beyond this are
-  dropped and `truncated: true` is set.
-
-- **`bash.timeout_ms`** - Maximum time a shell command may run before being killed, in
-  milliseconds. Used when the LLM doesn't specify `timeout_ms`.
-
-- **`bash.max_timeout_ms`** - Maximum timeout the LLM is allowed to request via the 
-  `timeout_ms` parameter. Must be greater than or equal to `timeout_ms`.
-
-- **`webfetch.timeout_ms`** - Maximum time to wait for a response from a URL, in
-  milliseconds. Used when the LLM doesn't specify `timeout_ms`.
-
-- **`webfetch.max_timeout_ms`** - Maximum timeout the LLM is allowed to request via the
-  `timeout_ms` parameter. Must be greater than or equal to `timeout_ms`.
-
-- **`webfetch.max_response_size`** - Maximum response body size in bytes.
-  Responses larger than this are rejected. Default is 5242880 bytes (5 MiB).
+- `bash.timeout_ms` sets the default time before a command is killed.
+- `webfetch.timeout_ms` sets the default wait for a response.
+- Both tools use milliseconds when the agent requests a different timeout.
+  Each tool's `max_timeout_ms` caps requests and must be at least `timeout_ms`.
+- `webfetch.max_response_size` rejects responses over the byte limit.
+  The default is 5242880 bytes (5 MiB).
 
 ## Building agents
 
-Framework adapters (like `reloaded-code-serdesai`) use [`AgentRuntime`] to
-build runnable agents. An `AgentRuntime` bundles your loaded agents with default
-settings and available tools:
+Use [`AgentRuntime`] to pass agents, defaults and tools to a framework
+adapter such as `reloaded-code-serdesai`.
 
 ```rust,no_run
 use reloaded_code_agents::{
@@ -278,8 +263,9 @@ let runtime = AgentRuntimeBuilder::new()
 ## Custom tools
 
 Implement [`ToolContext`] and [`ToolFactory`] from `reloaded-code-core`.
-Register the factory on the runtime builder to use the same permissions and
-prompt builder as the built-in tools:
+
+Register the factory on the runtime builder to use the same permissions
+and prompt builder as the built-in tools:
 
 ```rust,no_run
 use reloaded_code_agents::AgentRuntimeBuilder;
@@ -325,29 +311,26 @@ If a `ToolCatalogKind::Custom` entry has no matching factory, build returns
 
 ## Differences from OpenCode
 
-The agent file format mirrors [OpenCode]'s. Many files are drop-in
-compatible, but there are differences:
+Check these settings before reusing an OpenCode agent file.
 
 ### Default-deny permissions
 
-This library **denies tools unless explicitly allowed**. OpenCode uses
-default-allow. This is because `reloaded-code` targets
-automation/servers, where determinism is more valuable.
+OpenCode allows tools by default.
+For predictable automation, this library **denies tools by default** except
+for `task`.
 
 For default-allow behaviour, [open a PR].
 
 ### File path matching
 
-File tools accept both absolute and relative path patterns.
-Use absolute patterns for access outside the workspace instead of OpenCode's
+File tools accept absolute and relative path patterns.
+Use absolute paths outside the workspace instead of OpenCode's
 `external_directory` setting.
 
 ### Interactive settings
 
-This library does not provide interactive UX extensions (for example, TUI
-approval flows). To avoid false expectations, settings that require
-interaction are rejected, while settings with no runtime effect are
-accepted and ignored:
+The runtime cannot prompt for approval.
+It rejects settings that require interaction and ignores display settings:
 
 - `permission.task: ask` - Rejected with a schema validation error
   (`allow`/`deny` only), because `ask` is an interactive approval mode in

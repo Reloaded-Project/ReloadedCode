@@ -8,8 +8,7 @@ use crate::util::{
 };
 use globset::Glob;
 use grep_regex::RegexMatcher;
-use grep_searcher::sinks::UTF8;
-use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder};
+use grep_searcher::{sinks::UTF8, BinaryDetection, Searcher, SearcherBuilder};
 use ignore::WalkBuilder;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -27,10 +26,7 @@ struct FileSearchResult {
     error: Option<String>,
 }
 
-/// Formatting settings for rendered grep output.
-///
-/// Controls how matching lines are displayed: truncation length for long lines
-/// and whether to prefix each line with a line number.
+/// Line length and numbering options for [`GrepOutput::format`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GrepFormattingSettings {
     max_line_length: usize,
@@ -75,10 +71,7 @@ pub struct GrepRequest {
     pub limit: Option<usize>,
 }
 
-/// Runtime settings applied to grep requests.
-///
-/// The `max_limit` field caps the number of matching lines returned, even if
-/// the caller requests more.
+/// Match limit for [`grep_search`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GrepSettings {
     max_limit: usize,
@@ -117,13 +110,16 @@ impl GrepFormattingSettings {
         }
     }
 
-    /// Updates the maximum line length for formatted output.
+    /// Limits the text shown for each matching line.
+    ///
+    /// # Arguments
+    /// - `max_line_length`: character limit excluding the line number.
+    ///
+    /// # Returns
+    /// Formatting settings with the new limit and unchanged numbering.
     ///
     /// # Errors
-    /// - Returns an error when `max_line_length` is below
-    ///   [`MIN_LINE_LENGTH`].
-    ///
-    /// [`MIN_LINE_LENGTH`]: crate::util::MIN_LINE_LENGTH
+    /// [`ToolError::Validation`] if the limit is below [`MIN_LINE_LENGTH`].
     pub fn with_max_line_length(mut self, max_line_length: usize) -> ToolResult<Self> {
         if max_line_length < MIN_LINE_LENGTH {
             return Err(ToolError::validation_for(
@@ -131,18 +127,22 @@ impl GrepFormattingSettings {
                 format!("max_line_length must be >= {}", MIN_LINE_LENGTH),
             ));
         }
+
         self.max_line_length = max_line_length;
         Ok(self)
     }
 
     /// Enables or disables line numbers in output.
+    ///
+    /// # Arguments
+    /// - `line_numbers`: `true` to prefix each match with its line number.
     #[must_use]
     pub const fn with_line_numbers(mut self, line_numbers: bool) -> Self {
         self.line_numbers = line_numbers;
         self
     }
 
-    /// Returns the maximum line length for formatted output.
+    /// Returns the character limit per matching line, excluding the line number.
     #[must_use]
     pub const fn max_line_length(self) -> usize {
         self.max_line_length
@@ -159,8 +159,10 @@ impl GrepOutput {
     /// Formats grep results as human-readable text.
     ///
     /// # Arguments
+    /// - `formatting`: line length and numbering options.
     ///
-    /// - `formatting`: The formatting settings to use for output
+    /// # Returns
+    /// Count, matches by file and any truncation or partial results notices.
     pub fn format(&self, formatting: GrepFormattingSettings) -> String {
         let line_numbers = formatting.line_numbers();
         let max_line_len = formatting.max_line_length();
@@ -177,6 +179,7 @@ impl GrepOutput {
         } else {
             0
         };
+
         let estimated_capacity = self.match_count * ESTIMATED_CHARS_PER_MATCH;
         let mut output = String::with_capacity(estimated_capacity);
 
@@ -238,12 +241,16 @@ impl GrepOutput {
 }
 
 impl GrepRequest {
-    /// Parses a raw JSON tool payload into a grep request.
+    /// Parses a content search request.
+    ///
+    /// # Arguments
+    /// - `args`: JSON with `pattern`, `path` and optional `include` and `limit`.
+    ///
+    /// # Returns
+    /// The request for [`grep_search`] to validate and run.
     ///
     /// # Errors
-    /// - Returns [`ToolError::Json`] when the JSON payload cannot be deserialized
-    ///   into a [`GrepRequest`] (e.g., missing required `pattern` or `path` fields,
-    ///   or invalid field types).
+    /// [`ToolError::Json`] if `args` does not match [`GrepRequest`].
     pub fn parse(args: Value) -> ToolResult<Self> {
         serde_json::from_value(args).map_err(ToolError::from)
     }
@@ -260,10 +267,14 @@ impl GrepSettings {
 
     /// Sets the upper bound on matching lines returned per search.
     ///
-    /// # Errors
-    /// - Returns an error when `max_limit` is below [`MIN_LIMIT`].
+    /// # Arguments
+    /// - `max_limit`: maximum matching lines across all files.
     ///
-    /// [`MIN_LIMIT`]: crate::util::MIN_LIMIT
+    /// # Returns
+    /// Settings that use `max_limit` as both the default and the upper bound.
+    ///
+    /// # Errors
+    /// [`ToolError::Validation`] if `max_limit` is below [`MIN_LIMIT`].
     pub fn with_max_limit(mut self, max_limit: usize) -> ToolResult<Self> {
         if max_limit < MIN_LIMIT {
             return Err(ToolError::validation_for(
@@ -271,6 +282,7 @@ impl GrepSettings {
                 format!("max_limit must be >= {}", MIN_LIMIT),
             ));
         }
+
         self.max_limit = max_limit;
         Ok(self)
     }
@@ -297,16 +309,20 @@ impl Default for GrepSettings {
     }
 }
 
-/// Searches for content matching a regex pattern.
-///
-/// Results are sorted by modification time (newest first).
-/// Binary files are automatically skipped.
+/// Searches text files for lines matching a regular expression.
 ///
 /// # Arguments
-/// - `resolver`: [`PathResolver`] used to resolve `request.path` to an absolute directory.
-/// - `request`: [`GrepRequest`] carrying the regex pattern, search path, optional filename
-///   filter, and optional result limit.
-/// - `settings`: [`GrepSettings`] providing the maximum result limit.
+/// - `resolver`: resolves the search path and filters disallowed files.
+/// - `request`: pattern, search path, optional filename glob and match limit.
+/// - `settings`: default and maximum number of matching lines.
+///
+/// # Returns
+/// Matches by file, newest first, with truncation status and file errors.
+///
+/// # Errors
+/// - [`ToolError::Validation`] for a blank pattern or zero limit.
+/// - The resolver's error if it rejects the search path.
+/// - [`ToolError::InvalidPattern`] if the regex or filename glob is invalid.
 pub fn grep_search<R: PathResolver>(
     resolver: &R,
     request: GrepRequest,
@@ -387,6 +403,7 @@ pub fn grep_search<R: PathResolver>(
                 Some(name) => name,
                 None => continue,
             };
+
             if !matcher.is_match(file_name) {
                 continue;
             }
@@ -571,6 +588,7 @@ mod tests {
         for (name, content) in files {
             std::fs::write(temp.path().join(name), content).unwrap();
         }
+
         let resolver = AbsolutePathResolver;
 
         let result = grep_search(
@@ -762,7 +780,7 @@ mod tests {
                 .with_line_numbers(true),
         );
 
-        // With max line_num=15, width=2: line 3 is " 3:" (1 space + digit), line 15 is "15:" (2 digits)
+        // Line 15 sets the width to two digits, so line 3 needs one space.
         assert!(
             formatted.contains("   3: short"),
             "Expected padded '   3: short' in:\n{formatted}"
@@ -853,6 +871,7 @@ mod tests {
     #[test]
     fn grep_request_caps_limit_when_request_limit_exceeds_max() {
         let temp = tempdir().unwrap();
+
         // Create file with 5 matching lines
         std::fs::write(
             temp.path().join("test.txt"),

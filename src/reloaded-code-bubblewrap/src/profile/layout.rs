@@ -58,27 +58,31 @@ impl<'config> SandboxLayout<'config> {
         if !entry.is_absolute() {
             return None;
         }
+
         // Workspace: the project directory the sandbox is allowed to read/write.
         if let Some(mapping) = map_prefix(entry, self.workspace, self.workspace_dest) {
             return Some(mapping);
         }
+
         // Synthetic home: the sandbox's $HOME, bind-mounted from the host.
         if let Some(mapping) = map_prefix(entry, self.synthetic_home, self.synthetic_home_dest) {
             return Some(mapping);
         }
+
         // Caller-provided tmp directory, remapped to /tmp inside the sandbox.
         if let TmpBacking::BindHost(host_dir) = self.tmp_backing {
             if let Some(mapping) = map_prefix(entry, host_dir, Path::new("/tmp")) {
                 return Some(mapping);
             }
         }
+
         // Cache root: mounted read-write when enabled.
         if self.mount_cache_root && entry.starts_with(self.cache_root) {
             return Some(PathMapping::SamePath);
         }
-        // Extra mounts: user-specified read-only and read-write bind mounts.
-        // Both appear after tmpfs/file overlays in the bwrap arg list, so they
-        // always take precedence over any overlay at overlapping paths.
+
+        // Extra bind mounts follow overlays in the `bwrap` arguments, so
+        // they take precedence where the paths overlap.
         if self
             .read_only_mounts
             .iter()
@@ -87,6 +91,7 @@ impl<'config> SandboxLayout<'config> {
         {
             return Some(PathMapping::SamePath);
         }
+
         // Read-only host rootfs: everything else is visible unless a tmpfs
         // overlay hides it.
         if self.read_only_host_rootfs
@@ -99,6 +104,7 @@ impl<'config> SandboxLayout<'config> {
         {
             return Some(PathMapping::SamePath);
         }
+
         None
     }
 }
@@ -137,6 +143,7 @@ pub(crate) fn path_hidden_by_overlay(
     {
         return true;
     }
+
     // File overlays (e.g. /etc/shadow) mask the exact file.
     if file_overlays
         .iter()
@@ -144,6 +151,7 @@ pub(crate) fn path_hidden_by_overlay(
     {
         return true;
     }
+
     match tmp_backing {
         // Pure tmpfs: nothing under /tmp comes from the host.
         TmpBacking::Tmpfs => entry.starts_with(Path::new("/tmp")),

@@ -7,15 +7,18 @@ pub const DEFAULT_API_TYPE: &str = "openai-compatible";
 
 /// Maps a YAML `api_type` string to a [`ProviderType`].
 ///
-/// `openai` and `openai-compatible` both map to [`ProviderType::OpenAiCompletions`].
-/// `openai` signals actual OpenAI; `openai-compatible` signals any other
-/// OpenAI-API-compatible endpoint.
-///
-/// Returns [`ProviderType::Unknown`] for unrecognized strings.
-///
 /// # Arguments
 ///
-/// - `s` - the YAML `api_type` string to map.
+/// - `s`: the YAML `api_type` value.
+///
+/// # Returns
+///
+/// The matching provider type or [`ProviderType::Unknown`] for unknown values.
+///
+/// # Remarks
+///
+/// Use `openai` for OpenAI and `openai-compatible` for other compatible endpoints.
+/// Both map to [`ProviderType::OpenAiCompletions`].
 pub fn api_type_from_str(s: &str) -> ProviderType {
     match s {
         "openai" | "openai-compatible" => ProviderType::OpenAiCompletions,

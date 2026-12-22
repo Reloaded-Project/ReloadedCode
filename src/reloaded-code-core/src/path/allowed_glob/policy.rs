@@ -38,7 +38,7 @@ use std::path::{Path, PathBuf};
 ///
 /// # Example
 ///
-/// ```
+/// ```rust
 /// use reloaded_code_core::path::{GlobPolicy, GlobPolicyBuilder, RuleAction};
 ///
 /// # fn example() -> Result<(), Box<dyn std::error::Error>> {
@@ -78,11 +78,15 @@ pub enum RuleAction {
 }
 
 impl GlobPolicy {
-    /// Creates a new policy builder with no base path.
+    /// Creates a policy builder without a workspace root.
     ///
-    /// Patterns added via [`GlobPolicyBuilder::add()`] are used verbatim:
-    /// no shell expansion or base-path resolution is performed. For workspace-rooted
-    /// resolution, use [`GlobPolicy::builder_with_base()`] instead.
+    /// # Returns
+    ///
+    /// An empty builder that leaves relative patterns relative after expansion.
+    ///
+    /// # Remarks
+    ///
+    /// Use [`Self::builder_with_base`] to resolve patterns against a workspace.
     pub fn builder() -> GlobPolicyBuilder {
         GlobPolicyBuilder::new()
     }
@@ -439,6 +443,7 @@ mod tests {
     fn default_builder_has_no_base_path() -> Result<(), Box<dyn Error>> {
         // Default builder uses patterns verbatim (no base-path resolution).
         let policy = GlobPolicyBuilder::default().allow("src/**/*.rs")?.build()?;
+
         // If base_path were Some(...), this relative path would not match.
         assert!(policy.is_allowed("src/lib.rs"));
         Ok(())
@@ -468,6 +473,7 @@ mod tests {
     fn relative_pattern_with_base_matches_absolute_path() -> Result<(), Box<dyn Error>> {
         let dir = TempDir::new()?;
         let base = dir.path().canonicalize()?;
+
         // Create a real file so the canonicalized base is a valid directory tree.
         fs::create_dir_all(dir.path().join("src"))?;
         fs::write(dir.path().join("src/lib.rs"), "content")?;
@@ -511,6 +517,7 @@ mod tests {
                 "/other/path/file.rs",
             )
         };
+
         let policy = GlobPolicy::builder_with_base(&base)?
             .allow(abs_pattern)?
             .build()?;
@@ -520,9 +527,7 @@ mod tests {
         Ok(())
     }
 
-    // Shell expansion applies to the base path itself, not just patterns.
-    // Here `$HOME/project` is expanded before becoming the base, then the
-    // relative "src/**" pattern is joined against that resolved base.
+    // Expand `$HOME/project` before joining the relative pattern `src/**`.
     #[test]
     fn shell_expansion_in_pattern_with_base() -> Result<(), Box<dyn Error>> {
         let temp = TempDir::new()?;

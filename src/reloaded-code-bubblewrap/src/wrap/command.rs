@@ -1,9 +1,7 @@
 //! Builds `bwrap` command lines from a validated sandbox profile.
 //!
-//! Given a validated [`crate::profile::Profile`], this module appends the
-//! per-invocation working directory and shell command to the precomputed static
-//! `bwrap` argv prefix and produces a [`LinuxBwrapWrappedCommand`] ready for
-//! execution.
+//! [`wrap_command`] adds the working directory and shell command to the
+//! profile's fixed arguments.
 
 use crate::profile::validation::validate_directory_path;
 use crate::profile::Profile;
@@ -69,20 +67,22 @@ impl<'a> LinuxBwrapWrappedCommand<'a> {
     }
 }
 
-/// Builds a `bwrap` command line that runs `command` inside the sandbox
-/// described by `profile`.
+/// Builds a `bwrap` command line without starting the process.
 ///
 /// # Arguments
 ///
-/// - `profile` - the validated sandbox profile used to build the `bwrap` command line
-/// - `command` - the shell command string to run inside the sandbox
-/// - `workdir` - optional host working directory for the command
+/// - `profile`: Validated sandbox settings.
+/// - `command`: Shell command to run inside the sandbox.
+/// - `workdir`: Host working directory, or [`None`] for the workspace.
+///
+/// # Returns
+///
+/// The `bwrap` program and arguments with the sandbox working directory.
 ///
 /// # Errors
-/// - Returns [`LinuxBwrapError::InvalidPath`] when `workdir` is not an absolute path.
-/// - Returns [`LinuxBwrapError::InvalidPath`] when `workdir` does not exist or is not a directory.
-/// - Returns [`LinuxBwrapError::InvalidPath`] when `workdir` is not visible inside the sandbox
-///   (not under workspace, synthetic home, cache root, or any mounted directory).
+///
+/// [`LinuxBwrapError::InvalidPath`] if `workdir` is relative, missing,
+/// not a directory, or hidden from the sandbox.
 #[inline]
 pub fn wrap_command<'a>(
     profile: &'a Profile,

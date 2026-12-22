@@ -52,6 +52,7 @@ impl ToolHook for SecretRedactor {
         Box::pin(async move {
             let mut output = original.call(ctx, req).await?;
             let (scrubbed, count) = scrub_secrets(&output.content);
+
             // The fixture has exactly one assignment line per secret key, so
             // any other count means the scrub or the fixture drifted.
             assert_eq!(
@@ -95,6 +96,7 @@ async fn main() -> Result<(), Box<dyn core::error::Error>> {
     println!("Built agent with {} tools.", agent.tools().len());
 
     let response = agent.run("Read the service configuration.", ()).await?;
+
     // The scrubbed values must reach the model, not just be computed: a raw
     // fixture prefix in the transcript means propagation dropped the rewrite.
     for prefix in RAW_SECRET_PREFIXES {
@@ -103,6 +105,7 @@ async fn main() -> Result<(), Box<dyn core::error::Error>> {
             "the model-facing transcript must not contain the raw secret value {prefix:?}"
         );
     }
+
     println!("Output: {}", response.output());
     Ok(())
 }
@@ -123,13 +126,16 @@ fn scrub_secrets(content: &str) -> (String, usize) {
             }
             None => scrubbed.push_str(line),
         }
+
         scrubbed.push('\n');
     }
+
     // `lines()` drops the shape of the final newline; restore it so the
     // scrubbed result keeps the original content's exact tail.
     if !content.ends_with('\n') {
         scrubbed.pop();
     }
+
     (scrubbed, count)
 }
 
@@ -159,5 +165,6 @@ fn split_number_prefix(line: &str) -> (&str, &str) {
             return line.split_at(padding + index + 2);
         }
     }
+
     ("", line)
 }

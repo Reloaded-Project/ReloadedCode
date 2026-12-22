@@ -28,7 +28,7 @@ const CACHE_SUBDIR: &str = "reloaded-code";
 ///
 /// # Examples
 ///
-/// ```
+/// ```rust
 /// use reloaded_code_models_dev::shared_cache_path;
 ///
 /// # fn example() -> Result<(), Box<dyn std::error::Error>> {
@@ -39,8 +39,9 @@ const CACHE_SUBDIR: &str = "reloaded-code";
 /// ```
 ///
 /// # Errors
-/// - [`CatalogError::CachePathNotFound`] if neither an override nor a platform cache directory exists.
-/// - [`CatalogError::Configuration`] if `RELOADED_CODE_MODELS_DEV_CACHE_PATH` is set but empty.
+/// - [`CatalogError::CachePathNotFound`]: no override is set and the platform
+///   provides no cache directory.
+/// - [`CatalogError::Configuration`]: the override is set but empty.
 pub fn shared_cache_path() -> CatalogResult<PathBuf> {
     // 1. Check env var first
     if let Some(os_str) = std::env::var_os(CACHE_PATH_ENV_VAR) {
@@ -50,6 +51,7 @@ pub fn shared_cache_path() -> CatalogResult<PathBuf> {
                 CACHE_PATH_ENV_VAR
             )));
         }
+
         return Ok(PathBuf::from(&os_str));
     }
 

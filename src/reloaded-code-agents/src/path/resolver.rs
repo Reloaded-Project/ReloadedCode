@@ -69,29 +69,31 @@ impl PathResolver for FileToolResolver {
 
 /// Builds the cheapest resolver that satisfies the permission config.
 ///
-/// # Optimisation tiers
-///
-/// - No config for tool -> `AllowedPathResolver([workspace_root])` (workspace only)
-/// - `Action(Allow)` -> `AllowedPathResolver([workspace_root])`
-/// - Pattern `"**"` with Allow -> `AllowedPathResolver([workspace_root])` (workspace only)
-/// - `"/**"` -> `AbsolutePathResolver` (any absolute path)
-/// - Otherwise -> `AllowedGlobResolver` with `GlobPolicy`
-///
 /// # Arguments
 ///
-/// - `build_context` - [`ToolBuildContext`] containing the canonicalized workspace root
-///   and optional permission ruleset.
-/// - `config` - Permission config map used to look up tool-specific rules.
-/// - `tool_name` - Name of the tool to look up in the context's permission config.
+/// - `build_context`: Supplies the canonical workspace root.
+/// - `config`: Permission rules keyed by tool name.
+/// - `tool_name`: File tool to look up in `config`.
 ///
 /// # Returns
 ///
-/// The cheapest [`FileToolResolver`] variant satisfying the tool's permission config.
+/// A [`FileToolResolver`] that enforces the tool's path restrictions.
 ///
 /// # Errors
-/// - Returns [`ToolError::PermissionDenied`] when the tool is disabled by configuration (`deny`).
-/// - Returns [`ToolError::InvalidPath`] when shell expansion fails (e.g., unresolvable environment variable).
-/// - Returns [`ToolError::InvalidPattern`] when a glob pattern is syntactically invalid.
+///
+/// - [`ToolError::PermissionDenied`]: The tool is set to `deny`.
+/// - [`ToolError::InvalidPath`]: Shell expansion fails for a path.
+/// - [`ToolError::InvalidPattern`]: A glob pattern has invalid syntax.
+///
+/// # Optimisation tiers
+///
+/// | Permission for this tool            | Resolver                                | Access            |
+/// | ----------------------------------- | --------------------------------------- | ----------------- |
+/// | No configuration                    | `AllowedPathResolver([workspace_root])` | Workspace only    |
+/// | `Action(Allow)`                     | `AllowedPathResolver([workspace_root])` | Workspace only    |
+/// | Only `"**": allow`                  | `AllowedPathResolver([workspace_root])` | Workspace only    |
+/// | All rules allow and include `"/**"` | `AbsolutePathResolver`                  | Any absolute path |
+/// | Other pattern maps                  | `AllowedGlobResolver` with `GlobPolicy` | Matching paths    |
 pub fn build_resolver_for_tool(
     build_context: &ToolBuildContext,
     config: &IndexMap<String, PermissionRule>,
@@ -104,6 +106,7 @@ pub fn build_resolver_for_tool(
         let resolver = AllowedPathResolver::from_canonical(vec![workspace_root]);
         return Ok(FileToolResolver::Allowed(resolver));
     };
+
     match rule {
         PermissionRule::Action(PermissionAction::Deny) => Err(ToolError::PermissionDenied {
             tool: "file",
@@ -121,12 +124,14 @@ pub fn build_resolver_for_tool(
                 if let Some(resolver) = try_globstar_optimisation(patterns)? {
                     return Ok(FileToolResolver::Absolute(resolver));
                 }
+
                 // "**" -> workspace only (equivalent to Action(Allow))
                 if is_bare_globstar(patterns) {
                     let resolver = AllowedPathResolver::from_canonical(vec![workspace_root]);
                     return Ok(FileToolResolver::Allowed(resolver));
                 }
             }
+
             // Fall through to full glob policy
             let resolver = AllowedGlobResolver::from_canonical(&workspace_root)
                 .with_policy(build_glob_policy(patterns, &workspace_root)?);
@@ -147,6 +152,7 @@ fn try_globstar_optimisation(
             return Ok(Some(AbsolutePathResolver));
         }
     }
+
     Ok(None)
 }
 
@@ -158,10 +164,12 @@ fn is_bare_globstar(patterns: &IndexMap<String, PermissionAction>) -> bool {
     if patterns.len() != 1 {
         return false;
     }
+
     let pattern = patterns.keys().next().expect("len == 1");
     if let Ok(expanded) = expand_shell(pattern) {
         return expanded.to_string_lossy() == "**";
     }
+
     false
 }
 
@@ -176,8 +184,10 @@ fn build_glob_policy(
             PermissionAction::Allow => RuleAction::Allow,
             PermissionAction::Deny => RuleAction::Deny,
         };
+
         builder = builder.add(pattern, rule_action)?;
     }
+
     builder.build()
 }
 
@@ -303,11 +313,10 @@ mod tests {
         Ok(())
     }
 
-    // ---------------------------------------------------------------
     // build_resolver_for_tool: pattern "src/**"
+    //
     // Prefix patterns now use AllowedGlobResolver (prefix-globstar
     // optimisation was removed to fix workspace-relative resolution).
-    // ---------------------------------------------------------------
 
     #[test]
     fn prefix_globstar_returns_glob() -> TestResult {
@@ -539,11 +548,8 @@ mod tests {
         Ok(())
     }
 
-    // ---------------------------------------------------------------
     // Regression: prefix-globstar optimisation is removed.
-    // All tools now use AllowedGlobResolver which correctly resolves
-    // "." to the workspace root (not a subdirectory).
-    // ---------------------------------------------------------------
+    // AllowedGlobResolver resolves "." to the workspace root (not a subdirectory).
 
     #[test]
     fn prefix_patterns_resolve_dot_to_workspace_root() -> TestResult {

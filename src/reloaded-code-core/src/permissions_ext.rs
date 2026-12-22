@@ -5,7 +5,7 @@
 //!
 //! # Example
 //!
-//! ```
+//! ```rust
 //! use reloaded_code_core::permissions::{ExpandError, PermissionAction, Rule, Ruleset};
 //! use reloaded_code_core::permissions_ext::OptionRulesetExt;
 //!

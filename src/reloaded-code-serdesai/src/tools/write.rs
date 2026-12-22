@@ -30,11 +30,19 @@ pub struct WriteTool<R: PathResolver + Clone> {
 }
 
 impl<R: PathResolver + Clone> WriteTool<R> {
-    /// Creates a new write tool with the given resolver.
+    /// Creates a tool for writing files.
     ///
     /// # Type Parameters
     ///
-    /// * `R` - A path resolver implementing [`PathResolver`].
+    /// - `R`: A path resolver implementing [`PathResolver`] and [`Clone`].
+    ///
+    /// # Arguments
+    ///
+    /// - `resolver`: resolves and validates the destination path.
+    ///
+    /// # Returns
+    ///
+    /// A write tool with the default [`WriteSettings`].
     pub fn new(resolver: R) -> Self {
         Self::with_settings(resolver, WriteSettings::new())
     }
@@ -55,7 +63,7 @@ impl<R: PathResolver + Clone> WriteTool<R> {
         }
     }
 
-    /// Returns the path mode for this tool instance.
+    /// Returns the resolver's [`PathMode`] at tool creation.
     #[must_use]
     pub fn path_mode(&self) -> PathMode {
         self.path_mode

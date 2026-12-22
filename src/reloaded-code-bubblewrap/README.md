@@ -3,8 +3,9 @@
 Builds [bubblewrap] profiles, availability checks, and wrapped commands for
 `reloaded-code`.
 
-**Linux only.** Two preset profiles: Public Bot (untrusted input, no network) and
-Trusted Maintenance (trusted automation, network enabled).
+**Linux only.**
+Choose Public Bot for untrusted input without network access or Trusted
+Maintenance for trusted automation with network access.
 
 [Documentation] · [API Reference]
 
@@ -130,9 +131,9 @@ and precomputes the reusable `bwrap` argv prefix.
 [`TmpBacking::Tmpfs`] keeps sandbox `/tmp` in memory. Use
 [`TmpBacking::BindHost`] to mount a host directory at `/tmp`.
 
-[`wrap::wrap_command`] tries a visible host `bash` first and falls back to `sh`.
-On [Nix] systems that is often under `/nix/store/...`. On FHS systems it is often
-under `/usr/bin` or `/bin`.
+The builder looks for a visible `bash` or `sh` on the host.
+On [Nix] systems the shell often lives under `/nix/store/...`.
+Other systems typically use `/usr/bin` or `/bin`.
 
 - [`Preset::PublicBot`] removes home, temporary, wrapper and per-user profile
   directories from `PATH`.
@@ -144,14 +145,14 @@ For more details on sandbox profiles and trade-offs, see
 
 ## Builder Lists
 
-Setters like `with_read_only_mounts` replace the whole list. They do not append.
-That keeps the builder state easy to read.
+Setters like `with_read_only_mounts` replace the whole list rather than
+appending entries.
 
 ## Errors
 
 - Missing `bwrap` is reported clearly.
 - Environments that cannot create a sandbox are reported clearly.
-- Invalid profile-owned paths and invalid credential mounts are rejected at build time.
+- The builder rejects invalid profile paths and credential mounts.
 - Invalid per-command working directories are rejected before spawn.
 
 For the internal architecture and module layout, see [ARCHITECTURE.md].

@@ -114,7 +114,7 @@ fn benchmark_cases() -> Vec<PermissionCase> {
     ]
 }
 
-/// Builds `rule_count - 1` deny rules and one allow rule, placed first for a full scan.
+/// Builds one allow rule followed by `rule_count - 1` denials for a full scan.
 /// `rule_count` must be at least 1.
 fn build_ruleset(rule_count: usize, tool: &str, pattern: &str, full_scan: bool) -> Ruleset {
     assert!(rule_count >= 1, "rule_count must be >= 1");

@@ -25,13 +25,25 @@ impl Fixed4 {
     /// Maximum encodable value (excludes the `None` sentinel).
     pub const MAX_ENCODED: u16 = u16::MAX - 1;
 
-    /// Creates from an encoded fixed4 value (including sentinel).
+    /// Wraps a packed sampling value.
+    ///
+    /// # Arguments
+    ///
+    /// - `encoded`: value in ten-thousandths or [`Self::NONE_SENTINEL`].
     #[inline]
     pub const fn from_encoded(encoded: u16) -> Self {
         Self(encoded)
     }
 
-    /// Creates from an encoded fixed4 value, returning `None` if sentinel.
+    /// Checks a packed sampling value for the missing-value marker.
+    ///
+    /// # Arguments
+    ///
+    /// - `encoded`: value in ten-thousandths or [`Self::NONE_SENTINEL`].
+    ///
+    /// # Returns
+    ///
+    /// The wrapped value, or [`None`] for the marker.
     #[cfg(test)]
     #[inline]
     pub const fn from_encoded_checked(encoded: u16) -> Option<Self> {
@@ -42,7 +54,7 @@ impl Fixed4 {
         }
     }
 
-    /// Returns the raw encoded fixed4 representation (may be sentinel).
+    /// Returns the value in ten-thousandths or [`Self::NONE_SENTINEL`].
     #[cfg(test)]
     #[inline]
     pub const fn encoded(self) -> u16 {
@@ -62,7 +74,11 @@ impl Fixed4 {
         self.0 != Self::NONE_SENTINEL
     }
 
-    /// Converts to `Option<Fixed4>`, returning `None` if sentinel.
+    /// Converts the packed value to an optional decimal.
+    ///
+    /// # Returns
+    ///
+    /// [`None`] for the sentinel, otherwise the original decimal.
     #[cfg(test)]
     #[inline]
     pub const fn to_option(self) -> Option<Self> {
@@ -73,7 +89,11 @@ impl Fixed4 {
         }
     }
 
-    /// Returns the user-facing floating-point value, or `None` if sentinel.
+    /// Decodes the sampling value.
+    ///
+    /// # Returns
+    ///
+    /// The encoded number divided by 10,000, or [`None`] for the sentinel.
     #[inline]
     pub fn value(self) -> Option<f32> {
         if self.0 == Self::NONE_SENTINEL {
@@ -83,18 +103,27 @@ impl Fixed4 {
         }
     }
 
-    /// Creates from a floating-point value.
+    /// Rounds a sampling value to four decimal places.
     ///
-    /// Returns `None` if the value is negative or exceeds `MAX_ENCODED / SCALE`.
+    /// # Arguments
+    ///
+    /// - `value`: unscaled sampling value.
+    ///
+    /// # Returns
+    ///
+    /// The packed decimal, or [`None`] for negative values or overflow.
+    /// `NaN` encodes as zero.
     #[inline]
     pub fn from_f32(value: f32) -> Option<Self> {
         if value < 0.0 {
             return None;
         }
+
         let encoded = (value * f32::from(Self::SCALE)).round() as u16;
         if encoded > Self::MAX_ENCODED {
             return None;
         }
+
         Some(Self(encoded))
     }
 }

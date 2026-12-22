@@ -31,10 +31,9 @@
 //!
 //! Implementation Note:
 //!
-//! We validate settings during deserialization even though `core` already
-//! validates when creating tools. The `core` check is just-in-time, during
-//! final agent build, so configuration errors (e.g. in a subagent) would only
-//! surface at runtime. Validating here catches these issues at startup instead.
+//! Deserialization catches invalid settings at startup.
+//! Otherwise, `core` checks them only when building the agent, which can
+//! happen later for a subagent.
 
 use reloaded_code_core::tool_metadata::{bash, glob, grep, read, webfetch};
 use reloaded_code_core::util::{MIN_LIMIT, MIN_LINE_LENGTH, MIN_TIMEOUT_MS};
@@ -169,9 +168,10 @@ pub struct WebFetchToolSettings {
 }
 
 impl AgentToolSettings {
-    /// Validates cross-field constraints for bash timeout pair.
-    /// Note: read/glob/grep/webfetch validation now happens during agent build
-    /// when these values are converted into Core settings.
+    /// Checks that the default bash timeout does not exceed the maximum.
+    ///
+    /// Agent construction validates read, glob, grep and webfetch settings
+    /// when converting them to Core settings.
     #[inline]
     fn validate(&self) -> Result<(), String> {
         validate_timeout_pair("bash", self.bash.timeout_ms, self.bash.max_timeout_ms)
@@ -273,6 +273,7 @@ where
             MIN_LIMIT
         )));
     }
+
     Ok(value)
 }
 
@@ -287,6 +288,7 @@ where
             "max_timeout_ms must be at least 1",
         ));
     }
+
     Ok(value)
 }
 
@@ -301,6 +303,7 @@ where
             MIN_TIMEOUT_MS
         )));
     }
+
     Ok(value)
 }
 
@@ -325,6 +328,7 @@ where
             MIN_LINE_LENGTH
         )));
     }
+
     Ok(value)
 }
 
@@ -361,6 +365,7 @@ fn validate_timeout_pair(tool: &str, timeout_ms: u32, max_timeout_ms: u32) -> Re
             "{tool}.max_timeout_ms ({max_timeout_ms}) must be >= {tool}.timeout_ms ({timeout_ms})"
         ));
     }
+
     Ok(())
 }
 

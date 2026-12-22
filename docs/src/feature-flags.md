@@ -1,8 +1,7 @@
 # Feature Flags
 
-reloaded-code uses Cargo feature flags to control runtime mode, platform
-support, and provider availability. This page documents every feature flag
-across all crates.
+Use Cargo feature flags to choose the runtime mode, platforms and LLM
+providers each crate supports.
 
 ## reloaded-code-core
 

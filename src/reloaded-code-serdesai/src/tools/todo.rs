@@ -36,7 +36,15 @@ pub struct TodoWriteTool {
 }
 
 impl TodoReadTool {
-    /// Creates a new todo read tool with the given state.
+    /// Creates a task list reader.
+    ///
+    /// # Arguments
+    ///
+    /// - `state`: shared task list to read.
+    ///
+    /// # Returns
+    ///
+    /// A reader that sees later updates to the same [`TodoState`].
     pub fn new(state: TodoState) -> Self {
         Self {
             definition: build_todo_read_definition(),
@@ -46,7 +54,15 @@ impl TodoReadTool {
 }
 
 impl TodoWriteTool {
-    /// Creates a new todo write tool with the given state.
+    /// Creates a task list writer.
+    ///
+    /// # Arguments
+    ///
+    /// - `state`: shared task list to update.
+    ///
+    /// # Returns
+    ///
+    /// A writer that replaces the list in the supplied [`TodoState`].
     pub fn new(state: TodoState) -> Self {
         Self {
             definition: build_todo_write_definition(),
@@ -103,10 +119,11 @@ impl ToolContext for TodoWriteTool {
     }
 }
 
-/// Creates a linked read/write pair of tools with shared state.
+/// Creates a shared task list and tools to read and replace it.
 ///
-/// Returns `(TodoReadTool, TodoWriteTool, TodoState)` for cases where
-/// the caller needs access to the underlying state.
+/// # Returns
+///
+/// The reader, writer and a handle to their shared [`TodoState`], in that order.
 pub fn create_todo_tools() -> (TodoReadTool, TodoWriteTool, TodoState) {
     let state = TodoState::new();
     (

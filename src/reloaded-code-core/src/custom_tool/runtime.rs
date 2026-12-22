@@ -23,21 +23,33 @@ impl<'a> ToolRunContext<'a> {
         }
     }
 
-    /// Adds the model name supplied by the framework, if any.
+    /// Identifies the model that requested the call.
+    ///
+    /// # Arguments
+    ///
+    /// - `model_name`: model name supplied by the framework.
     #[must_use]
     pub const fn with_model_name(mut self, model_name: &'a str) -> Self {
         self.model_name = Some(model_name);
         self
     }
 
-    /// Adds the framework run identifier, if any.
+    /// Associates the call with a framework run.
+    ///
+    /// # Arguments
+    ///
+    /// - `run_id`: identifier for the run containing this call.
     #[must_use]
     pub const fn with_run_id(mut self, run_id: &'a str) -> Self {
         self.run_id = Some(run_id);
         self
     }
 
-    /// Adds the framework tool-call identifier, if any.
+    /// Identifies this tool call within the run.
+    ///
+    /// # Arguments
+    ///
+    /// - `tool_call_id`: identifier assigned to this call by the framework.
     #[must_use]
     pub const fn with_tool_call_id(mut self, tool_call_id: &'a str) -> Self {
         self.tool_call_id = Some(tool_call_id);

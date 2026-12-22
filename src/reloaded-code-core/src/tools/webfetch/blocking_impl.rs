@@ -21,7 +21,7 @@ use std::io::{BufRead, BufReader};
 /// Formatted content, content type and original byte length.
 ///
 /// # Errors
-/// - [`ToolError::Http`] for a failed request, unsuccessful status or oversized body.
+/// - [`ToolError::Http`] for request failure, non-2xx status or excess bytes.
 /// - [`ToolError::Timeout`] if sending the request times out.
 /// - [`ToolError::Validation`] if the timeout is zero or exceeds the maximum.
 pub fn fetch_url(
@@ -132,6 +132,7 @@ mod tests {
                 let uri = server.uri();
                 setup(&server).await;
                 tx.send(uri).expect("Failed to send server URI");
+
                 // Wait for shutdown signal
                 shutdown_clone.notified().await;
             })

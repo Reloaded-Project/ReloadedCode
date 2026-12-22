@@ -16,7 +16,11 @@ pub struct ToolOutput {
 }
 
 impl ToolOutput {
-    /// Creates a new output with the given content.
+    /// Marks the output as complete.
+    ///
+    /// # Arguments
+    ///
+    /// - `content`: full response from the tool.
     #[inline]
     pub fn new(content: impl Into<String>) -> Self {
         Self {
@@ -25,7 +29,11 @@ impl ToolOutput {
         }
     }
 
-    /// Creates a truncated output.
+    /// Marks the output as truncated.
+    ///
+    /// # Arguments
+    ///
+    /// - `content`: portion of the response kept after truncation.
     #[inline]
     pub fn truncated(content: impl Into<String>) -> Self {
         Self {
@@ -72,13 +80,12 @@ mod tests {
         } else {
             ToolOutput::new(content)
         };
+
         assert_eq!(output.content, content);
         assert_eq!(output.truncated, is_truncated);
     }
 
-    /// Verifies that the truncated field is only serialized when true.
-    /// ToolOutput uses `#[serde(skip_serializing_if)]` to omit the field
-    /// when false, producing cleaner JSON output.
+    /// Verifies that Serde omits `truncated` from JSON when false.
     ///
     /// We verify this behaviour specifically to ensure the LLM does not receive
     /// unnecessary tokens for default values that provide no information.
@@ -91,6 +98,7 @@ mod tests {
         } else {
             ToolOutput::new("content")
         };
+
         let json = serde_json::to_string(&output).unwrap();
         assert_eq!(json.contains("truncated"), truncated);
     }

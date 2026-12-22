@@ -26,7 +26,8 @@ impl ModelConfigEntry {
     /// A row that preserves missing values.
     ///
     /// # Errors
-    /// [`ModelCatalogBuildError::InvalidSamplingValue`] if a value cannot fit in [`Fixed4`].
+    /// [`ModelCatalogBuildError::InvalidSamplingValue`] on [`Fixed4`] overflow
+    /// or negative input.
     #[inline]
     pub fn from_sampling(
         temperature: Option<f32>,
@@ -44,6 +45,7 @@ impl ModelConfigEntry {
                 }
             },
         };
+
         let top_p = match top_p {
             None => Fixed4::from_encoded(Fixed4::NONE_SENTINEL),
             Some(v) => match Fixed4::from_f32(v) {
@@ -56,6 +58,7 @@ impl ModelConfigEntry {
                 }
             },
         };
+
         Ok(Self { temperature, top_p })
     }
 

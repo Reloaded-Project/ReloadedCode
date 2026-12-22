@@ -1,3 +1,5 @@
+//! Tests provider mappings and credential handling for SerdesAI models.
+
 use super::{ResolvedSerdesModel, build_serdes_model};
 use crate::agent_runtime::model::resolve_model;
 use ahash::AHashMap;
@@ -52,9 +54,7 @@ fn build_bedrock_ignores_process_env_when_resolver_disables_env_fallback() {
 
 #[test]
 fn build_openai_chat_still_requires_credential_when_env_vars_present() {
-    // Existing behavior: when env vars list credentials, they must be set.
-    // This is a regression test to ensure the optional-key change doesn't
-    // break providers that do require credentials.
+    // Providers that list credential variables still require a key.
     let catalog = build_catalog(
         vec![(
             "remote-compat",
@@ -83,8 +83,8 @@ fn build_openai_chat_still_requires_credential_when_env_vars_present() {
 
 #[test]
 fn build_openai_chat_succeeds_with_non_credential_env_vars() {
-    // Env vars that don't match credential patterns (no _API_KEY/_TOKEN/_ACCESS_TOKEN suffix)
-    // should behave like no-credential - empty key is used.
+    // Use an empty key when no variable name ends in _API_KEY, _TOKEN or
+    // _ACCESS_TOKEN.
     let catalog = build_catalog(
         vec![(
             "compat-noncred",
@@ -367,6 +367,7 @@ fn resolve_case(case: &Case) -> ResolvedSerdesModel {
             credentials.set_override(*name, *value);
         }
     }
+
     let resolved = resolve_model(&catalog, &defaults, &agent).expect("model should resolve");
     build_serdes_model(&catalog, &resolved, &credentials).expect("model should build")
 }

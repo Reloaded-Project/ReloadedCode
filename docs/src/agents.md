@@ -1,10 +1,11 @@
 # Agents
 
-!!! info "reloaded-code supports loading agent definitions from markdown files with YAML frontmatter."
+!!! info "Define agents in markdown files with YAML frontmatter."
 
-The agent file format mirrors [OpenCode]'s schema, similar enough that many
-files are drop-in compatible, but [not identical]. See
-[Migrating from OpenCode] for details.
+Agent files use Markdown with YAML frontmatter, like [OpenCode] v1.
+
+Permissions are [not identical].
+See [Migrating from OpenCode] for details.
 
 ## Agent file format
 
@@ -94,7 +95,7 @@ For the full rule table and examples, see
 
 #### Custom tool permissions
 
-Custom tools are referenced in the `permission` map by name, same as built-in tools.
+List custom tools by name in `permission`, just like built-in tools.
 See [Custom tools] for registration.
 
 ```yaml

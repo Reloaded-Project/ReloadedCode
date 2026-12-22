@@ -2,7 +2,7 @@
 name = "reloaded-code-agents"
 version = "0.1.0"
 edition = "2021"
-description = "Agent configuration loading from markdown files with YAML frontmatter (similar to OpenCode)"
+description = "Agent configuration loading from markdown files with YAML frontmatter (similar to OpenCode v1)"
 repository = "https://github.com/Reloaded-Project/ReloadedCode"
 license = "Apache-2.0"
 include = ["src/**/*", "README.md"]

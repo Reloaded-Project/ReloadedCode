@@ -4,7 +4,7 @@
 //!
 //! # Benchmark Groups
 //!
-//! - `resolvers`: Compares [`AllowedPathResolver`] and [`AllowedGlobResolver`] on the same paths
+//! - `resolvers`: Compares [`AllowedPathResolver`] and [`AllowedGlobResolver`]
 //! - `multiple_bases`: Tests [`AllowedPathResolver`] with multiple base directories
 //! - `canonicalize`: Isolates `canonicalize` vs `soft_canonicalize` performance
 //!
@@ -58,8 +58,9 @@
 //!
 //! # Platform Differences
 //!
-//! On Unix, new files in existing directories use the fast path (canonicalize parent + join filename).
-//! On Windows, the fast path uses `soft_canonicalize` due to complex path semantics.
+//! For new files in existing directories, Unix resolves the parent directory
+//! and appends the filename.
+//! Windows uses `soft_canonicalize` for its path rules.
 //!
 //! # Running Benchmarks
 //!
@@ -202,7 +203,7 @@ fn bench_multiple_bases(c: &mut Criterion) {
     group.finish();
 }
 
-/// Benchmarks [`AllowedPathResolver`] and [`AllowedGlobResolver`] on the same paths.
+/// Compares [`AllowedPathResolver`] and [`AllowedGlobResolver`] on identical paths.
 ///
 /// This group measures the core resolve operation under different conditions.
 ///

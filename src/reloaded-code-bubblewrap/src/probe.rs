@@ -38,7 +38,7 @@ enum LinuxBwrapBackend {
     /// No `bwrap` binary exists on `PATH`.
     MissingBinary { reason: Box<str> },
 
-    /// `bwrap` exists but the environment cannot run sandboxes (e.g. missing namespaces).
+    /// `bwrap` exists but cannot run a sandbox on this host.
     Unusable { reason: Box<str> },
 }
 
@@ -68,16 +68,12 @@ pub(crate) fn probe_availability() -> Availability {
 
 /// Returns the path to `bwrap` or an error explaining why it cannot be used.
 ///
-/// If `availability` already indicates unavailability, returns early without
-/// probing again. Otherwise re-checks the host and returns an [`Arc<Path>`] on
-/// success or a [`LinuxBwrapError::Execution`] on failure.
+/// Skips the probe if [`Availability::reason`] already explains the failure.
 ///
 /// # Errors
-/// - Returns [`LinuxBwrapError::Execution`] when the provided `availability` already
-///   indicates unavailability (via [`Availability::reason`]).
-/// - Returns [`LinuxBwrapError::Execution`] when the `bwrap` binary cannot be found on `PATH`.
-/// - Returns [`LinuxBwrapError::Execution`] when `bwrap` exists but the current environment
-///   cannot create sandboxes (e.g., missing user namespace capabilities).
+///
+/// [`LinuxBwrapError::Execution`] if a prior check reported a failure,
+/// `bwrap` is missing from `PATH`, or the host cannot create a sandbox.
 pub(crate) fn resolve_backend_or_error_for(
     preset: Option<Preset>,
     availability: &Availability,
@@ -144,9 +140,8 @@ fn probe_backend_uncached(path: Option<&OsStr>) -> LinuxBwrapBackend {
         };
     };
 
-    // Verify that bwrap can actually create namespaces by running a minimal
-    // sandbox (host root read-only, no-op command). Finding the binary on PATH
-    // is not enough; the process may lack user-namespace capabilities.
+    // Finding `bwrap` on PATH does not guarantee namespace permissions.
+    // Run a no-op command in a sandbox to check them.
     //
     // PROBE_ARG0 appears as $0 so the probe is identifiable in logs/audit.
     let probe = Command::new(bwrap.as_os_str())
@@ -227,11 +222,13 @@ fn find_binary_on_path_in(name: &str, path: Option<&OsStr>) -> Option<Box<Path>>
         if !dir.is_absolute() || dir.as_os_str().is_empty() {
             continue;
         }
+
         let candidate = dir.join(name);
         if candidate.is_file() {
             return Some(candidate.into_boxed_path());
         }
     }
+
     None
 }
 
@@ -262,6 +259,7 @@ where
     if !seen.insert(path.clone()) {
         return None;
     }
+
     classify(path.as_ref()).map(|result| (path, result))
 }
 
@@ -324,6 +322,7 @@ mod tests {
         let temp = TempDir::new().unwrap();
 
         let error_msg = "bwrap: Cannot create new namespace";
+
         // Make `bwrap` look installed, then fail the "can it sandbox?" probe.
         let script = format!(
             r#"#!/bin/sh

@@ -15,8 +15,8 @@ This lets you run code before and after the tool call in the same method.
 A hook can modify the request before the tool sees it, or rewrite the
 result after the real tool runs.
 
-The full example takes the result path: a real `read` runs, and the hook scrubs
-the `API_KEY=` and `TOKEN=` values from the result before the model sees them.
+In the full example, the hook removes `API_KEY=` and `TOKEN=` values from
+the `read` result before the model sees them.
 
 Permission rules can allow or deny the call; they cannot rewrite what the tool
 returns.
@@ -63,16 +63,16 @@ let hooks = HookSet::builder()
 ```
 
 Full example: [serdesai-tool-hook]
-(`cargo run --example serdesai-tool-hook -p reloaded-code-serdesai --features mock`).
+(`cargo run --example serdesai-tool-hook -p reloaded-code-serdesai
+--features mock`).
 
 ### Block a tool call
 
 To block or replace a tool call, do not call `original`.
 
-The full example keeps state across calls: the hook records every file
-the run reads, then denies a `write` to a file that was never read, so
-the real `write` never executes. Permission rules cannot make a
-decision depend on earlier calls.
+In the full example, the hook records every file the agent reads during a run.
+It blocks `write` before the tool runs if the agent hasn't read that file.
+Permission rules can't account for earlier calls.
 
 A common case: prevent credential leaks by blocking read/write access
 to `.env` files.
@@ -114,16 +114,16 @@ let hooks = HookSet::builder()
 ```
 
 Full example: [serdesai-tool-block]
-(`cargo run --example serdesai-tool-block -p reloaded-code-serdesai --features mock`).
+(`cargo run --example serdesai-tool-block -p reloaded-code-serdesai
+--features mock`).
 
 ### Stack hooks
 
 Hooks run in registration order. Each hook wraps the next one, so code after
 `original.call(...)` runs in reverse order.
 
-The full example stacks an audit hook that logs the original `bash`
-arguments with a hardening hook that injects a `timeout_ms` before the
-real tool runs.
+In the full example, an audit hook logs the original `bash` arguments.
+A second hook sets `timeout_ms` before the tool runs.
 
 `tool_hook` takes ownership of the hook. `shared_tool_hook` registers an
 existing `Arc<dyn ToolHook>` when the same instance must be used in several
@@ -161,13 +161,14 @@ let hooks = HookSet::builder()
 ```
 
 Full example: [serdesai-tool-chain]
-(`cargo run --example serdesai-tool-chain -p reloaded-code-serdesai --features mock`).
+(`cargo run --example serdesai-tool-chain -p reloaded-code-serdesai
+--features mock`).
 
 ### Amend run config
 
-`RunConfigHook` changes a run's config before the run starts. `RunConfig`
-holds the system prompt, preamble messages, and model settings overrides
-(temperature, top_p). `configure` mutates the config in place:
+`RunConfigHook::configure` updates `RunConfig` in place before a run.
+Use it to change the system prompt, preamble messages, `temperature`, or
+`top_p`:
 
 ```rust
 use reloaded_code_core::{
@@ -203,7 +204,8 @@ registration order; the chain stops at the first error, and the run does
 not start.
 
 Full example: [serdesai-run-config-hook]
-(`cargo run --example serdesai-run-config-hook -p reloaded-code-serdesai --features mock`).
+(`cargo run --example serdesai-run-config-hook -p reloaded-code-serdesai
+--features mock`).
 
 ### Observe run start and end
 
@@ -254,14 +256,14 @@ An outer hook that skips `original` never reaches this hook, so do not rely on
 it for cleanup that must run on every path.
 
 Full example: [serdesai-run-hook]
-(`cargo run --example serdesai-run-hook -p reloaded-code-serdesai --features mock`).
+(`cargo run --example serdesai-run-hook -p reloaded-code-serdesai
+--features mock`).
 
 ### Intercept streamed events
 
-Run-event hooks fire only on `run_stream()`. Each event passes the
-registered `RunEventHook`s, in registration order, only until one
-suppresses it with `Ok(None)` or rejects it with `Err(ToolError)`;
-a rejection also terminates the stream.
+Only `run_stream()` calls `RunEventHook`s.
+Hooks receive each event in registration order until one suppresses it or
+ends the stream with an error.
 
 Per event, a hook returns one of three decisions:
 
@@ -312,7 +314,8 @@ buffer cross-event context inside the hook.
 
 Full example: [serdesai-run-event-hook] rewrites text deltas to
 uppercase and suppresses the output-ready milestone
-(`cargo run --example serdesai-run-event-hook -p reloaded-code-serdesai --features mock`).
+(`cargo run --example serdesai-run-event-hook -p reloaded-code-serdesai
+--features mock`).
 
 ## How tool hooks stack
 
@@ -362,9 +365,8 @@ passes `HookSet::default()`.
 
 ## Design notes
 
-- **Everything is a hook**: Observers are plain `RunHook`s. Code before
-  `original` is "start", code after is "end". They participate in the
-  same hook chain with the same ordering rules.
+- **Everything is a hook**: Observers follow the same order as other `RunHook`s.
+  Observe the start before calling `original` and the end after it returns.
 
 - **Natural unwind order.** Hook code after `original.call(...)` runs in
   reverse order. Later hooks run first after the operation.

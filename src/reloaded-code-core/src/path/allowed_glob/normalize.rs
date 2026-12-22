@@ -4,17 +4,20 @@ use crate::error::{ToolError, ToolResult};
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
-/// Expands shell-like patterns in a path string, returning a [`PathBuf`].
-///
-/// Wraps the internal expansion logic with fail-fast error handling: returns
-/// `ToolError::InvalidPath` if expansion fails (e.g., unset variable).
+/// Expands a leading tilde and environment variables in a path.
 ///
 /// # Arguments
-/// - `path`: The path pattern string to expand (e.g., `~/foo`, `$VAR/bar`).
+///
+/// - `path`: path to expand, such as `~/foo` or `$VAR/bar`.
+///
+/// # Returns
+///
+/// The expanded path, which may still be relative.
 ///
 /// # Errors
-/// - Returns [`ToolError::InvalidPath`] when shell expansion fails (e.g., unset
-///   environment variable in the path pattern).
+///
+/// [`ToolError::InvalidPath`] if expansion fails, for example when a variable
+/// is unset and has no default.
 pub fn expand_shell(path: &str) -> ToolResult<PathBuf> {
     expand_pattern(path)
         .map(|cow| PathBuf::from(cow.into_owned()))
@@ -28,7 +31,7 @@ pub fn expand_shell(path: &str) -> ToolResult<PathBuf> {
 
 /// Expands shell-like patterns (`~/`, `$HOME/`, `$VAR`, `${VAR:-default}`).
 ///
-/// Returns `Cow::Borrowed` for patterns without shell metacharacters (zero allocation).
+/// Borrows patterns without shell metacharacters to avoid allocating.
 /// All other `expand_*` functions in this crate are thin wrappers around this one.
 pub(crate) fn expand_pattern(
     pattern: &str,
@@ -51,6 +54,7 @@ pub(crate) fn normalize_path(path: &Path) -> Cow<'_, str> {
             path_str
         }
     }
+
     #[cfg(not(windows))]
     {
         path_str

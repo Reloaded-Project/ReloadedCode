@@ -153,8 +153,9 @@ println!("{}", response.output());
 `AgentRuntimeBuilder::new().build()` is empty by default, so load agents into
 `.catalog(...)` before `build_context.build("planner")?`.
 
-Task uses the same setup and `build()` call; the `task` tool is attached
-automatically when callable targets exist and `max_task_depth` allows delegation.
+Task uses the same setup and `build()` call.
+The builder attaches `task` when callable targets exist and `max_task_depth`
+allows delegation.
 
 If you already have your own `ModelCatalog`, you can use that instead of
 `ModelsDevCatalog::load()` (for example via a `get_catalog()` helper).
@@ -302,11 +303,11 @@ name mismatch → `AgentBuildError::CustomToolNameMismatch`.
 
 ## Linux Shell Sandboxing
 
-Sandboxing is **not enabled by default** for the `bash` tool - it runs
-unsandboxed on the host unless you explicitly configure a bubblewrap profile.
-File tools are sandboxed to the workspace root by default.
+The `bash` tool runs **unsandboxed on the host** unless you configure a
+bubblewrap profile.
+File tools default to the workspace root sandbox.
 
-Enable the `linux-bubblewrap` feature flag to use Linux `bwrap` sandbox profiles:
+Enable `linux-bubblewrap` to use Linux `bwrap` sandbox profiles:
 
 ```toml
 [dependencies]
@@ -315,10 +316,12 @@ reloaded-code-serdesai = { version = "0.2", features = ["linux-bubblewrap"] }
 
 Two profiles are available:
 
-- **Public Bot**: Assumes anyone can call; and thus defaults to the strictest containment.
-    - No full host filesystem access, synthetic home, memory-backed `/tmp`, network disabled, sanitized system `PATH`.
-- **Trusted Maintenance**: Assumes work in a more trusted environment, e.g. maintaining codebases.
-    - Read-only host `/` with writable overlays, disk-backed `/tmp`, sanitized host `PATH`, network enabled.
+- **Public Bot**: Strict isolation for untrusted callers.
+    - Limited host filesystem access, synthetic home, memory-backed `/tmp`,
+      network disabled, sanitized system `PATH`.
+- **Trusted Maintenance**: For trusted jobs such as codebase maintenance.
+    - Read-only host `/` with writable overlays, disk-backed `/tmp`,
+      sanitized host `PATH`, network enabled.
 
 We default to **Public Bot** profile when sandboxing is used.
 In either case, trusted or not, please evaluate whether the solution fits your

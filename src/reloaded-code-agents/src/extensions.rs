@@ -19,11 +19,17 @@ pub trait RulesetExt {
     /// - A direct action (`"allow"` or `"deny"`) applying to pattern `"*"`
     /// - A map of `{ pattern: action }` for per-pattern rules
     ///
-    /// Rules are added in iteration order (preserved by [`IndexMap`]).
+    /// # Arguments
     ///
-    /// # Example
+    /// - `config`: Permission rules in evaluation order.
     ///
-    /// ```
+    /// # Returns
+    ///
+    /// A ruleset that preserves the order of keys and patterns.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
     /// use reloaded_code_agents::{RulesetExt, PermissionRule};
     /// use reloaded_code_core::permissions::{PermissionAction, Ruleset};
     /// use indexmap::IndexMap;
@@ -37,14 +43,17 @@ pub trait RulesetExt {
     /// let ruleset = Ruleset::from_permission_config(&config).unwrap();
     /// assert!(ruleset.is_allowed("bash", "*"));
     /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`ExpandError`] if a pattern references an environment variable that
+    /// cannot be read.
     fn from_permission_config(
         config: &IndexMap<String, PermissionRule>,
     ) -> Result<Ruleset, ExpandError>;
 }
 
 impl RulesetExt for Ruleset {
-    /// # Errors
-    /// - Returns [`ExpandError`] when a permission pattern is invalid (contains `:`, `//`, or empty segments).
     fn from_permission_config(
         config: &IndexMap<String, PermissionRule>,
     ) -> Result<Ruleset, ExpandError> {
@@ -118,12 +127,15 @@ mod tests {
     #[test]
     fn from_permission_config_wildcard_permission_key() -> TestResult {
         let mut config = IndexMap::new();
+
         // "*": allow - wildcard permission key matches any tool
         config.insert(
             "*".to_string(),
             PermissionRule::Action(PermissionAction::Allow),
         );
-        // "bash": deny - specific tool denied (should override via last-match-wins if ordered after)
+
+        // "bash": deny - specific tool denied (should override via
+        // last-match-wins if ordered after)
         config.insert(
             "bash".to_string(),
             PermissionRule::Action(PermissionAction::Deny),
@@ -162,6 +174,7 @@ mod tests {
             PermissionRule::Action(PermissionAction::Allow),
         );
         let ruleset2 = Ruleset::from_permission_config(&config2)?;
+
         // Now "*" comes last and wins, so bash is allowed
         assert!(
             ruleset2.is_allowed("bash", "*"),

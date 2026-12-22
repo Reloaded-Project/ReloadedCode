@@ -106,6 +106,7 @@ fn find_frontmatter_offsets(content: &str) -> Option<FrontmatterOffsets> {
     } else {
         0
     };
+
     let start = &content[bom_len..];
     if !start.starts_with("---") {
         return None;
@@ -115,6 +116,7 @@ fn find_frontmatter_offsets(content: &str) -> Option<FrontmatterOffsets> {
     let after_opener = bom_len + 3;
     let tail = &content[after_opener..];
     let end_offset = tail.find("\n---")?;
+
     // Byte index of the newline before the closing "---"
     let closing_newline = after_opener + end_offset;
     let yaml_end = closing_newline;
@@ -126,6 +128,7 @@ fn find_frontmatter_offsets(content: &str) -> Option<FrontmatterOffsets> {
 
     // Byte index at the start of the closing "---" delimiter
     let closing_start = closing_newline + 1;
+
     // Byte index after the closing "---" delimiter
     let after_closing = closing_start + 3;
     let mut body_start = after_closing;
@@ -175,6 +178,7 @@ fn validate_headless_compatibility(frontmatter: &Value) -> Result<(), AgentParse
     let Some(Value::Mapping(permission_map)) = root.get(&permission_key) else {
         return Ok(());
     };
+
     let Some(task_rule) = permission_map.get(&task_key) else {
         return Ok(());
     };
@@ -185,6 +189,7 @@ fn validate_headless_compatibility(frontmatter: &Value) -> Result<(), AgentParse
             message: "permission.task: ask is unsupported; use allow or deny".to_string(),
         });
     }
+
     Ok(())
 }
 
@@ -212,6 +217,7 @@ fn extract_body_inplace(mut content: String, body_start: usize) -> String {
     while start_offset < len && bytes[start_offset].is_ascii_whitespace() {
         start_offset += 1;
     }
+
     while end_offset > start_offset && bytes[end_offset - 1].is_ascii_whitespace() {
         end_offset -= 1;
     }
@@ -271,7 +277,8 @@ mod tests {
 
             Prompt body here."
         },
-        // prepend_bom, expected_content, expected_description, expected_model, expected_hidden
+        // prepend_bom, expected_content, expected_description,
+        // expected_model, expected_hidden
         false, "Prompt body here.", "Test agent", None, None
     )]
     #[case::trims_body_whitespace(
@@ -285,7 +292,8 @@ mod tests {
 
             trailing
         "},
-        // prepend_bom, expected_content, expected_description, expected_model, expected_hidden
+        // prepend_bom, expected_content, expected_description,
+        // expected_model, expected_hidden
         false, "indented\n\ntrailing", "Test", None, None
     )]
     #[case::trims_ascii_whitespace_with_multibyte_body(
@@ -297,7 +305,8 @@ mod tests {
 
               🙂 café 漢字  
         "},
-        // prepend_bom, expected_content, expected_description, expected_model, expected_hidden
+        // prepend_bom, expected_content, expected_description,
+        // expected_model, expected_hidden
         false, "🙂 café 漢字", "Test", None, None
     )]
     #[case::handles_empty_body(
@@ -307,7 +316,8 @@ mod tests {
             description: Test
             ---"
         },
-        // prepend_bom, expected_content, expected_description, expected_model, expected_hidden
+        // prepend_bom, expected_content, expected_description,
+        // expected_model, expected_hidden
         false, "", "Test", None, None
     )]
     #[case::handles_bom(
@@ -318,7 +328,8 @@ mod tests {
             ---
             body"
         },
-        // prepend_bom, expected_content, expected_description, expected_model, expected_hidden
+        // prepend_bom, expected_content, expected_description,
+        // expected_model, expected_hidden
         true, "body", "Test", None, None
     )]
     #[case::block_scalar_no_trailing_newline(
@@ -329,7 +340,8 @@ mod tests {
             ---
             body"
         },
-        // prepend_bom, expected_content, expected_description, expected_model, expected_hidden
+        // prepend_bom, expected_content, expected_description,
+        // expected_model, expected_hidden
         false, "body", "Test", Some("provider/model:tag"), None
     )]
     #[case::accepts_permission_task_allow_scalar(
@@ -341,7 +353,8 @@ mod tests {
             ---
             body"
         },
-        // prepend_bom, expected_content, expected_description, expected_model, expected_hidden
+        // prepend_bom, expected_content, expected_description,
+        // expected_model, expected_hidden
         false, "body", "Test", None, None
     )]
     #[case::accepts_hidden_true_no_validation_failure(
@@ -352,7 +365,8 @@ mod tests {
             ---
             body"
         },
-        // prepend_bom, expected_content, expected_description, expected_model, expected_hidden
+        // prepend_bom, expected_content, expected_description,
+        // expected_model, expected_hidden
         false, "body", "Test", None, Some(true)
     )]
     fn parse_agent_success_cases(
@@ -368,6 +382,7 @@ mod tests {
         } else {
             input.to_string()
         };
+
         let result: AgentParseResult<RawFrontmatter> = parse_agent(input).unwrap();
 
         assert_eq!(result.content, expected_content);

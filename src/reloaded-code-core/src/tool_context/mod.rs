@@ -29,10 +29,20 @@ pub struct ToolBuildContext<'a> {
 }
 
 impl<'a> ToolBuildContext<'a> {
-    /// Creates a new `ToolBuildContext` with a canonicalized workspace root.
+    /// Prepares a shared context for building tools.
+    ///
+    /// # Arguments
+    ///
+    /// - `workspace_root`: base directory for workspace paths.
+    /// - `permission`: rules to share with tools, or [`None`] if unconfigured.
+    ///
+    /// # Returns
+    ///
+    /// A context with the workspace root canonicalized once for all tools.
     ///
     /// # Errors
-    /// Returns an error if `workspace_root` cannot be canonicalized.
+    ///
+    /// [`std::io::Error`] if the workspace root cannot be resolved.
     pub fn new(
         workspace_root: impl AsRef<Path>,
         permission: Option<&'a Ruleset>,

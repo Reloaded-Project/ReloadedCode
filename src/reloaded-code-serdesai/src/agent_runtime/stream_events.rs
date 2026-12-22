@@ -1,40 +1,19 @@
-//! Vendor stream events mapped to framework-owned run events.
-//!
-//! [`RunEventStream`] wraps the vendor [`AgentStream`] and lazily maps each
-//! [`AgentStreamEvent`] to a [`RunEvent`] as the consumer polls it.
-//!
-//! SerdesAI event types stay inside this module; consumers of
-//! [`HookedAgent::run_stream`][task] only ever see [`RunEvent`] items.
-//!
-//! # Hooks
-//!
-//! With run-event hooks registered, each mapped event passes the
-//! [`RunEventHook`] chain before being yielded; a hook may rewrite the event,
-//! suppress it by returning `None`, or fail and end the stream with one
-//! [`AgentRunError`][error] item.
-//!
-//! Without hooks, polling maps and yields directly.
+//! Maps SerdesAI stream events to [`RunEvent`] as the caller polls the stream.
 //!
 //! # Optional events
 //!
 //! Step boundaries, context telemetry, and streamed tool-call arguments map
 //! through when the vendor reports them.
 //!
-//! The vendor delivers whole tool-call arguments as a single delta when the
-//! model does not stream fragments, so [`RunEvent::ToolCallDelta`] items arrive
-//! for every tool call with non-empty arguments.
+//! Each tool call with non-empty arguments produces [`RunEvent::ToolCallDelta`].
+//! If the model does not stream fragments, SerdesAI sends one delta containing
+//! all the arguments.
 //!
-//! Ordering caveat: the vendor emits `ResponseComplete` before
-//! executing a step's tool calls, so [`RunEvent::StepEnd`] closes the
-//! step before its [`RunEvent::ToolExecuted`] items arrive.
+//! SerdesAI emits `ResponseComplete` before executing a step's tool calls.
+//! As a result, [`RunEvent::StepEnd`] precedes [`RunEvent::ToolExecuted`].
 //!
-//! The match over [`AgentStreamEvent`] is exhaustive: a new vendor
-//! variant fails compilation here, keeping vendor coupling inside
-//! this module.
-//!
-//! [`RunEventHook`]: reloaded_code_core::hooks::RunEventHook
-//! [error]: serdes_ai::agent::AgentRunError
-//! [task]: super::task::HookedAgent::run_stream
+//! The exhaustive match on [`AgentStreamEvent`] catches new SerdesAI variants
+//! at compile time.
 
 use core::pin::Pin;
 use core::task::{Context, Poll};
@@ -52,17 +31,16 @@ use serdes_ai::core::{
 };
 use serdes_ai::{AgentStream, AgentStreamEvent};
 
-/// Lazy caller-driven [`Stream`] mapping a vendor [`AgentStream`] to
-/// framework-owned [`RunEvent`] items.
+/// Applies registered event hooks to the mapped [`RunEvent`] stream.
 ///
-/// Polling this stream drives the vendor stream, which the vendor already
-/// runs on its own background task; no channel, spawn, or shared agent
-/// handle is added on this side.
+/// # Remarks
 ///
-/// When run-event hooks are registered, each mapped event passes the
-/// [`RunEventHook`] chain before it is yielded: a hook may rewrite or
-/// suppress it, and a hook failure yields one [`AgentRunError::Other`]
-/// item after which the stream ends.
+/// SerdesAI already runs the agent in the background.
+/// Polling reads directly from its [`AgentStream`] without an extra task,
+/// channel or shared agent handle.
+///
+/// A [`RunEventHook`] can rewrite an event or suppress it with [`None`].
+/// A hook failure ends the stream with one [`AgentRunError::Other`] item.
 ///
 /// [`RunEventHook`]: reloaded_code_core::hooks::RunEventHook
 /// [`AgentRunError::Other`]: serdes_ai::agent::AgentRunError::Other
@@ -70,9 +48,7 @@ pub(super) struct RunEventStream {
     /// Owned vendor stream, driven by the vendor's own background task.
     inner: AgentStream,
 
-    /// Run-event hook chain plus the names each hook call receives.
-    /// `None` when no run-event hooks are registered, so polling maps
-    /// and yields directly without hook work.
+    /// Hook chain and context names, or [`None`] to yield events directly.
     dispatch: Option<RunEventDispatch>,
 
     /// Set once a run-event hook failure was yielded; every later poll
@@ -95,9 +71,7 @@ impl RunEventStream {
     /// Wraps an already-started vendor stream, applying the agent's
     /// run-event hook chain to each mapped event.
     ///
-    /// The stream takes ownership of a hook chain only when one is
-    /// registered; an empty chain keeps polling on the direct mapping
-    /// path with no per-event hook work.
+    /// An empty chain skips both the hook set clone and per-event dispatch.
     pub(super) fn new(
         inner: AgentStream,
         hooks: &HookSet,
@@ -125,6 +99,7 @@ impl Stream for RunEventStream {
         if this.terminated {
             return Poll::Ready(None);
         }
+
         let Some(dispatch) = this.dispatch.as_ref() else {
             // Empty chain: identical to the direct mapping path.
             return match this.inner.poll_next_unpin(cx) {
@@ -134,6 +109,7 @@ impl Stream for RunEventStream {
                 Poll::Pending => Poll::Pending,
             };
         };
+
         // A suppressed event must not surface, so keep polling until an
         // event publishes; the surrounding events keep their order.
         loop {
@@ -292,6 +268,7 @@ fn distill_messages(messages: Vec<ModelRequest>) -> Vec<RunMessage> {
                         RetryContent::Text(text) => text,
                         other => other.message().to_owned(),
                     };
+
                     distilled.push(authored_message(RunMessageRole::User, text));
                 }
                 ModelRequestPart::ToolReturn(part) => {
@@ -302,6 +279,7 @@ fn distill_messages(messages: Vec<ModelRequest>) -> Vec<RunMessage> {
                         ToolReturnContent::Text { content } => content,
                         other => other.to_string_content(),
                     };
+
                     distilled.push(tool_result_message(part.tool_call_id, output));
                 }
                 ModelRequestPart::BuiltinToolReturn(part) => {
@@ -320,6 +298,7 @@ fn distill_messages(messages: Vec<ModelRequest>) -> Vec<RunMessage> {
             }
         }
     }
+
     distilled
 }
 
@@ -369,9 +348,8 @@ fn tool_result_message(tool_call_id: Option<String>, output: String) -> RunMessa
 /// Returns `None` when the response carries no distilled content
 /// (thinking-only, file-only, or empty).
 fn distill_model_response(response: ModelResponse) -> Option<RunMessage> {
-    // One sizing scan gives both outputs exact capacity, plus the text
-    // part count: a single text part (the common shape) moves its
-    // String instead of copying through a joined buffer.
+    // Size both buffers in one pass.
+    // For a single text part, move its String instead of copying the text.
     let mut text_len = 0usize;
     let mut text_part_count = 0usize;
     let mut tool_call_count = 0usize;
@@ -385,9 +363,11 @@ fn distill_model_response(response: ModelResponse) -> Option<RunMessage> {
             _ => {}
         }
     }
+
     let mut tool_calls = Vec::with_capacity(tool_call_count);
     let mut joined = (text_part_count != 1).then(|| String::with_capacity(text_len));
     let mut single: Option<String> = None;
+
     // Consuming the parts moves the call fields instead of cloning.
     for part in response.parts {
         match part {
@@ -411,6 +391,7 @@ fn distill_model_response(response: ModelResponse) -> Option<RunMessage> {
             _ => {}
         }
     }
+
     // Multi-text responses keep their joined buffer; both paths drop
     // to `None` when no text survived.
     let text = single
@@ -419,6 +400,7 @@ fn distill_model_response(response: ModelResponse) -> Option<RunMessage> {
     if text.is_none() && tool_calls.is_empty() {
         return None;
     }
+
     Some(RunMessage {
         role: RunMessageRole::Assistant,
         text,
@@ -486,10 +468,7 @@ mod tests {
     // Vendor event mapping
     // ========================================================================
 
-    /// Optional events map field-for-field when the backend emits them;
-    /// absence is normal on other backends. Whole-event equality pins
-    /// variant identity too, so a mislabelled arm fails even when the
-    /// field shapes compile.
+    /// Compares whole events to catch swapped variants with identical fields.
     #[rstest]
     #[case::step_start(
         AgentStreamEvent::RequestStart { step: 2 },
@@ -655,6 +634,7 @@ mod tests {
                 "call_9",
             )),
         ]);
+
         // A follow-up request with a multipart user prompt covers
         // multi-request distillation and the parts-serialization branch.
         let follow_up = ModelRequest::with_parts(vec![ModelRequestPart::UserPrompt(
@@ -708,9 +688,8 @@ mod tests {
         assert_eq!(messages.len(), 7);
         assert_eq!(messages[..5], expected[..]);
 
-        // The builtin tool return distills as a Tool turn whose output is
-        // the serialized structured content; the exact vendor tag shape
-        // stays unpinned while the payload stays observable.
+        // Check the built-in tool's serialized payload without depending on
+        // SerdesAI's exact tag format.
         let builtin = messages[5]
             .tool_result
             .as_ref()
@@ -912,6 +891,7 @@ mod tests {
         while let Some(event) = stream.next().await {
             events.push(event.expect("stream item should be ok"));
         }
+
         events
     }
 
@@ -977,9 +957,7 @@ mod tests {
         assert_eq!(streamed_text, RESPONSE);
     }
 
-    /// Stream window of the scripted ping call: the run's events plus
-    /// the call's start/complete positions and stamped call id, shared
-    /// by the tool-activity and optional-events tests.
+    /// Events from a scripted run, with the ping call's ID and boundaries.
     struct PingCallWindow {
         events: Vec<RunEvent>,
         call_start: usize,
@@ -1003,6 +981,7 @@ mod tests {
             RunEvent::ToolCallStart { tool_call_id, .. } => tool_call_id.clone(),
             other => panic!("expected a tool call start, got {other:?}"),
         };
+
         let call_complete = position(&events, &|event| {
             matches!(event, RunEvent::ToolCallComplete { tool_call_id, .. }
                 if tool_call_id == &call_id)
@@ -1076,14 +1055,13 @@ mod tests {
             })
             .collect();
 
-        // Transcript consistency with the streamed tool activity: the
-        // assistant turn records the call and arguments, the tool turn
-        // records the real result, and the closing assistant turn matches
-        // the streamed answer.
+        // Compare the transcript's call, arguments, result and final answer
+        // with the streamed events.
         let (run_id, messages) = match events.last() {
             Some(RunEvent::RunComplete { run_id, messages }) => (run_id, messages),
             other => panic!("RunComplete should be the last event, got {other:?}"),
         };
+
         assert!(
             events.iter().any(|event| matches!(
                 event,
@@ -1202,16 +1180,15 @@ mod tests {
             let RunEvent::ContextInfo { request_bytes, .. } = info else {
                 unreachable!("filtered to context info");
             };
+
             assert!(
                 *request_bytes > 0,
                 "serialized request size should be positive"
             );
         }
 
-        // Streamed argument assembly: the ping call's deltas arrive
-        // between its start and completion and concatenate to the
-        // call's arguments. The mock delivers arguments whole, so this
-        // exercises the vendor's single-delta path.
+        // Reassemble the arguments between the call's start and completion.
+        // The mock sends all arguments in one delta.
         let streamed_args: String = events[call_start + 1..call_complete]
             .iter()
             .filter_map(|event| match event {
@@ -1252,6 +1229,7 @@ mod tests {
             message.contains("upstream exploded"),
             "mapped error should carry the vendor message: {message}"
         );
+
         // ...then the inner error terminates the stream unchanged.
         let error = terminal
             .expect("stream should end with the inner error")
@@ -1306,6 +1284,7 @@ mod tests {
                         ctx.run_id.to_string(),
                     ));
                 }
+
                 Ok(())
             })
         }
@@ -1396,10 +1375,9 @@ mod tests {
         prompt: UserContent,
     }
 
-    /// Builds a hooked `caller` agent with agent-level settings
-    /// temperature 0.3 and top_p 0.8, streaming a model that records
-    /// every request's settings and prompt content and answers with
-    /// text.
+    /// Builds a streaming agent that records each request's settings and prompt.
+    ///
+    /// The `caller` agent starts with temperature 0.3 and `top_p` 0.8.
     fn streamed_agent_with_request_capture(
         hooks: HookSet,
     ) -> (HookedAgent, Arc<Mutex<Vec<CapturedStreamRequest>>>) {
@@ -1636,6 +1614,7 @@ mod tests {
             }
             other => panic!("config-hook failure should surface as Other, got: {other:?}"),
         }
+
         assert!(
             captured
                 .lock()
@@ -1703,9 +1682,9 @@ mod tests {
         }
     }
 
-    /// Records the variant name of every event the chain consults plus
-    /// the static names of the first hook context. Clones share the
-    /// records so the test can register one copy and inspect another.
+    /// Records event variants and the first hook context's agent and model names.
+    ///
+    /// Clones share the records so tests can inspect the registered observer.
     #[derive(Clone, Default)]
     struct EventObserver {
         variants: Arc<Mutex<Vec<&'static str>>>,
@@ -1723,6 +1702,7 @@ mod tests {
                 RunEvent::RunComplete { .. } => "RunComplete",
                 _ => "other",
             };
+
             self.variants
                 .lock()
                 .expect("variants should not be poisoned")
@@ -1734,6 +1714,7 @@ mod tests {
             if names.is_none() {
                 *names = Some((ctx.agent_name.to_string(), ctx.model_name.to_string()));
             }
+
             Ok(Some(event))
         }
     }
@@ -1761,6 +1742,7 @@ mod tests {
                 );
             }
         }
+
         let streamed_text: String = events
             .iter()
             .filter_map(|event| match event {
@@ -1789,6 +1771,7 @@ mod tests {
                 .any(|event| matches!(event, RunEvent::TextDelta { .. })),
             "suppressed deltas must never reach the consumer"
         );
+
         // The surrounding milestones keep their order.
         assert!(matches!(events.first(), Some(RunEvent::RunStart { .. })));
         let output_ready = position(&events, &|event| matches!(event, RunEvent::OutputReady))
@@ -1832,6 +1815,7 @@ mod tests {
             Err(error) => error,
             Ok(event) => panic!("the final item should be the hook error, got: {event:?}"),
         };
+
         match error {
             serdes_ai::agent::AgentRunError::Other(source) => {
                 let message = source.to_string();
@@ -1846,11 +1830,13 @@ mod tests {
             }
             other => panic!("hook failure should surface as Other, got: {other:?}"),
         }
+
         assert_eq!(
             items.iter().filter(|item| item.is_err()).count(),
             1,
             "the hook error must be the only error item"
         );
+
         // Events before the failing delta were published, and the run
         // never completes after the failure.
         let published: Vec<_> = items.iter().filter_map(|item| item.as_ref().ok()).collect();
@@ -1894,6 +1880,7 @@ mod tests {
                 );
             }
         }
+
         assert!(
             checked_deltas > 0,
             "the stream should publish at least one TextDelta, got: {events:?}"
@@ -1903,6 +1890,7 @@ mod tests {
     #[tokio::test]
     async fn run_stream_consults_the_hook_chain_for_every_streamed_event() {
         let observer = EventObserver::default();
+
         // The scripted ping flow streams every milestone kind: run and
         // step boundaries, context telemetry, text deltas, and the full
         // tool-call lifecycle.
@@ -1932,6 +1920,7 @@ mod tests {
                 "the chain must be consulted for {milestone}: {variants:?}"
             );
         }
+
         assert_eq!(
             variants.last(),
             Some(&"RunComplete"),
@@ -1959,11 +1948,9 @@ mod tests {
     /// Replaces run ids with a placeholder so event sequences from
     /// separate streams compare equal; run ids are random per run.
     ///
-    /// Zero `ContextInfo` too. The estimate serializes
-    /// wall-clock part timestamps, whose RFC 3339 fractional-second
-    /// width (0/3/6/9 digits) can differ across streams, so
-    /// byte counts drift by a few bytes between otherwise identical
-    /// requests.
+    /// Also zero the byte and token estimates in [`RunEvent::ContextInfo`].
+    /// Serialized timestamps use 0, 3, 6 or 9 fractional digits.
+    /// Their width can change the estimates for otherwise identical requests.
     fn normalized_events(events: &[RunEvent]) -> Vec<RunEvent> {
         events
             .iter()
@@ -1988,9 +1975,8 @@ mod tests {
     #[tokio::test]
     async fn run_stream_without_run_event_hooks_matches_unhooked_stream() {
         const RESPONSE: &str = "equivalence probe text";
-        // Same deterministic model twice: once with no hooks at all, once
-        // with a non-empty hook set that registers no run-event hooks, so
-        // the empty-chain predicate is the only difference.
+
+        // Compare no hooks with a run hook that should not affect streaming.
         let plain = streamed_agent(
             Streamed::new(FunctionModel::new(move |_, _| {
                 ModelResponse::text(RESPONSE)

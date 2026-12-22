@@ -179,10 +179,10 @@ pub(super) fn build_serdes_model(
     }
 }
 
-/// Normalizes an API URL from the catalog by trimming whitespace and trailing slashes.
+/// Trims whitespace and trailing slashes from a catalog API URL.
 ///
-/// Returns `None` if the result is empty, allowing callers to treat missing/empty URLs
-/// uniformly as "use the provider's default endpoint".
+/// An empty result becomes `None` so callers can use the provider's default
+/// endpoint for both missing and empty URLs.
 #[inline]
 fn normalized_api_url(api_url: &str) -> Option<&str> {
     let trimmed = api_url.trim().trim_end_matches('/');
@@ -206,9 +206,8 @@ fn build_openai_chat(
 ) -> Result<ResolvedSerdesModel, ModelError> {
     #[cfg(feature = "openai")]
     {
-        // When the provider lists credential env vars, require at least one to be set.
-        // When no credential env vars are listed (e.g., local OpenAI-compatible
-        // endpoints like Ollama behind a compat layer), proceed with an empty key.
+        // Require a value for at least one listed credential variable.
+        // If the provider lists none, use an empty key (e.g., local Ollama).
         let has_credential_vars = env_vars.iter().any(|v| is_credential_env_var(v));
         let api_key = if has_credential_vars {
             // Credential env vars listed - require one to be set.
@@ -224,16 +223,19 @@ fn build_openai_chat(
             // No credential env vars - allow keyless endpoint (e.g., local Ollama).
             String::new()
         };
+
         let mut model = serdes_ai_models::OpenAIChatModel::new(model_name, api_key);
         if let Some(api_url) = api_url {
             model = model.with_base_url(api_url);
         }
+
         Ok(ResolvedSerdesModel::new(
             OPENAI_COMPATIBLE_PROVIDER,
             model_name,
             model,
         ))
     }
+
     #[cfg(not(feature = "openai"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -262,12 +264,14 @@ fn build_openai_responses(
         if let Some(api_url) = api_url {
             model = model.with_base_url(api_url);
         }
+
         Ok(ResolvedSerdesModel::new(
             OPENAI_COMPATIBLE_PROVIDER,
             model_name,
             model,
         ))
     }
+
     #[cfg(not(feature = "openai"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -300,8 +304,10 @@ fn build_anthropic(
         if let Some(api_url) = api_url {
             model = model.with_base_url(api_url);
         }
+
         Ok(ResolvedSerdesModel::new("anthropic", model_name, model))
     }
+
     #[cfg(not(feature = "anthropic"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -334,8 +340,10 @@ fn build_google(
         if let Some(api_url) = api_url {
             model = model.with_base_url(api_url);
         }
+
         Ok(ResolvedSerdesModel::new("google", model_name, model))
     }
+
     #[cfg(not(any(feature = "google", feature = "gemini")))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -374,6 +382,7 @@ fn build_groq(
             serdes_ai_models::GroqModel::new(model_name, api_key),
         ))
     }
+
     #[cfg(not(feature = "groq"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -406,8 +415,10 @@ fn build_mistral(
         if let Some(api_url) = api_url {
             model = model.with_base_url(api_url);
         }
+
         Ok(ResolvedSerdesModel::new("mistral", model_name, model))
     }
+
     #[cfg(not(feature = "mistral"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -433,8 +444,10 @@ fn build_ollama(
         if let Some(api_url) = api_url {
             model = model.with_base_url(api_url);
         }
+
         Ok(ResolvedSerdesModel::new("ollama", model_name, model))
     }
+
     #[cfg(not(feature = "ollama"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars, credentials);
@@ -449,7 +462,8 @@ fn build_ollama(
 /// Build a Bedrock model.
 ///
 /// Bedrock reads AWS credentials through [`CredentialLookup`].
-/// The model uses its default region if neither `AWS_REGION` nor `AWS_DEFAULT_REGION` is set.
+/// The model uses its default region if neither `AWS_REGION` nor
+/// `AWS_DEFAULT_REGION` is set.
 fn build_bedrock(
     provider_key: &str,
     model_name: &str,
@@ -491,6 +505,7 @@ fn build_bedrock(
 
         Ok(ResolvedSerdesModel::new("bedrock", model_name, model))
     }
+
     #[cfg(not(feature = "bedrock"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars, credentials);
@@ -527,6 +542,7 @@ fn build_azure(
             ),
         ))
     }
+
     #[cfg(not(feature = "azure"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -562,6 +578,7 @@ fn build_openrouter(
             serdes_ai_models::OpenRouterModel::new(model_name, api_key),
         ))
     }
+
     #[cfg(not(feature = "openrouter"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -594,8 +611,10 @@ fn build_huggingface(
         if let Some(api_url) = api_url {
             model = model.with_endpoint(api_url);
         }
+
         Ok(ResolvedSerdesModel::new("huggingface", model_name, model))
     }
+
     #[cfg(not(feature = "huggingface"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -631,6 +650,7 @@ fn build_cohere(
             serdes_ai_models::CohereModel::new(model_name, api_key),
         ))
     }
+
     #[cfg(not(feature = "cohere"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -662,13 +682,16 @@ fn build_chatgpt_oauth(
                 ..serdes_ai_models::chatgpt_oauth::ChatGptConfig::default()
             });
         }
+
         if let Some(account_id) =
             first_matching_env_value(credentials, env_vars, is_chatgpt_oauth_account_id_env_var)
         {
             model = model.with_account_id(account_id);
         }
+
         Ok(ResolvedSerdesModel::new("chatgpt-oauth", model_name, model))
     }
+
     #[cfg(not(feature = "chatgpt-oauth"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -704,12 +727,14 @@ fn build_claude_code_oauth(
                 ..serdes_ai_models::claude_code_oauth::ClaudeCodeConfig::default()
             });
         }
+
         Ok(ResolvedSerdesModel::new(
             "claude-code-oauth",
             model_name,
             model,
         ))
     }
+
     #[cfg(not(feature = "claude-code-oauth"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -748,8 +773,10 @@ fn build_antigravity(
                 ..serdes_ai_models::antigravity::AntigravityConfig::default()
             });
         }
+
         Ok(ResolvedSerdesModel::new("antigravity", model_name, model))
     }
+
     #[cfg(not(feature = "antigravity"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -803,11 +830,10 @@ fn feature_disabled_error(feature: &str, provider_name: &str) -> ModelError {
     ))
 }
 
-/// Validates that a provider with a fixed endpoint isn't configured with a different URL.
+/// Checks the catalog URL against the provider's fixed endpoint.
 ///
-/// Some providers (Groq, Cohere, OpenRouter) have hardcoded base URLs in their model
-/// implementations and don't support custom endpoints. If the catalog specifies a URL
-/// that differs from the expected one, this returns a configuration error.
+/// The Groq, Cohere and OpenRouter models use fixed base URLs.
+/// A different URL in the catalog is a configuration error.
 fn validate_fixed_endpoint(
     provider_key: &str,
     provider_name: &str,
@@ -821,6 +847,7 @@ fn validate_fixed_endpoint(
             "provider `{provider_key}` mapped to serdes `{provider_name}` uses catalog api url `{api_url}`, but the SerdesAI `{provider_name}` model does not support overriding its built-in endpoint `{expected_url}`"
         )));
     }
+
     Ok(())
 }
 
@@ -878,11 +905,10 @@ fn resolve_azure_endpoint(
     )))
 }
 
-/// Finds the first environment variable matching a predicate that has a non-empty value.
+/// Finds the first matching environment variable with a non-empty value.
 ///
-/// The catalog lists possible environment variable names for a provider. This function
-/// searches through them in order and returns the resolved value of the first one that
-/// both matches the predicate and is actually set.
+/// Checks the provider's variables in catalog order and returns the first
+/// value that resolves for a name matching the predicate.
 fn first_matching_env_value<P>(
     credentials: &impl CredentialLookup,
     env_vars: &[&str],
@@ -895,6 +921,7 @@ where
         if !predicate(env_var) {
             return None;
         }
+
         credentials.resolve(env_var)
     })
 }
@@ -918,8 +945,8 @@ fn is_chatgpt_oauth_account_id_env_var(env_var: &str) -> bool {
 
 /// Checks if an environment variable name represents an Antigravity project ID.
 ///
-/// Antigravity organizes resources into projects; this identifies env vars containing
-/// the project ID for scoping API requests. Falls back to a default if not provided.
+/// Antigravity uses the project ID to scope API requests to a project's
+/// resources and falls back to a default if no ID is provided.
 #[inline]
 fn is_antigravity_project_id_env_var(env_var: &str) -> bool {
     env_var.ends_with("_PROJECT_ID")
@@ -931,8 +958,7 @@ fn is_antigravity_project_id_env_var(env_var: &str) -> bool {
 
 /// Compares two URLs for equality, ignoring trailing slashes.
 ///
-/// URLs often include or omit trailing slashes inconsistently, but represent the same
-/// endpoint. This normalizes both sides before comparison.
+/// Both URLs can point to the same endpoint even if only one ends in `/`.
 #[inline]
 fn urls_equal_ignoring_slash(lhs: &str, rhs: &str) -> bool {
     lhs.trim_end_matches('/') == rhs.trim_end_matches('/')
@@ -944,9 +970,9 @@ fn urls_equal_ignoring_slash(lhs: &str, rhs: &str) -> bool {
 
 /// Checks if an environment variable name represents an Azure resource name.
 ///
-/// Azure OpenAI can be identified by either a full endpoint URL or just the resource
-/// name (e.g., "my-resource" becomes `https://my-resource.openai.azure.com`).
-/// This identifies catalog env vars that contain resource names rather than full URLs.
+/// Azure OpenAI accepts a full endpoint URL or a resource name.
+/// This identifies catalog variables that hold names such as `my-resource`
+/// rather than URLs such as `https://my-resource.openai.azure.com`.
 #[inline]
 fn is_azure_resource_name_env_var(env_var: &str) -> bool {
     env_var.ends_with("_RESOURCE_NAME")
@@ -954,7 +980,7 @@ fn is_azure_resource_name_env_var(env_var: &str) -> bool {
 
 /// Constructs a full Azure endpoint URL from a resource name.
 ///
-/// If the input is already a full URL (starts with http:// or https://), it's normalized.
+/// Normalizes full URLs that start with `http://` or `https://`.
 /// Otherwise, the resource name is converted to the standard Azure format:
 /// `https://{resource_name}.openai.azure.com`
 fn azure_endpoint_from_resource(resource_name: &str) -> String {
@@ -985,12 +1011,13 @@ fn normalize_azure_endpoint(endpoint: &str) -> String {
     }
 }
 
-/// Formats a comma-separated list of environment variable names matching a predicate.
+/// Lists matching environment variable names separated by commas.
 ///
 /// Used in error messages to tell users which environment variables they can set
 /// to provide a required value (credential, endpoint, etc.).
 ///
-/// Preallocates 64 bytes, enough for ~3 typical env var names (e.g., `OPENROUTER_API_KEY`).
+/// Preallocates 64 bytes, enough for about three typical names such as
+/// `OPENROUTER_API_KEY`.
 fn matching_env_names<P>(env_vars: &[&str], mut predicate: P) -> String
 where
     P: FnMut(&str) -> bool,
@@ -1004,10 +1031,13 @@ where
         if !names.is_empty() {
             names.push_str(", ");
         }
+
         names.push_str(env_var);
     }
+
     if names.is_empty() {
         names.push_str("<none listed in catalog>");
     }
+
     names
 }

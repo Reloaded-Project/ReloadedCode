@@ -14,13 +14,19 @@ use std::process::Stdio;
 ///
 /// # Arguments
 ///
-/// - `profile` - the validated sandbox profile to wrap the command in
-/// - `command` - the shell command string to run inside the sandbox
-/// - `workdir` - optional host working directory for the command
+/// - `profile`: Validated sandbox settings.
+/// - `command`: Shell command to run inside the sandbox.
+/// - `workdir`: Host working directory, or [`None`] for the workspace.
+///
+/// # Returns
+///
+/// A command ready to start a new process group with null stdin and
+/// piped stdout and stderr.
 ///
 /// # Errors
-/// - Returns [`LinuxBwrapError::InvalidPath`] when `workdir` is not an absolute path,
-///   does not exist, is not a directory, or is not visible inside the sandbox.
+///
+/// [`LinuxBwrapError::InvalidPath`] if `workdir` is relative, missing,
+/// not a directory, or hidden from the sandbox.
 pub fn build_command_wrap(
     profile: &Profile,
     command: &str,

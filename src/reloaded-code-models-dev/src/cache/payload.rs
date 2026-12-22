@@ -1,8 +1,7 @@
 //! Cache payload serialization for models.dev catalog data.
 //!
-//! The payload is stored as simple owned rows so it can be encoded compactly
-//! with bitcode and rebuilt into a [`ModelCatalog`]
-//! without reparsing the original JSON.
+//! Bitcode encodes the owned provider and model rows compactly.
+//! These rows let us rebuild a [`ModelCatalog`] without reparsing the JSON.
 //!
 //! ## Compression Benchmark
 //!
@@ -100,8 +99,8 @@ pub(crate) struct CachedProviderRow {
 /// Rebuilds a [`ModelCatalog`] from decoded cache rows.
 ///
 /// # Errors
-/// - Returns [`CatalogError::ModelCatalogBuild`] when cached row data cannot be used to
-///   build a valid catalog, such as when a model references an out-of-range provider.
+/// [`CatalogError::ModelCatalogBuild`] if the cached rows are invalid, for
+/// example when a model's provider index is out of range.
 pub(crate) fn catalog_from_cache_payload(
     payload: CatalogCachePayload,
 ) -> CatalogResult<ModelCatalog> {

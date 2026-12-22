@@ -17,9 +17,8 @@
 //!
 //! # Identifier Format
 //!
-//! Models use `provider/model-id` format, like `openai/gpt-5.4` or
-//! `ollama-cloud/minimax-m2.7`. Invalid formats (missing `/`
-//! or empty segments) produce [`ModelResolutionError::MalformedModelIdentifier`].
+//! Use `provider/model-id`, for example `openai/gpt-5.4`.
+//! Both parts must be nonempty.
 //!
 //! # Validation
 //!
@@ -78,8 +77,8 @@ pub enum ModelResolutionError {
 
 /// A model identifier that's been validated against your catalog.
 ///
-/// Use [`provider()`][`Self::provider()`] and [`model()`][`Self::model()`] to get the
-/// parts, or [`slash_spec()`][`Self::slash_spec()`] for the combined `provider/model-id` string.
+/// Use [`Self::provider`] and [`Self::model`] for the individual parts.
+/// Use [`Self::slash_spec`] for the combined identifier.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedModel {
     provider: Box<str>,
@@ -87,19 +86,23 @@ pub struct ResolvedModel {
 }
 
 impl ResolvedModel {
-    /// Returns the provider (e.g., `openai`).
+    /// Returns the provider name before the first `/`, such as `openai`.
     #[inline]
     pub fn provider(&self) -> &str {
         &self.provider
     }
 
-    /// Returns the model name within the provider.
+    /// Returns the model name after the first `/`, including any further slashes.
     #[inline]
     pub fn model(&self) -> &str {
         &self.model
     }
 
-    /// Returns `provider/model-id` format.
+    /// Formats the full model identifier.
+    ///
+    /// # Returns
+    ///
+    /// An owned `provider/model-id` string.
     #[inline]
     pub fn slash_spec(&self) -> String {
         format!("{}/{}", self.provider, self.model)
@@ -159,7 +162,7 @@ impl core::error::Error for ModelResolutionError {}
 ///
 /// # Returns
 ///
-/// A [`ResolvedModel`] on success, or a [`ModelResolutionError`] if something's wrong.
+/// A [`ResolvedModel`] validated against `catalog`.
 ///
 /// # Errors
 ///
@@ -202,9 +205,8 @@ pub fn resolve_model_with_catalog(
 
 /// Resolves the effective provider and model for an agent.
 ///
-/// Checks sources in precedence order: agent-level override first, then runtime defaults.
-/// Returns the parsed `(provider, model)` tuple along with a string identifying which
-/// source was used (`"agent override"` or `"runtime default"`).
+/// Uses the runtime default only if the agent omits its model.
+/// The third tuple element identifies the source for error messages.
 ///
 /// # Examples
 ///
@@ -224,9 +226,8 @@ pub fn resolve_model_with_catalog(
 ///
 /// # Errors
 ///
-/// Returns [`ModelResolutionError::MalformedModelIdentifier`] if the model string
-/// from either source cannot be parsed (missing `/` separator).
-/// Returns [`ModelResolutionError::MissingEffectiveModel`] if neither source provides a model.
+/// - [`ModelResolutionError::MalformedModelIdentifier`]: Invalid model format.
+/// - [`ModelResolutionError::MissingEffectiveModel`]: Neither source sets a model.
 fn get_provider_model<'a>(
     defaults: &'a super::state::AgentDefaults,
     agent: &'a AgentConfig,

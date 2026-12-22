@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Script to set up virtual environment and start MkDocs live server for documentation.
+Set up a virtual environment and start the MkDocs live server.
 
 Usage:
     python start_docs.py                  # Start docs server

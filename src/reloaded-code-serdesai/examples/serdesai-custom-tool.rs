@@ -1,8 +1,9 @@
 //! Portable custom tool example using the models.dev catalog.
 //!
-//! Loads a markdown agent, registers a framework-neutral custom tool through
-//! [`AgentRuntimeBuilder`], builds the SerdesAI agent with [`AgentBuildContext`],
-//! and runs a prompt that should call the custom tool.
+//! Loads a markdown agent and registers a framework-neutral custom tool through
+//! [`AgentRuntimeBuilder`].
+//! Builds the SerdesAI agent with [`AgentBuildContext`] and runs a prompt
+//! that should call the custom tool.
 //!
 //! Run: Edit the API_KEY_NAME and API_KEY_VALUE constants below, then:
 //!      cargo run --example serdesai-custom-tool -p reloaded-code-serdesai

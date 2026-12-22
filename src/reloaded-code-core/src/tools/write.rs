@@ -20,12 +20,19 @@ pub struct WriteRequest {
 pub struct WriteSettings {}
 
 impl WriteRequest {
-    /// Parses a raw JSON tool payload into a write request.
+    /// Parses a file write request.
+    ///
+    /// # Arguments
+    ///
+    /// - `args`: JSON with `file_path` and `content` strings.
+    ///
+    /// # Returns
+    ///
+    /// The target path and text for [`write_file`].
     ///
     /// # Errors
-    /// - Returns [`ToolError::Json`] when the JSON payload cannot be deserialized
-    ///   into a [`WriteRequest`] (e.g., missing required `file_path` or `content`
-    ///   fields, or invalid field types).
+    ///
+    /// [`ToolError::Json`] if `args` does not match [`WriteRequest`].
     pub fn parse(args: Value) -> ToolResult<Self> {
         serde_json::from_value(args).map_err(ToolError::from)
     }
@@ -39,22 +46,22 @@ impl WriteSettings {
     }
 }
 
-/// Writes content to a file, creating parent directories if needed.
-///
-/// Overwrites existing files. Returns a success message with byte count.
+/// Creates or overwrites a file, creating parent directories as needed.
 ///
 /// # Arguments
-/// - `resolver`: Resolves `request.file_path` to an absolute path.
-/// - `request`: The write request containing the target path and content.
-/// - `_settings`: Runtime settings; currently unused.
+///
+/// - `resolver`: resolves `request.file_path` to an absolute path.
+/// - `request`: target path and file contents.
+/// - `_settings`: unused.
+///
+/// # Returns
+///
+/// A message with the byte count and resolved path.
 ///
 /// # Errors
-/// - Returns [`ToolError::InvalidPath`] when `resolver.resolve()` fails to
-///   resolve `request.file_path` (e.g., path is not absolute or violates policy).
-/// - Returns [`ToolError::Io`] when parent directory creation fails (e.g.,
-///   permission denied, read-only filesystem).
-/// - Returns [`ToolError::Io`] when writing to the file fails (e.g., disk full,
-///   permission denied, I/O error).
+///
+/// - The resolver's error if it rejects `request.file_path`.
+/// - [`ToolError::Io`] if creating a directory or writing the file fails.
 #[maybe_async::maybe_async]
 pub async fn write_file<R: PathResolver>(
     resolver: &R,
@@ -73,7 +80,8 @@ pub async fn write_file<R: PathResolver>(
     fs::write(&path, request.content.as_bytes()).await?;
 
     let len = request.content.len();
-    // 32: literal overhead ("Successfully wrote  bytes to "), 20: max usize digits, remainder: path
+
+    // Reserve 32 bytes for the message, 20 for the byte count, then the path.
     let mut out = String::with_capacity(32 + 20 + path.as_os_str().len());
     let _ = core::fmt::write(
         &mut out,
