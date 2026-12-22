@@ -106,6 +106,7 @@ pub fn build_resolver_for_tool(
         let resolver = AllowedPathResolver::from_canonical(vec![workspace_root]);
         return Ok(FileToolResolver::Allowed(resolver));
     };
+
     match rule {
         PermissionRule::Action(PermissionAction::Deny) => Err(ToolError::PermissionDenied {
             tool: "file",
@@ -123,12 +124,14 @@ pub fn build_resolver_for_tool(
                 if let Some(resolver) = try_globstar_optimisation(patterns)? {
                     return Ok(FileToolResolver::Absolute(resolver));
                 }
+
                 // "**" -> workspace only (equivalent to Action(Allow))
                 if is_bare_globstar(patterns) {
                     let resolver = AllowedPathResolver::from_canonical(vec![workspace_root]);
                     return Ok(FileToolResolver::Allowed(resolver));
                 }
             }
+
             // Fall through to full glob policy
             let resolver = AllowedGlobResolver::from_canonical(&workspace_root)
                 .with_policy(build_glob_policy(patterns, &workspace_root)?);
@@ -149,6 +152,7 @@ fn try_globstar_optimisation(
             return Ok(Some(AbsolutePathResolver));
         }
     }
+
     Ok(None)
 }
 
@@ -160,10 +164,12 @@ fn is_bare_globstar(patterns: &IndexMap<String, PermissionAction>) -> bool {
     if patterns.len() != 1 {
         return false;
     }
+
     let pattern = patterns.keys().next().expect("len == 1");
     if let Ok(expanded) = expand_shell(pattern) {
         return expanded.to_string_lossy() == "**";
     }
+
     false
 }
 
@@ -178,8 +184,10 @@ fn build_glob_policy(
             PermissionAction::Allow => RuleAction::Allow,
             PermissionAction::Deny => RuleAction::Deny,
         };
+
         builder = builder.add(pattern, rule_action)?;
     }
+
     builder.build()
 }
 

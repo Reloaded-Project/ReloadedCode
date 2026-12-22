@@ -202,6 +202,7 @@ pub(crate) fn serdes_error_to_core(err: &SerdesError) -> CoreError {
                     .collect::<Vec<_>>()
                     .join("; ")
             };
+
             CoreError::Validation {
                 field: errors.first().and_then(|e| e.field.clone()),
                 message,
@@ -249,6 +250,7 @@ fn text_and_truncated(tool_return: &ToolReturn) -> (Cow<'_, str>, bool) {
         )),
         ToolReturnContent::Multiple { .. } => Cow::Borrowed(MULTIPLE_RETURN_PLACEHOLDER),
     };
+
     (text, false)
 }
 
@@ -390,6 +392,7 @@ mod tests {
         if let Some(msg) = expected_msg {
             assert!(serdes_err.message().contains(msg));
         }
+
         if let Some(msg) = expected_extra {
             assert!(serdes_err.message().contains(msg));
         }

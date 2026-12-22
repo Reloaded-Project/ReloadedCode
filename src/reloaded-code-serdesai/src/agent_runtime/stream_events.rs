@@ -99,6 +99,7 @@ impl Stream for RunEventStream {
         if this.terminated {
             return Poll::Ready(None);
         }
+
         let Some(dispatch) = this.dispatch.as_ref() else {
             // Empty chain: identical to the direct mapping path.
             return match this.inner.poll_next_unpin(cx) {
@@ -108,6 +109,7 @@ impl Stream for RunEventStream {
                 Poll::Pending => Poll::Pending,
             };
         };
+
         // A suppressed event must not surface, so keep polling until an
         // event publishes; the surrounding events keep their order.
         loop {
@@ -266,6 +268,7 @@ fn distill_messages(messages: Vec<ModelRequest>) -> Vec<RunMessage> {
                         RetryContent::Text(text) => text,
                         other => other.message().to_owned(),
                     };
+
                     distilled.push(authored_message(RunMessageRole::User, text));
                 }
                 ModelRequestPart::ToolReturn(part) => {
@@ -276,6 +279,7 @@ fn distill_messages(messages: Vec<ModelRequest>) -> Vec<RunMessage> {
                         ToolReturnContent::Text { content } => content,
                         other => other.to_string_content(),
                     };
+
                     distilled.push(tool_result_message(part.tool_call_id, output));
                 }
                 ModelRequestPart::BuiltinToolReturn(part) => {
@@ -294,6 +298,7 @@ fn distill_messages(messages: Vec<ModelRequest>) -> Vec<RunMessage> {
             }
         }
     }
+
     distilled
 }
 
@@ -358,9 +363,11 @@ fn distill_model_response(response: ModelResponse) -> Option<RunMessage> {
             _ => {}
         }
     }
+
     let mut tool_calls = Vec::with_capacity(tool_call_count);
     let mut joined = (text_part_count != 1).then(|| String::with_capacity(text_len));
     let mut single: Option<String> = None;
+
     // Consuming the parts moves the call fields instead of cloning.
     for part in response.parts {
         match part {
@@ -384,6 +391,7 @@ fn distill_model_response(response: ModelResponse) -> Option<RunMessage> {
             _ => {}
         }
     }
+
     // Multi-text responses keep their joined buffer; both paths drop
     // to `None` when no text survived.
     let text = single
@@ -392,6 +400,7 @@ fn distill_model_response(response: ModelResponse) -> Option<RunMessage> {
     if text.is_none() && tool_calls.is_empty() {
         return None;
     }
+
     Some(RunMessage {
         role: RunMessageRole::Assistant,
         text,
@@ -625,6 +634,7 @@ mod tests {
                 "call_9",
             )),
         ]);
+
         // A follow-up request with a multipart user prompt covers
         // multi-request distillation and the parts-serialization branch.
         let follow_up = ModelRequest::with_parts(vec![ModelRequestPart::UserPrompt(
@@ -881,6 +891,7 @@ mod tests {
         while let Some(event) = stream.next().await {
             events.push(event.expect("stream item should be ok"));
         }
+
         events
     }
 
@@ -970,6 +981,7 @@ mod tests {
             RunEvent::ToolCallStart { tool_call_id, .. } => tool_call_id.clone(),
             other => panic!("expected a tool call start, got {other:?}"),
         };
+
         let call_complete = position(&events, &|event| {
             matches!(event, RunEvent::ToolCallComplete { tool_call_id, .. }
                 if tool_call_id == &call_id)
@@ -1049,6 +1061,7 @@ mod tests {
             Some(RunEvent::RunComplete { run_id, messages }) => (run_id, messages),
             other => panic!("RunComplete should be the last event, got {other:?}"),
         };
+
         assert!(
             events.iter().any(|event| matches!(
                 event,
@@ -1167,6 +1180,7 @@ mod tests {
             let RunEvent::ContextInfo { request_bytes, .. } = info else {
                 unreachable!("filtered to context info");
             };
+
             assert!(
                 *request_bytes > 0,
                 "serialized request size should be positive"
@@ -1215,6 +1229,7 @@ mod tests {
             message.contains("upstream exploded"),
             "mapped error should carry the vendor message: {message}"
         );
+
         // ...then the inner error terminates the stream unchanged.
         let error = terminal
             .expect("stream should end with the inner error")
@@ -1269,6 +1284,7 @@ mod tests {
                         ctx.run_id.to_string(),
                     ));
                 }
+
                 Ok(())
             })
         }
@@ -1598,6 +1614,7 @@ mod tests {
             }
             other => panic!("config-hook failure should surface as Other, got: {other:?}"),
         }
+
         assert!(
             captured
                 .lock()
@@ -1685,6 +1702,7 @@ mod tests {
                 RunEvent::RunComplete { .. } => "RunComplete",
                 _ => "other",
             };
+
             self.variants
                 .lock()
                 .expect("variants should not be poisoned")
@@ -1696,6 +1714,7 @@ mod tests {
             if names.is_none() {
                 *names = Some((ctx.agent_name.to_string(), ctx.model_name.to_string()));
             }
+
             Ok(Some(event))
         }
     }
@@ -1723,6 +1742,7 @@ mod tests {
                 );
             }
         }
+
         let streamed_text: String = events
             .iter()
             .filter_map(|event| match event {
@@ -1751,6 +1771,7 @@ mod tests {
                 .any(|event| matches!(event, RunEvent::TextDelta { .. })),
             "suppressed deltas must never reach the consumer"
         );
+
         // The surrounding milestones keep their order.
         assert!(matches!(events.first(), Some(RunEvent::RunStart { .. })));
         let output_ready = position(&events, &|event| matches!(event, RunEvent::OutputReady))
@@ -1794,6 +1815,7 @@ mod tests {
             Err(error) => error,
             Ok(event) => panic!("the final item should be the hook error, got: {event:?}"),
         };
+
         match error {
             serdes_ai::agent::AgentRunError::Other(source) => {
                 let message = source.to_string();
@@ -1808,11 +1830,13 @@ mod tests {
             }
             other => panic!("hook failure should surface as Other, got: {other:?}"),
         }
+
         assert_eq!(
             items.iter().filter(|item| item.is_err()).count(),
             1,
             "the hook error must be the only error item"
         );
+
         // Events before the failing delta were published, and the run
         // never completes after the failure.
         let published: Vec<_> = items.iter().filter_map(|item| item.as_ref().ok()).collect();
@@ -1856,6 +1880,7 @@ mod tests {
                 );
             }
         }
+
         assert!(
             checked_deltas > 0,
             "the stream should publish at least one TextDelta, got: {events:?}"
@@ -1865,6 +1890,7 @@ mod tests {
     #[tokio::test]
     async fn run_stream_consults_the_hook_chain_for_every_streamed_event() {
         let observer = EventObserver::default();
+
         // The scripted ping flow streams every milestone kind: run and
         // step boundaries, context telemetry, text deltas, and the full
         // tool-call lifecycle.
@@ -1894,6 +1920,7 @@ mod tests {
                 "the chain must be consulted for {milestone}: {variants:?}"
             );
         }
+
         assert_eq!(
             variants.last(),
             Some(&"RunComplete"),
@@ -1948,6 +1975,7 @@ mod tests {
     #[tokio::test]
     async fn run_stream_without_run_event_hooks_matches_unhooked_stream() {
         const RESPONSE: &str = "equivalence probe text";
+
         // Compare no hooks with a run hook that should not affect streaming.
         let plain = streamed_agent(
             Streamed::new(FunctionModel::new(move |_, _| {

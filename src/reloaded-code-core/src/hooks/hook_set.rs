@@ -120,6 +120,7 @@ impl HookSet {
         if self.tool_hooks.is_empty() {
             return real_tool.execute(ctx, req);
         }
+
         ToolOriginal::new(&self.tool_hooks, real_tool).call(ctx, req)
     }
 
@@ -148,6 +149,7 @@ impl HookSet {
         for hook in &self.run_config_hooks {
             hook.configure(ctx, &mut config).await?;
         }
+
         Ok(config)
     }
 
@@ -180,6 +182,7 @@ impl HookSet {
         if self.run_hooks.is_empty() && self.run_config_hooks.is_empty() {
             return real_run.execute(ctx, config);
         }
+
         Box::pin(async move {
             let final_config = self.dispatch_run_config(ctx, config).await?;
             if self.run_hooks.is_empty() {
@@ -218,12 +221,14 @@ impl HookSet {
         if self.run_event_hooks.is_empty() {
             return Ok(Some(event));
         }
+
         for hook in &self.run_event_hooks {
             match hook.hook(ctx, event)? {
                 Some(next) => event = next,
                 None => return Ok(None),
             }
         }
+
         Ok(Some(event))
     }
 
@@ -704,6 +709,7 @@ mod tests {
             run_id: "r1",
             model_name: "gpt-4o",
         };
+
         // Seed a preamble no hook writes: the executor's owned config
         // must carry both the seed and the hook-amended fields.
         let mut input = RunConfig::default();
@@ -1080,6 +1086,7 @@ mod tests {
         let decision = hooks
             .dispatch_run_event(&event_ctx(), RunEvent::TextDelta { text: "x".into() })
             .unwrap();
+
         // The second hook must see the first hook's rewrite, proving
         // registration order.
         assert_eq!(

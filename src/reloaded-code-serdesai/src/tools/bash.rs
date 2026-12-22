@@ -137,21 +137,26 @@ impl BashTool {
         if let Some(0) = default_timeout_ms {
             panic!("with_timeouts: default_timeout_ms must be at least 1 (got 0)");
         }
+
         if let Some(0) = max_timeout_ms {
             panic!("with_timeouts: max_timeout_ms must be at least 1 (got 0)");
         }
+
         if new_default > new_max {
             panic!(
                 "with_timeouts: default_timeout_ms ({}) cannot exceed max_timeout_ms ({})",
                 new_default, new_max
             );
         }
+
         self.default_timeout_ms = new_default;
         self.max_timeout_ms = new_max;
+
         // Regenerate the schema to reflect the new ceiling for `timeout_ms`.
         if max_timeout_ms.is_some() {
             self.definition = build_definition(new_max);
         }
+
         self
     }
 
@@ -355,6 +360,7 @@ mod tests {
         } else {
             "sleep 10"
         };
+
         let args = serde_json::json!({
             "command": cmd,
             "timeout_ms": 100
@@ -373,6 +379,7 @@ mod tests {
         } else {
             "pwd"
         };
+
         let tool = BashTool::new();
         let args = serde_json::json!({
             "command": cmd,
@@ -394,6 +401,7 @@ mod tests {
         } else {
             "pwd"
         };
+
         let tool = BashTool::new().with_default_workdir(temp_path.as_ref());
         let args = serde_json::json!({
             "command": cmd
@@ -413,11 +421,13 @@ mod tests {
         } else {
             "sleep 10"
         };
+
         let args = serde_json::json!({
             "command": cmd,
             "timeout_ms": 100  // Should override the 10s default
         });
         let result = tool.call(&mock_ctx(), args).await;
+
         // Should timeout with the 100ms, not wait 10s
         assert!(result.is_err());
     }
@@ -431,6 +441,7 @@ mod tests {
         } else {
             "sleep 10"
         };
+
         // No timeout_ms in args - should use constructor default
         let args = serde_json::json!({
             "command": cmd

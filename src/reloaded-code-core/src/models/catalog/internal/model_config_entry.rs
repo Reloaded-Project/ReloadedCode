@@ -45,6 +45,7 @@ impl ModelConfigEntry {
                 }
             },
         };
+
         let top_p = match top_p {
             None => Fixed4::from_encoded(Fixed4::NONE_SENTINEL),
             Some(v) => match Fixed4::from_f32(v) {
@@ -57,6 +58,7 @@ impl ModelConfigEntry {
                 }
             },
         };
+
         Ok(Self { temperature, top_p })
     }
 

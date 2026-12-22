@@ -168,6 +168,7 @@ impl AgentLoader {
                 "agent file name is empty",
             ));
         }
+
         let config = load_agent_file(&path, derived_name)?;
         catalog.insert(config);
         Ok(())
@@ -205,6 +206,7 @@ impl AgentLoader {
                 "agent name is empty",
             ));
         }
+
         let mut config = load_agent_file(&path, Box::default())?;
         config.name = override_name;
         catalog.insert(config);
@@ -304,6 +306,7 @@ fn config_from_str_strict(
             "agent name is empty",
         ));
     }
+
     Ok(config)
 }
 
@@ -345,6 +348,7 @@ fn load_directory_with(dir: &Path, mut on_match: impl FnMut(&Path, &str)) -> Age
                 std::io::Error::new(std::io::ErrorKind::NotADirectory, "path is not a directory"),
             ));
         }
+
         // Non-existent directories are allowed (nothing to load)
         return Ok(());
     }
@@ -362,6 +366,7 @@ fn load_directory_with(dir: &Path, mut on_match: impl FnMut(&Path, &str)) -> Age
             Ok(e) => e,
             Err(_) => continue, // skip unreadable entries
         };
+
         if entry.file_type().is_none_or(|ft| ft.is_dir()) {
             continue;
         }
@@ -416,6 +421,7 @@ mod tests {
         if let Some(parent) = full_path.parent() {
             fs::create_dir_all(parent).unwrap();
         }
+
         let mut file = File::create(full_path).unwrap();
         write!(file, "{}", content).unwrap();
     }
@@ -664,6 +670,7 @@ mod tests {
         let loader = AgentLoader::new();
         let mut catalog = AgentCatalog::new();
         loader.add_directory(&mut catalog, dir.path()).unwrap();
+
         // Should parse without error (flow syntax preserved)
         assert!(catalog.by_name("flow").is_some());
     }
@@ -957,6 +964,7 @@ mod tests {
                 Prompt without description"
             },
         );
+
         // Add a valid file to ensure directory load succeeds
         create_agent_file(
             dir.path(),
@@ -976,6 +984,7 @@ mod tests {
 
         // Invalid file should be skipped
         assert!(catalog.by_name("no-desc").is_none());
+
         // Valid file should be loaded
         assert!(catalog.by_name("valid").is_some());
     }
@@ -1019,6 +1028,7 @@ mod tests {
                 Prompt with invalid mode"
             },
         );
+
         // Add a valid file to ensure directory load succeeds
         create_agent_file(
             dir.path(),
@@ -1038,6 +1048,7 @@ mod tests {
 
         // Invalid file should be skipped
         assert!(catalog.by_name("invalid-mode").is_none());
+
         // Valid file should be loaded
         assert!(catalog.by_name("valid").is_some());
     }

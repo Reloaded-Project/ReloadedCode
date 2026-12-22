@@ -109,6 +109,7 @@ pub fn execute_command_with_mode(
             "timeout_ms must be at least 1",
         ));
     }
+
     if timeout_ms > max_timeout_ms {
         return Err(ToolError::validation_for(
             "timeout_ms",
@@ -213,6 +214,7 @@ fn build_host_wrap(command: &str, workdir: Option<&Path>) -> ToolResult<CommandW
         if let Some(dir) = workdir {
             cmd.current_dir(dir);
         }
+
         cmd.stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -224,6 +226,7 @@ fn build_host_wrap(command: &str, workdir: Option<&Path>) -> ToolResult<CommandW
         if let Some(dir) = workdir {
             cmd.current_dir(dir);
         }
+
         cmd.stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -421,6 +424,7 @@ mod tests {
         let large_file = temp_dir.path().join("large.txt");
         {
             let mut file = std::fs::File::create(&large_file).unwrap();
+
             // Write 100KB of 'x' characters (single line to avoid newline issues)
             let content = "x".repeat(102400);
             file.write_all(content.as_bytes()).unwrap();
@@ -450,6 +454,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(result.exit_code, Some(0));
+
         // Verify we got all the output (102400 bytes written)
         assert_eq!(result.stdout.len(), 102400);
     }

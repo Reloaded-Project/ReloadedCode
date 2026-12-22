@@ -1,13 +1,5 @@
 exclude:
   - paths:
-      - src/reloaded-code-agents/src/lib.rs
-      - src/reloaded-code-bubblewrap/src/lib.rs
-      - src/reloaded-code-core/src/lib.rs
-      - src/reloaded-code-models-dev/src/lib.rs
-      - src/reloaded-code-serdesai/src/lib.rs
-    rules:
-      - DOC009 # These crates include their README via #![doc = include_str!(...)].
-  - paths:
       - src/reloaded-code-bubblewrap/src/profile/builder.rs
       - src/reloaded-code-bubblewrap/src/profile/types.rs
     rules:
@@ -17,9 +9,9 @@ exclude:
       - src/reloaded-code-serdesai/src/agent_runtime/provider_bridge/tests.rs
     rules:
       - MOD001 # Keep provider builders together and their tests in one file.
-  - paths: [src/*/Cargo.toml]
+  - paths: [Cargo.toml, src/*/Cargo.toml]
     rules:
-      - TEXT002 # Keep feature and dependency notes on one line in crate manifests.
+      - TEXT002 # Keep Cargo manifest comments on one line.
 
 exclude_files:
   - src/reloaded-code-agents/benches/fixtures/* # Input files used by tests and benchmarks.

@@ -124,6 +124,7 @@ fn model_modalities(raw: Option<&ApiModelModalities>) -> Modality {
     for label in &raw.input {
         modalities |= input_modality_flag(label.as_str());
     }
+
     for label in &raw.output {
         modalities |= output_modality_flag(label.as_str());
     }

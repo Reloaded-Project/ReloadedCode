@@ -118,10 +118,12 @@ impl Fixed4 {
         if value < 0.0 {
             return None;
         }
+
         let encoded = (value * f32::from(Self::SCALE)).round() as u16;
         if encoded > Self::MAX_ENCODED {
             return None;
         }
+
         Some(Self(encoded))
     }
 }

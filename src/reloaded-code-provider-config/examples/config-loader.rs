@@ -49,6 +49,7 @@ fn main() -> Result<(), Box<dyn core::error::Error>> {
             ps.provider_key, ps.provider.api_type
         );
     }
+
     for ms in &models {
         println!(
             "  model: {} (max_input={}, max_output={})",

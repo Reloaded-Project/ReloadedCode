@@ -273,6 +273,7 @@ where
             MIN_LIMIT
         )));
     }
+
     Ok(value)
 }
 
@@ -287,6 +288,7 @@ where
             "max_timeout_ms must be at least 1",
         ));
     }
+
     Ok(value)
 }
 
@@ -301,6 +303,7 @@ where
             MIN_TIMEOUT_MS
         )));
     }
+
     Ok(value)
 }
 
@@ -325,6 +328,7 @@ where
             MIN_LINE_LENGTH
         )));
     }
+
     Ok(value)
 }
 
@@ -361,6 +365,7 @@ fn validate_timeout_pair(tool: &str, timeout_ms: u32, max_timeout_ms: u32) -> Re
             "{tool}.max_timeout_ms ({max_timeout_ms}) must be >= {tool}.timeout_ms ({timeout_ms})"
         ));
     }
+
     Ok(())
 }
 

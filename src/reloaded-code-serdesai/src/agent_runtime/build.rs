@@ -298,6 +298,7 @@ where
                     Some(handle) if !prepared.callable_target_summaries.is_empty() => handle,
                     _ => continue,
                 };
+
                 let tool = TaskTool::new(
                     agent_name,
                     prepared.callable_target_summaries,

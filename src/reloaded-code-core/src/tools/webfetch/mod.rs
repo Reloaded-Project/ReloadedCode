@@ -286,6 +286,7 @@ impl WebFetchSettings {
                 format!("max_response_size must be >= {}", MIN_LIMIT),
             ));
         }
+
         self.max_response_size = max_response_size;
         Ok(self)
     }
@@ -386,6 +387,7 @@ fn check_size(len: usize, url: &str, max_size: usize) -> ToolResult<()> {
             len, max_size, url
         )));
     }
+
     Ok(())
 }
 
@@ -396,12 +398,14 @@ fn ensure_timeouts(default_timeout_ms: u32, max_timeout_ms: u32) -> ToolResult<(
             format!("default_timeout_ms must be >= {}", MIN_TIMEOUT_MS),
         ));
     }
+
     if max_timeout_ms < MIN_TIMEOUT_MS {
         return Err(ToolError::validation_for(
             "max_timeout_ms",
             format!("max_timeout_ms must be >= {}", MIN_TIMEOUT_MS),
         ));
     }
+
     if default_timeout_ms > max_timeout_ms {
         return Err(ToolError::validation_for(
             "default_timeout_ms",
@@ -410,6 +414,7 @@ fn ensure_timeouts(default_timeout_ms: u32, max_timeout_ms: u32) -> ToolResult<(
             ),
         ));
     }
+
     Ok(())
 }
 

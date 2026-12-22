@@ -77,11 +77,13 @@ fn build_catalog(agent_count: usize, permission: IndexMap<String, PermissionRule
             1 => format!("worker-{idx:03}"),
             _ => format!("misc-{idx:03}"),
         };
+
         let mode = if idx % 11 == 0 {
             AgentMode::Primary
         } else {
             AgentMode::Subagent
         };
+
         agents.push(build_agent(&name, mode, IndexMap::new()));
     }
 

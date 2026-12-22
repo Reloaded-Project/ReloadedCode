@@ -431,20 +431,24 @@ fn build_static_args(builder: &Builder) -> Arc<[OsString]> {
     if matches!(builder.network_policy, NetworkPolicy::Disabled) {
         args.push(OsString::from("--unshare-net"));
     }
+
     if builder.clear_env {
         args.push(OsString::from("--clearenv"));
     }
+
     push_env_args(&mut args, builder.default_env.as_ref());
     push_env_args(&mut args, builder.extra_env.as_ref());
 
     if builder.read_only_host_rootfs {
         push_bind(&mut args, "--ro-bind", Path::new("/"), Path::new("/"));
     }
+
     push_tmpfs_mounts(&mut args, builder.tmpfs_overlays.as_ref());
     push_file_overlay_mounts(&mut args, builder.file_overlays.as_ref());
     if !builder.read_only_host_rootfs {
         push_same_path_binds(&mut args, "--ro-bind", builder.read_only_mounts.as_ref());
     }
+
     push_symlinks(&mut args, builder.compat_symlinks.as_ref());
     args.extend([
         OsString::from("--dev"),
@@ -467,6 +471,7 @@ fn build_static_args(builder: &Builder) -> Arc<[OsString]> {
             builder.cache_root.as_ref(),
         );
     }
+
     push_bind(
         &mut args,
         "--bind",
@@ -486,6 +491,7 @@ fn arg_capacity_for(builder: &Builder) -> usize {
     } else {
         builder.read_only_mounts.len() * 3
     };
+
     let mount_slots = ro_slots
         + builder.read_write_mounts.len() * 3
         + builder.credential_file_mounts.len() * 3
@@ -497,6 +503,7 @@ fn arg_capacity_for(builder: &Builder) -> usize {
         TmpBacking::Tmpfs => 2,
         TmpBacking::BindHost(_) => 3,
     };
+
     let fixed_slots = 12
         + usize::from(builder.clear_env)
         + usize::from(matches!(builder.network_policy, NetworkPolicy::Disabled));

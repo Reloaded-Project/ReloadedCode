@@ -47,6 +47,7 @@ impl RunEventHook for SuppressOutputReady {
             println!("[SuppressOutputReady] dropping output-ready");
             return Ok(None);
         }
+
         Ok(Some(event))
     }
 }
@@ -97,5 +98,6 @@ async fn main() -> Result<(), Box<dyn core::error::Error>> {
             _ => {}
         }
     }
+
     Ok(())
 }

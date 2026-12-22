@@ -87,6 +87,7 @@ mod tests {
         for (label, expected) in PAIRS {
             assert_eq!(Modality::from_label(label), Some(*expected));
         }
+
         assert_eq!(Modality::from_label("smell"), None);
     }
 }

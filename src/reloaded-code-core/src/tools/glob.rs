@@ -100,6 +100,7 @@ impl GlobSettings {
                 format!("limit must be >= {}", MIN_LIMIT),
             ));
         }
+
         self.limit = limit;
         Ok(self)
     }
@@ -237,6 +238,7 @@ pub fn glob_files<R: PathResolver>(
     let newest_first = |a: &(PathBuf, SystemTime), b: &(PathBuf, SystemTime)| {
         b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0))
     };
+
     if truncated {
         entries.select_nth_unstable_by(limit - 1, newest_first);
         entries.truncate(limit);
@@ -489,6 +491,7 @@ mod tests {
         for path in &result.files {
             assert!(!path.contains('\\'), "expected forward slashes: {path}");
         }
+
         assert!(result.files.iter().any(|f| f.contains('/')));
     }
 

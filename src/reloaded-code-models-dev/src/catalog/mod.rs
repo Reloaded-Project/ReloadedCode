@@ -160,6 +160,7 @@ mod tests {
             unsafe {
                 std::env::set_var(CACHE_PATH_ENV_VAR, value);
             }
+
             Self { previous }
         }
     }

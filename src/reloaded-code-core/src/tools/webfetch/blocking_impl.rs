@@ -132,6 +132,7 @@ mod tests {
                 let uri = server.uri();
                 setup(&server).await;
                 tx.send(uri).expect("Failed to send server URI");
+
                 // Wait for shutdown signal
                 shutdown_clone.notified().await;
             })

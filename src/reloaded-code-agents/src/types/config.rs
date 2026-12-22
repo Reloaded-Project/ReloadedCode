@@ -192,6 +192,7 @@ impl AgentConfig {
             Some(s) => s,
             None => default_name.into(),
         };
+
         Self {
             name,
             mode: raw.mode,
@@ -235,6 +236,7 @@ pub fn parse_model_parts(value: &str) -> Option<(&str, &str)> {
     if provider.is_empty() || model.is_empty() {
         return None;
     }
+
     Some((provider, model))
 }
 

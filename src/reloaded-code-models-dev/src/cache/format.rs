@@ -259,11 +259,13 @@ fn to_u32_limit(value: usize, msg: &'static str) -> CatalogResult<u32> {
 #[inline]
 fn encode_prelude(prelude: CachePreludeV1) -> [u8; CACHE_HEADER_LEN] {
     let mut bytes = [0_u8; CACHE_HEADER_LEN];
+
     // SAFETY: `bytes` has exactly the derived serialized size of `CachePreludeV1`.
     unsafe {
         let mut writer = LittleEndianWriter::new(bytes.as_mut_ptr());
         writer.write(&prelude);
     }
+
     bytes
 }
 

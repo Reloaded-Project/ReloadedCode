@@ -91,6 +91,7 @@ fn convert_block_scalars(input: &str) -> Option<String> {
     if first.line_start > 0 {
         out.push_str(&input[..first.line_start]);
     }
+
     out.push_str(first.key);
     out.push_str(": |-\n  ");
     out.push_str(first.value);
@@ -122,6 +123,7 @@ fn find_first_block_scalar(input: &str) -> Option<FirstBlockScalar<'_>> {
             if rest_start < input_len {
                 rest_start += 1;
             }
+
             return Some(FirstBlockScalar {
                 line_start: line_start_offset,
                 rest_start,
@@ -212,11 +214,13 @@ fn extract_if_needs_block_scalar(line: &str) -> Option<(&str, &str)> {
         if val_part.is_empty() || !has_colon {
             return None;
         }
+
         val_part
     } else {
         if !has_colon {
             return None;
         }
+
         value
     };
 
@@ -231,9 +235,11 @@ fn is_valid_key(key: &str) -> bool {
     let Some((&first, rest)) = bytes.split_first() else {
         return false;
     };
+
     if !(first.is_ascii_alphabetic() || first == b'_') {
         return false;
     }
+
     rest.iter()
         .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_' || *byte == b'-')
 }

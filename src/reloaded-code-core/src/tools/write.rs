@@ -80,6 +80,7 @@ pub async fn write_file<R: PathResolver>(
     fs::write(&path, request.content.as_bytes()).await?;
 
     let len = request.content.len();
+
     // Reserve 32 bytes for the message, 20 for the byte count, then the path.
     let mut out = String::with_capacity(32 + 20 + path.as_os_str().len());
     let _ = core::fmt::write(

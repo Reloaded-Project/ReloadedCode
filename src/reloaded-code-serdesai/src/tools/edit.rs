@@ -267,6 +267,7 @@ mod tests {
 
         let err = result.unwrap_err();
         assert!(matches!(err, ToolError::ValidationFailed { .. }));
+
         // Check the error contains the validation message
         match err {
             ToolError::ValidationFailed { errors, .. } => {

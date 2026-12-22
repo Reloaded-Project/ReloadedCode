@@ -153,6 +153,7 @@ impl BashOutput {
             if !content.is_empty() {
                 content.push('\n');
             }
+
             content.push_str("[stderr]\n");
             content.push_str(&self.stderr);
         }
@@ -162,6 +163,7 @@ impl BashOutput {
                 if !content.is_empty() {
                     content.push('\n');
                 }
+
                 // Use write! to avoid format! allocation
                 let _ = write!(content, "[exit code: {code}]");
             }
@@ -242,6 +244,7 @@ fn timeout_message_with_buffered_output(
         if stdout.is_empty() || !stdout.ends_with('\n') {
             message.push('\n');
         }
+
         message.push_str("[stderr]\n");
         message.push_str(&stderr);
     }
@@ -258,14 +261,17 @@ fn validate_workdir(workdir: Option<&Path>) -> ToolResult<()> {
                 dir.display()
             )));
         }
+
         if !dir.is_dir() {
             let msg = if dir.exists() {
                 format!("working directory is not a directory: {}", dir.display())
             } else {
                 format!("working directory does not exist: {}", dir.display())
             };
+
             return Err(ToolError::InvalidPath(msg));
         }
     }
+
     Ok(())
 }

@@ -127,11 +127,13 @@ mod tests {
     #[test]
     fn from_permission_config_wildcard_permission_key() -> TestResult {
         let mut config = IndexMap::new();
+
         // "*": allow - wildcard permission key matches any tool
         config.insert(
             "*".to_string(),
             PermissionRule::Action(PermissionAction::Allow),
         );
+
         // "bash": deny - specific tool denied (should override via
         // last-match-wins if ordered after)
         config.insert(
@@ -172,6 +174,7 @@ mod tests {
             PermissionRule::Action(PermissionAction::Allow),
         );
         let ruleset2 = Ruleset::from_permission_config(&config2)?;
+
         // Now "*" comes last and wins, so bash is allowed
         assert!(
             ruleset2.is_allowed("bash", "*"),

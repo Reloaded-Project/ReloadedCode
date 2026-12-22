@@ -123,6 +123,7 @@ pub(super) fn build_callers(
                     .get_or_insert_with(|| candidates.iter().copied().map(summary).collect()),
             )
         };
+
         let tools = collect_allowed_tools(tools, &permissions, !targets.is_empty());
         callers.insert(
             caller.name.to_string(),

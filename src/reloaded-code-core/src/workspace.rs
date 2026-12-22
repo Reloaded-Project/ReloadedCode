@@ -26,11 +26,13 @@ pub fn resolve_workspace_root() -> Result<PathBuf, std::io::Error> {
         if candidate.join(".git").exists() {
             return Ok(candidate.to_path_buf());
         }
+
         match candidate.parent() {
             Some(parent) => candidate = parent,
             None => break,
         }
     }
+
     Ok(cwd)
 }
 

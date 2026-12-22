@@ -51,6 +51,7 @@ pub fn shared_cache_path() -> CatalogResult<PathBuf> {
                 CACHE_PATH_ENV_VAR
             )));
         }
+
         return Ok(PathBuf::from(&os_str));
     }
 

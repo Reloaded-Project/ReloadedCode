@@ -54,6 +54,7 @@ pub(crate) fn normalize_path(path: &Path) -> Cow<'_, str> {
             path_str
         }
     }
+
     #[cfg(not(windows))]
     {
         path_str

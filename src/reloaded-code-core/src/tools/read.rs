@@ -460,6 +460,7 @@ fn ensure_max_line_length(max_line_length: usize) -> ToolResult<()> {
             format!("max_line_length must be >= {}", MIN_LINE_LENGTH),
         ));
     }
+
     Ok(())
 }
 
@@ -470,18 +471,21 @@ fn ensure_read_limits(default_limit: usize, max_limit: usize) -> ToolResult<()> 
             format!("default_limit must be >= {}", MIN_LIMIT),
         ));
     }
+
     if max_limit < MIN_LIMIT {
         return Err(ToolError::validation_for(
             "max_limit",
             format!("max_limit must be >= {}", MIN_LIMIT),
         ));
     }
+
     if default_limit > max_limit {
         return Err(ToolError::validation_for(
             "default_limit",
             format!("default_limit ({default_limit}) must be <= max_limit ({max_limit})"),
         ));
     }
+
     Ok(())
 }
 
@@ -571,6 +575,7 @@ mod tests {
         let result = read_temp_file(b"hello\nworld\n", 1, 2000, true)
             .await
             .unwrap();
+
         // With limit=2000, last_line=2000, width=4: "   1: hello\n   2: world"
         assert_eq!(result.content, "   1: hello\n   2: world");
     }

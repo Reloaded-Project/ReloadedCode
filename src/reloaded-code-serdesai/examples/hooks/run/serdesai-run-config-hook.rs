@@ -89,6 +89,7 @@ async fn main() -> Result<(), Box<dyn core::error::Error>> {
             streamed_prompt.push_str(&text);
         }
     }
+
     println!("run_stream() prompt:\n{streamed_prompt}");
     Ok(())
 }

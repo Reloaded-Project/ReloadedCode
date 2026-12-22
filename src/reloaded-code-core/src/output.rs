@@ -80,6 +80,7 @@ mod tests {
         } else {
             ToolOutput::new(content)
         };
+
         assert_eq!(output.content, content);
         assert_eq!(output.truncated, is_truncated);
     }
@@ -97,6 +98,7 @@ mod tests {
         } else {
             ToolOutput::new("content")
         };
+
         let json = serde_json::to_string(&output).unwrap();
         assert_eq!(json.contains("truncated"), truncated);
     }

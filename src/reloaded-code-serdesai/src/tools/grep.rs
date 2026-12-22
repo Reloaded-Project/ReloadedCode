@@ -330,6 +330,7 @@ mod tests {
     #[tokio::test]
     async fn truncates_long_lines_at_max_length() {
         let dir = TempDir::new().unwrap();
+
         // Create a line longer than MAX_LINE_LENGTH (2000 chars)
         let long_line = format!("prefix_{}_suffix", "x".repeat(2500));
         std::fs::write(dir.path().join("long.txt"), &long_line).unwrap();
@@ -348,9 +349,11 @@ mod tests {
 
         let text = result.as_text().unwrap();
         assert!(text.contains("Found 1 matches"));
+
         // The line should be truncated - it should contain prefix but not suffix
         assert!(text.contains("prefix_"));
         assert!(!text.contains("_suffix"));
+
         // Verify the match line doesn't exceed DEFAULT_MAX_LINE_LENGTH
         for line in text.lines() {
             if line.contains("prefix_") {
@@ -437,6 +440,7 @@ mod tests {
             .unwrap();
 
         let text = result.as_text().unwrap();
+
         // Should only see 1: alpha, not the other lines
         assert!(text.contains("1: alpha"));
         assert!(!text.contains("2: beta"));

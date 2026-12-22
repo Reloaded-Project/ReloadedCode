@@ -37,6 +37,7 @@ pub(crate) fn push_padded_usize(output: &mut String, n: usize, width: usize) {
             m /= 10;
         }
     }
+
     // `width >= digit_count(n)` by contract, so `20 - width <= pos`.
     // buf[20-width..pos] is already spaces; buf[pos..20] has digits.
     let start = 20 - width;
@@ -71,6 +72,7 @@ pub(crate) fn truncate_line_with_ellipsis(line: &str, max_chars: usize) -> (&str
         let Some((keep_byte, _)) = line.char_indices().nth(max_chars) else {
             return (line, false);
         };
+
         return (&line[..keep_byte], true);
     }
 

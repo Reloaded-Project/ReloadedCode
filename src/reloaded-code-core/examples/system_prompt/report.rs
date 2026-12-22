@@ -106,21 +106,26 @@ pub(super) fn collect_guideline_sections(prompt: &str) -> Vec<(String, usize)> {
             in_guidelines = true;
             continue;
         }
+
         if in_guidelines && trimmed.starts_with("# ") && !trimmed.starts_with("## ") {
             break;
         }
+
         if !in_guidelines {
             continue;
         }
+
         if let Some(name) = trimmed.strip_prefix("## ") {
             if let Some(previous) = current_name.take() {
                 sections.push((previous, current_len));
             }
+
             let name = name.strip_suffix(" Tool").unwrap_or(name).trim_matches('`');
             current_name = Some(name.to_string());
             current_len = line.len();
             continue;
         }
+
         if current_name.is_some() {
             current_len += line.len();
         }

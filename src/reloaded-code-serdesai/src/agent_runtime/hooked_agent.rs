@@ -258,6 +258,7 @@ impl HookedAgent {
             }
             None => self.inner.run_stream(prompt, deps).await?,
         };
+
         Ok(Box::pin(RunEventStream::new(
             inner,
             &self.hooks,
@@ -312,6 +313,7 @@ impl<'a> RunExecutor for SerdesRunExecutor<'a> {
             } else {
                 agent.run(prompt, deps).await
             };
+
             let response = match result {
                 Ok(response) => response,
                 Err(err) => {
@@ -322,6 +324,7 @@ impl<'a> RunExecutor for SerdesRunExecutor<'a> {
                     return Err(projection);
                 }
             };
+
             let usage = RunUsage {
                 prompt_tokens: response.usage.request_tokens,
                 completion_tokens: response.usage.response_tokens,
@@ -343,6 +346,7 @@ fn prepend_section_head(prompt: UserContent, head: Option<String>) -> UserConten
     let Some(head) = head else {
         return prompt;
     };
+
     let head_part = UserContentPart::text(format!("{head}{SECTION_SEPARATOR}"));
     match prompt {
         UserContent::Text(text) => UserContent::Parts(vec![head_part, UserContentPart::text(text)]),
@@ -396,6 +400,7 @@ fn run_config_head(config: &RunConfig) -> Option<String> {
     if section_count == 0 {
         return None;
     }
+
     // Capacity: every section's content plus the longest role prefix and
     // one blank-line separator per section; a slight overestimate is
     // harmless.
@@ -412,6 +417,7 @@ fn run_config_head(config: &RunConfig) -> Option<String> {
         head.push_str(system_prompt);
         first_section = false;
     }
+
     for message in &config.preamble_messages {
         // One blank line between every section pair, whatever the
         // section content, so empty sections keep their separator and
@@ -419,14 +425,17 @@ fn run_config_head(config: &RunConfig) -> Option<String> {
         if !first_section {
             head.push_str(SECTION_SEPARATOR);
         }
+
         first_section = false;
         let prefix = match message.role {
             PreambleRole::System => PREAMBLE_SYSTEM_PREFIX,
             PreambleRole::User => PREAMBLE_USER_PREFIX,
         };
+
         head.push_str(prefix);
         head.push_str(&message.content);
     }
+
     Some(head)
 }
 
@@ -454,12 +463,15 @@ fn run_options_with_overrides(
     if temperature.is_none() && top_p.is_none() {
         return None;
     }
+
     let mut settings = agent.model_settings().clone();
     if let Some(temperature) = temperature {
         settings.temperature = Some(f64::from(temperature));
     }
+
     if let Some(top_p) = top_p {
         settings.top_p = Some(f64::from(top_p));
     }
+
     Some(RunOptions::default().model_settings(settings))
 }

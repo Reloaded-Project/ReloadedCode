@@ -52,6 +52,7 @@ pub(crate) fn ensure_cache_root_subdirs(
             ))
         })?;
     }
+
     Ok(())
 }
 
@@ -116,6 +117,7 @@ pub(crate) fn validate_tmp_backing(tmp_backing: &TmpBacking) -> Result<(), Linux
                         .to_string(),
                 ));
             }
+
             Ok(())
         }
     }
@@ -145,6 +147,7 @@ pub(crate) fn validate_mount_paths(
     for mount in mounts {
         validate_existing_path(mount, label)?;
     }
+
     Ok(())
 }
 
@@ -153,6 +156,7 @@ pub(crate) fn validate_tmpfs_overlays(overlays: &[Box<Path>]) -> Result<(), Linu
     for overlay in overlays {
         validate_absolute_path(overlay, "tmpfs overlay path")?;
     }
+
     Ok(())
 }
 
@@ -165,6 +169,7 @@ pub(crate) fn validate_file_overlays(overlays: &[FileOverlay]) -> Result<(), Lin
         validate_existing_path(overlay.source(), "file overlay source")?;
         validate_absolute_path(overlay.dest(), "file overlay destination")?;
     }
+
     Ok(())
 }
 
@@ -182,8 +187,10 @@ pub(crate) fn validate_symlinks(symlinks: &[Symlink]) -> Result<(), LinuxBwrapEr
                 symlink.link_path().display()
             )));
         }
+
         validate_absolute_path(symlink.link_path(), "compat symlink path")?;
     }
+
     Ok(())
 }
 
@@ -203,18 +210,21 @@ pub(crate) fn validate_env_vars(vars: &[EnvVar], label: &str) -> Result<(), Linu
                 "{label} environment variable name must not be empty"
             )));
         }
+
         if var.name().contains('=') {
             return Err(LinuxBwrapError::InvalidPath(format!(
                 "{label} environment variable name must not contain '=': {}",
                 var.name()
             )));
         }
+
         if var.name().contains('\0') {
             return Err(LinuxBwrapError::InvalidPath(format!(
                 "{label} environment variable name must not contain NUL: {}",
                 var.name()
             )));
         }
+
         if var.value().contains('\0') {
             return Err(LinuxBwrapError::InvalidPath(format!(
                 "{label} environment variable value must not contain NUL: {}",
@@ -222,6 +232,7 @@ pub(crate) fn validate_env_vars(vars: &[EnvVar], label: &str) -> Result<(), Linu
             )));
         }
     }
+
     Ok(())
 }
 

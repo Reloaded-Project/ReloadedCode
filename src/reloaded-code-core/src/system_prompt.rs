@@ -549,6 +549,7 @@ mod tests {
 
         assert!(preamble.contains("# Environment"));
         assert!(preamble.contains("Working directory: /home/user/project"));
+
         // Environment should come before tools
         let env_pos = preamble.find("# Environment").unwrap();
         let tools_pos = preamble.find("# Tool Usage Guidelines").unwrap();
@@ -600,6 +601,7 @@ mod tests {
         assert!(preamble.contains("# Environment"));
         assert!(preamble.contains("Working directory: /home/user"));
         assert!(preamble.contains("Allowed directories:"));
+
         // Check that the temp dir path appears (canonicalized)
         assert!(preamble.contains(&dir.path().canonicalize().unwrap().display().to_string()));
     }
@@ -740,6 +742,7 @@ mod tests {
 
         assert!(preamble.contains("# Supplemental Context"));
         assert!(preamble.contains("## Git Workflow"));
+
         // Verify actual content from git_workflow.txt is included
         assert!(
             preamble.contains("Only create commits when requested"),
@@ -761,6 +764,7 @@ mod tests {
 
         assert!(preamble.contains("# Supplemental Context"));
         assert!(preamble.contains("## GitHub CLI"));
+
         // Verify actual content from github_cli.txt is included
         assert!(
             preamble.contains("gh pr create"),
@@ -793,6 +797,7 @@ mod tests {
 
         assert!(preamble.contains("## Git Workflow"));
         assert!(preamble.contains("## GitHub CLI"));
+
         // Verify order preserved
         let git_pos = preamble.find("## Git Workflow").unwrap();
         let github_pos = preamble.find("## GitHub CLI").unwrap();

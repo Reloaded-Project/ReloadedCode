@@ -241,6 +241,7 @@ fn create_large_tree() -> TestDir {
         fs::write(dir.join(format!("mod_{i}.rs")), content).unwrap();
         total_matches += content.lines().filter(|l| l.contains("fn ")).count();
     }
+
     TestDir {
         path: temp_dir.path().to_str().unwrap().to_owned(),
         temp_dir,
@@ -303,6 +304,7 @@ fn create_test_files(prefix: &str) -> TestDir {
         fs::write(temp_dir.path().join(name), content).unwrap();
         total_matches += content.lines().filter(|l| l.contains("fn ")).count();
     }
+
     TestDir {
         path: temp_dir.path().to_str().unwrap().to_owned(),
         temp_dir,

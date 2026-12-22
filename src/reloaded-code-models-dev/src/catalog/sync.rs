@@ -97,6 +97,7 @@ pub(crate) async fn load_catalog_from_url(
         Ok(response) => response,
         Err(error) => return fallback(cache, || CatalogError::Reqwest(error)),
     };
+
     match response.status() {
         StatusCode::OK => {
             let response_etag = response.headers().get(ETAG).cloned();
@@ -104,6 +105,7 @@ pub(crate) async fn load_catalog_from_url(
                 Ok(body) => body,
                 Err(error) => return fallback(cache, || CatalogError::Reqwest(error)),
             };
+
             let payload = cache_payload_from_api_json_bytes(body.as_ref())?;
             let payload_encoded = encode_cache_payload(&payload);
             let catalog = catalog_from_cache_payload(payload)?;

@@ -222,6 +222,7 @@ impl Ruleset {
             } else {
                 rule.permission_hash == permission_hash && &*rule.permission == permission
             };
+
             if !matches {
                 continue;
             }
@@ -282,6 +283,7 @@ impl Ruleset {
         for ruleset in &rulesets {
             result.merge(ruleset);
         }
+
         result
     }
 }
@@ -329,6 +331,7 @@ impl Rule {
             Ok(Cow::Owned(s)) => s.into_boxed_str(),
             Err(e) => return Err(e),
         };
+
         Ok(Self {
             permission_hash: hash_u64(&permission),
             pattern_hash: hash_u64(&pattern),
@@ -489,6 +492,7 @@ mod tests {
                 )
             }));
         }
+
         ruleset.evaluate(permission, subject)
     }
 

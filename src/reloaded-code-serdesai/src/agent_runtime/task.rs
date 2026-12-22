@@ -374,6 +374,7 @@ where
         .runtime()
         .task_settings()
         .allows_delegation(current_depth);
+
     // Resolve model, tools, and prompt from the runtime catalog.
     let prepared = prepare_build(
         context.runtime.as_ref(),
@@ -382,6 +383,7 @@ where
         context.credentials.as_ref(),
         with_summaries,
     )?;
+
     // Create an AgentBuilder with the model (override wins over catalog-resolved).
     #[cfg(any(test, feature = "mock"))]
     let model = context
@@ -391,13 +393,16 @@ where
     #[cfg(not(any(test, feature = "mock")))]
     let model = prepared.model().clone();
     let builder = AgentBuilder::<(), String>::from_arc(model);
+
     // Create a TaskHandle for delegation if Task tool is attached later.
     let task_handle = TaskHandle::new(context.clone(), current_depth);
+
     // Select the sandbox profile (None on non-Linux or without the feature).
     #[cfg(all(feature = "linux-bubblewrap", target_os = "linux"))]
     let sandbox_ref = context.bash_sandbox.as_ref();
     #[cfg(not(all(feature = "linux-bubblewrap", target_os = "linux")))]
     let sandbox_ref: Option<&Arc<Profile>> = None;
+
     // Attach standard tools and build the system prompt.
     let (builder, prompt_builder) = attach_standard_tools(
         builder,
@@ -654,6 +659,7 @@ mod tests {
                         if was_read {
                             return original.call(ctx, req).await;
                         }
+
                         // Skipping `original` blocks the call: the real
                         // `write` sits behind it and is never reached.
                         Ok(ToolOutput::new(format!(

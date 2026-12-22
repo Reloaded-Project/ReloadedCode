@@ -178,6 +178,7 @@ fn resolve_absolute(
         if allowed_paths.iter().any(|base| canonical.starts_with(base)) {
             return Ok(canonical);
         }
+
         return not_allowed(path);
     }
 
@@ -186,6 +187,7 @@ fn resolve_absolute(
         if allowed_paths.iter().any(|base| resolved.starts_with(base)) {
             return Ok(resolved);
         }
+
         return not_allowed(path);
     }
 
@@ -194,6 +196,7 @@ fn resolve_absolute(
         if allowed_paths.iter().any(|base| resolved.starts_with(base)) {
             return Ok(resolved);
         }
+
         return not_allowed(path);
     }
 
@@ -221,6 +224,7 @@ fn resolve_relative(
             if canonical.starts_with(base) {
                 return Ok(canonical);
             }
+
             // Path escaped allowed directory - try next base.
             continue;
         }
@@ -230,6 +234,7 @@ fn resolve_relative(
             if resolved.starts_with(base) {
                 return Ok(resolved);
             }
+
             continue;
         }
 

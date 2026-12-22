@@ -367,6 +367,7 @@ fn resolve_case(case: &Case) -> ResolvedSerdesModel {
             credentials.set_override(*name, *value);
         }
     }
+
     let resolved = resolve_model(&catalog, &defaults, &agent).expect("model should resolve");
     build_serdes_model(&catalog, &resolved, &credentials).expect("model should build")
 }

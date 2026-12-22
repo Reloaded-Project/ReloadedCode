@@ -264,6 +264,7 @@ pub fn two_tools_then_text(
                 } else {
                     format!("{final_text}\n\n{tool_results}")
                 };
+
                 ModelResponse::text(text)
             }
         }

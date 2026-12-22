@@ -167,14 +167,17 @@ fn inherited_path(preset: Preset) -> String {
         if !path_entry_allowed(preset, &entry) {
             continue;
         }
+
         let value = entry.to_string_lossy();
         if value.is_empty() {
             continue;
         }
+
         let value = value.into_owned();
         if !seen.insert(value.clone()) {
             continue;
         }
+
         entries.push(value);
     }
 
@@ -220,6 +223,7 @@ fn public_bot_compat_symlinks() -> Arc<[Symlink]> {
             symlinks.push(Symlink::new(target, Path::new(link_path)));
         }
     }
+
     symlinks.into()
 }
 
@@ -235,6 +239,7 @@ fn public_bot_read_only_mounts() -> Arc<[Box<Path>]> {
             mounts.push(path.into_boxed_path());
         }
     }
+
     mounts.into()
 }
 

@@ -270,6 +270,7 @@ fn detect_availability() -> Result<Availability, CreateSandboxError> {
                 .to_string(),
         ));
     }
+
     Ok(availability)
 }
 

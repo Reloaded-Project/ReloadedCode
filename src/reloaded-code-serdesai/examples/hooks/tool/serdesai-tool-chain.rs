@@ -78,6 +78,7 @@ impl ToolHook for HardeningHook {
             if let Some(args) = hardened.args.as_object_mut() {
                 args.insert("timeout_ms".into(), json!(HARDENED_TIMEOUT_MS));
             }
+
             println!("[HardeningHook] original args={}", req.args);
             println!("[HardeningHook] hardened args={}", hardened.args);
             original.call(ctx, hardened).await
@@ -112,6 +113,7 @@ async fn main() -> Result<(), Box<dyn core::error::Error>> {
     println!("Built agent with {} tools.", agent.tools().len());
 
     let response = agent.run("Run the demo command.", ()).await?;
+
     // Only a real bash execution can echo this into the transcript, so the
     // assert fails the run if the hardened call never reached the tool.
     assert!(

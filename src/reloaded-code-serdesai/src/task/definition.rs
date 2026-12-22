@@ -67,6 +67,7 @@ pub(crate) fn render_task_targets(targets: &[TaskTargetSummary]) -> String {
         rendered.push_str(target.description.as_ref());
         rendered.push('\n');
     }
+
     rendered
 }
 

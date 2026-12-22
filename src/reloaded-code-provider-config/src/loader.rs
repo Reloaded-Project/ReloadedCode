@@ -78,6 +78,7 @@ impl LoadedProviderConfig {
                 max,
             });
         }
+
         let mut provider_sources = Vec::with_capacity(self.providers.len());
         let mut model_sources = Vec::new();
 
@@ -104,9 +105,11 @@ impl LoadedProviderConfig {
                             modalities |= m;
                         }
                     }
+
                     if modalities.is_empty() {
                         modalities = Modality::TEXT;
                     }
+
                     let model_info = ModelInfo {
                         modalities,
                         max_input: model_config.max_input,
@@ -238,6 +241,7 @@ impl ProviderConfigLoader {
                     value: api_type.to_string(),
                 });
             }
+
             // api_url is required for non-Ollama providers.
             if config.api_url.is_none() && provider_type != ProviderType::Ollama {
                 return Err(ProviderConfigError::MissingField {
@@ -245,6 +249,7 @@ impl ProviderConfigLoader {
                     field: "api_url",
                 });
             }
+
             // models is required and must not be empty.
             let models =
                 config
@@ -260,6 +265,7 @@ impl ProviderConfigLoader {
                     field: "models (must have at least one model)",
                 });
             }
+
             for (model_key, model) in models {
                 // Validate modalities - check each string individually.
                 for mod_str in &model.modalities {
@@ -370,6 +376,7 @@ mod tests {
             config.api_url.as_deref(),
             Some("https://new.example.com/v1")
         );
+
         // Only m2 exists - no deep merge.
         let models = config.models.as_ref().expect("models");
         assert!(!models.contains_key("m1"));
@@ -493,8 +500,10 @@ mod tests {
         let (providers, models) = loaded.to_catalog_sources().expect("catalog sources");
         assert_eq!(providers.len(), 2);
         assert_eq!(models.len(), 3);
+
         // All models under "alpha" should have provider_idx 0.
         assert_eq!(models[0].provider_idx, ProviderIdx::new(0));
+
         // Models under "beta" should have provider_idx 1.
         assert_eq!(models[1].provider_idx, ProviderIdx::new(1));
         assert_eq!(models[2].provider_idx, ProviderIdx::new(1));

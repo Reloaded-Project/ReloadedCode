@@ -86,8 +86,10 @@ impl AllowedGlobResolver {
     /// - The path cannot be canonicalized.
     pub fn new(workspace_root: impl AsRef<Path>) -> ToolResult<Self> {
         let path = workspace_root.as_ref();
+
         // Expand shell patterns like ~/, $HOME/, etc.
         let expanded = expand_shell(&path.to_string_lossy())?;
+
         // Verify the path points to an existing directory.
         if !expanded.is_dir() {
             return Err(ToolError::InvalidPath(format!(
@@ -95,6 +97,7 @@ impl AllowedGlobResolver {
                 path.display()
             )));
         }
+
         // Canonicalize to resolve symlinks and normalize the path.
         let canonicalized = soft_canonicalize(&expanded).map_err(|e| {
             ToolError::InvalidPath(format!(
@@ -170,6 +173,7 @@ impl PathResolver for AllowedGlobResolver {
         if !path.starts_with(&self.workspace_root) {
             return false;
         }
+
         if let Some(policy) = &self.policy {
             let normalized = normalize_path(path);
             policy.is_allowed(normalized.as_ref())
@@ -338,6 +342,7 @@ mod tests {
         } else {
             PathBuf::from("/nonexistent/path")
         };
+
         let resolver = AllowedGlobResolver::from_canonical(&fake_abs);
         assert_eq!(resolver.workspace_root(), fake_abs);
     }

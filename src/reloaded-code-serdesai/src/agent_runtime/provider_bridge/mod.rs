@@ -223,16 +223,19 @@ fn build_openai_chat(
             // No credential env vars - allow keyless endpoint (e.g., local Ollama).
             String::new()
         };
+
         let mut model = serdes_ai_models::OpenAIChatModel::new(model_name, api_key);
         if let Some(api_url) = api_url {
             model = model.with_base_url(api_url);
         }
+
         Ok(ResolvedSerdesModel::new(
             OPENAI_COMPATIBLE_PROVIDER,
             model_name,
             model,
         ))
     }
+
     #[cfg(not(feature = "openai"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -261,12 +264,14 @@ fn build_openai_responses(
         if let Some(api_url) = api_url {
             model = model.with_base_url(api_url);
         }
+
         Ok(ResolvedSerdesModel::new(
             OPENAI_COMPATIBLE_PROVIDER,
             model_name,
             model,
         ))
     }
+
     #[cfg(not(feature = "openai"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -299,8 +304,10 @@ fn build_anthropic(
         if let Some(api_url) = api_url {
             model = model.with_base_url(api_url);
         }
+
         Ok(ResolvedSerdesModel::new("anthropic", model_name, model))
     }
+
     #[cfg(not(feature = "anthropic"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -333,8 +340,10 @@ fn build_google(
         if let Some(api_url) = api_url {
             model = model.with_base_url(api_url);
         }
+
         Ok(ResolvedSerdesModel::new("google", model_name, model))
     }
+
     #[cfg(not(any(feature = "google", feature = "gemini")))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -373,6 +382,7 @@ fn build_groq(
             serdes_ai_models::GroqModel::new(model_name, api_key),
         ))
     }
+
     #[cfg(not(feature = "groq"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -405,8 +415,10 @@ fn build_mistral(
         if let Some(api_url) = api_url {
             model = model.with_base_url(api_url);
         }
+
         Ok(ResolvedSerdesModel::new("mistral", model_name, model))
     }
+
     #[cfg(not(feature = "mistral"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -432,8 +444,10 @@ fn build_ollama(
         if let Some(api_url) = api_url {
             model = model.with_base_url(api_url);
         }
+
         Ok(ResolvedSerdesModel::new("ollama", model_name, model))
     }
+
     #[cfg(not(feature = "ollama"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars, credentials);
@@ -491,6 +505,7 @@ fn build_bedrock(
 
         Ok(ResolvedSerdesModel::new("bedrock", model_name, model))
     }
+
     #[cfg(not(feature = "bedrock"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars, credentials);
@@ -527,6 +542,7 @@ fn build_azure(
             ),
         ))
     }
+
     #[cfg(not(feature = "azure"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -562,6 +578,7 @@ fn build_openrouter(
             serdes_ai_models::OpenRouterModel::new(model_name, api_key),
         ))
     }
+
     #[cfg(not(feature = "openrouter"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -594,8 +611,10 @@ fn build_huggingface(
         if let Some(api_url) = api_url {
             model = model.with_endpoint(api_url);
         }
+
         Ok(ResolvedSerdesModel::new("huggingface", model_name, model))
     }
+
     #[cfg(not(feature = "huggingface"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -631,6 +650,7 @@ fn build_cohere(
             serdes_ai_models::CohereModel::new(model_name, api_key),
         ))
     }
+
     #[cfg(not(feature = "cohere"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -662,13 +682,16 @@ fn build_chatgpt_oauth(
                 ..serdes_ai_models::chatgpt_oauth::ChatGptConfig::default()
             });
         }
+
         if let Some(account_id) =
             first_matching_env_value(credentials, env_vars, is_chatgpt_oauth_account_id_env_var)
         {
             model = model.with_account_id(account_id);
         }
+
         Ok(ResolvedSerdesModel::new("chatgpt-oauth", model_name, model))
     }
+
     #[cfg(not(feature = "chatgpt-oauth"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -704,12 +727,14 @@ fn build_claude_code_oauth(
                 ..serdes_ai_models::claude_code_oauth::ClaudeCodeConfig::default()
             });
         }
+
         Ok(ResolvedSerdesModel::new(
             "claude-code-oauth",
             model_name,
             model,
         ))
     }
+
     #[cfg(not(feature = "claude-code-oauth"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -748,8 +773,10 @@ fn build_antigravity(
                 ..serdes_ai_models::antigravity::AntigravityConfig::default()
             });
         }
+
         Ok(ResolvedSerdesModel::new("antigravity", model_name, model))
     }
+
     #[cfg(not(feature = "antigravity"))]
     {
         let _ = (provider_key, model_name, api_url, env_vars);
@@ -820,6 +847,7 @@ fn validate_fixed_endpoint(
             "provider `{provider_key}` mapped to serdes `{provider_name}` uses catalog api url `{api_url}`, but the SerdesAI `{provider_name}` model does not support overriding its built-in endpoint `{expected_url}`"
         )));
     }
+
     Ok(())
 }
 
@@ -893,6 +921,7 @@ where
         if !predicate(env_var) {
             return None;
         }
+
         credentials.resolve(env_var)
     })
 }
@@ -1002,10 +1031,13 @@ where
         if !names.is_empty() {
             names.push_str(", ");
         }
+
         names.push_str(env_var);
     }
+
     if names.is_empty() {
         names.push_str("<none listed in catalog>");
     }
+
     names
 }

@@ -32,6 +32,7 @@ impl Dataset {
                 provider_model.model,
             ));
         }
+
         sources
     }
 }
@@ -95,6 +96,7 @@ fn make_dataset(provider_count: usize, model_count: usize, with_env_vars: bool) 
         } else {
             None
         };
+
         let top_p = if cfg.is_multiple_of(3) {
             Some(0.9)
         } else {

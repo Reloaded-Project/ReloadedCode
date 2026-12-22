@@ -140,6 +140,7 @@ fn bench_read_file(c: &mut Criterion) {
         } else {
             settings_ln.clone()
         };
+
         let settings_for_case_no_ln = if case.name == "offset_read" {
             settings_offset_no_ln.clone()
         } else {

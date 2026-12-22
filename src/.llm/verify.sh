@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Post-change verification script
-# All steps must pass without warnings
-# Keep in sync with verify.ps1
-# Script is relative to git repo root; search if not found
+# All checks must pass without warnings.
+# Keep in sync with verify.ps1.
+#
+# Paths are relative to the Git root. Find it if needed.
 #
 # Note: reloaded-code-serdesai is async-only.
 # Blocking mode is validated for core and models-dev.

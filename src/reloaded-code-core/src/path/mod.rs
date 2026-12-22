@@ -95,6 +95,7 @@ pub(crate) fn path_analysis(path: &Path) -> PathAnalysis {
                 if depth == 0 {
                     return PathAnalysis { escapes: true };
                 }
+
                 depth -= 1;
             }
             Component::RootDir | Component::Prefix(_) => {
@@ -132,6 +133,7 @@ pub(crate) fn resolve_new_file_fast(candidate: &Path) -> Option<PathBuf> {
         if parent.is_dir() {
             return parent.canonicalize().ok().map(|p| p.join(filename));
         }
+
         None
     }
 
@@ -140,6 +142,7 @@ pub(crate) fn resolve_new_file_fast(candidate: &Path) -> Option<PathBuf> {
         if parent.is_dir() {
             return soft_canonicalize::soft_canonicalize(candidate).ok();
         }
+
         None
     }
 }

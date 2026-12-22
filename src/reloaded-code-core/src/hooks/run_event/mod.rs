@@ -330,6 +330,7 @@ mod tests {
             messages: complete_transcript(),
         };
         let json = serde_json::to_string(&event).unwrap();
+
         // Pin the wire shape: variants are externally tagged, so the
         // variant name is the JSON object key consumers see.
         assert!(json.starts_with("{\"RunComplete\":"));

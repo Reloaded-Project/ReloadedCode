@@ -192,6 +192,7 @@ pub fn write_todos(state: &TodoState, request: TodoWriteRequest) -> ToolResult<S
                 "todo id cannot be empty",
             ));
         }
+
         if todo.content.trim().is_empty() {
             return Err(ToolError::validation_for(
                 "todos",

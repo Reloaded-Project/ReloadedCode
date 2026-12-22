@@ -8,8 +8,7 @@ use crate::util::{
 };
 use globset::Glob;
 use grep_regex::RegexMatcher;
-use grep_searcher::sinks::UTF8;
-use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder};
+use grep_searcher::{sinks::UTF8, BinaryDetection, Searcher, SearcherBuilder};
 use ignore::WalkBuilder;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -128,6 +127,7 @@ impl GrepFormattingSettings {
                 format!("max_line_length must be >= {}", MIN_LINE_LENGTH),
             ));
         }
+
         self.max_line_length = max_line_length;
         Ok(self)
     }
@@ -179,6 +179,7 @@ impl GrepOutput {
         } else {
             0
         };
+
         let estimated_capacity = self.match_count * ESTIMATED_CHARS_PER_MATCH;
         let mut output = String::with_capacity(estimated_capacity);
 
@@ -281,6 +282,7 @@ impl GrepSettings {
                 format!("max_limit must be >= {}", MIN_LIMIT),
             ));
         }
+
         self.max_limit = max_limit;
         Ok(self)
     }
@@ -401,6 +403,7 @@ pub fn grep_search<R: PathResolver>(
                 Some(name) => name,
                 None => continue,
             };
+
             if !matcher.is_match(file_name) {
                 continue;
             }
@@ -585,6 +588,7 @@ mod tests {
         for (name, content) in files {
             std::fs::write(temp.path().join(name), content).unwrap();
         }
+
         let resolver = AbsolutePathResolver;
 
         let result = grep_search(
@@ -867,6 +871,7 @@ mod tests {
     #[test]
     fn grep_request_caps_limit_when_request_limit_exceeds_max() {
         let temp = tempdir().unwrap();
+
         // Create file with 5 matching lines
         std::fs::write(
             temp.path().join("test.txt"),

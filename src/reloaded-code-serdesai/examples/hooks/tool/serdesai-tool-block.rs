@@ -88,10 +88,12 @@ impl ToolHook for ReadBeforeWrite {
                     if was_read {
                         return original.call(ctx, req).await;
                     }
+
                     println!(
                         "[ReadBeforeWrite] denying write to never-read file: {}",
                         path.display()
                     );
+
                     // Skipping `original` is what blocks the call: the real
                     // `write` sits behind it and is never reached.
                     println!("[ReadBeforeWrite] the real write was not executed");
