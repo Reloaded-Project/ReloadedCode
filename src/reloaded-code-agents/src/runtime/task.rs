@@ -104,25 +104,11 @@ pub(super) fn build_callers(
 ) -> Result<AHashMap<String, Caller>, ExpandError> {
     let mut callers = AHashMap::with_capacity(catalog.iter().size_hint().0);
     let candidates = sorted_targets(catalog, |_| true);
-    let mut default_targets = None;
+    let mut all_targets = None;
 
     for caller in catalog.iter() {
         let permissions = Arc::new(Ruleset::from_permission_config(&caller.permission)?);
-        let targets: Arc<[TaskTargetSummary]> = if caller.permission.contains_key(task_meta::NAME) {
-            candidates
-                .iter()
-                .copied()
-                .filter(|agent| permissions.is_allowed(task_meta::NAME, &agent.name))
-                .map(summary)
-                .collect()
-        } else {
-            // Callers without Task rules all see the same list, including
-            // themselves if eligible.
-            Arc::clone(
-                default_targets
-                    .get_or_insert_with(|| candidates.iter().copied().map(summary).collect()),
-            )
-        };
+        let targets = target_summaries(caller, &permissions, &candidates, &mut all_targets);
 
         let tools = collect_allowed_tools(tools, &permissions, !targets.is_empty());
         callers.insert(
@@ -136,13 +122,6 @@ pub(super) fn build_callers(
     }
 
     Ok(callers)
-}
-
-fn summary(target: &AgentConfig) -> TaskTargetSummary {
-    TaskTargetSummary {
-        name: target.name.clone(),
-        description: target.description.clone(),
-    }
 }
 
 fn sorted_targets(
@@ -159,6 +138,36 @@ fn sorted_targets(
     // the result feeds into LLM prompts and cached summaries that must be stable.
     agents.sort_unstable_by(|left, right| left.name.as_ref().cmp(right.name.as_ref()));
     agents
+}
+
+// Agents that can call every target share one list.
+// Check all rules first: a later wildcard can override `task: allow`.
+fn target_summaries(
+    caller: &AgentConfig,
+    permissions: &Ruleset,
+    candidates: &[&AgentConfig],
+    all_targets: &mut Option<Arc<[TaskTargetSummary]>>,
+) -> Arc<[TaskTargetSummary]> {
+    if caller.permission.contains_key(task_meta::NAME) {
+        // Only build a separate list if a rule excludes a target.
+        let allowed = |agent: &&AgentConfig| permissions.is_allowed(task_meta::NAME, &agent.name);
+        if let Some(index) = candidates.iter().position(|agent| !allowed(agent)) {
+            let before = candidates[..index].iter().copied();
+            let after = candidates[index + 1..].iter().copied().filter(allowed);
+            return before.chain(after).map(summary).collect();
+        }
+    }
+
+    // Callers without Task rules all see the same list, including
+    // themselves if eligible.
+    Arc::clone(all_targets.get_or_insert_with(|| candidates.iter().copied().map(summary).collect()))
+}
+
+fn summary(target: &AgentConfig) -> TaskTargetSummary {
+    TaskTargetSummary {
+        name: target.name.clone(),
+        description: target.description.clone(),
+    }
 }
 
 fn collect_allowed_tools(
@@ -469,6 +478,37 @@ mod tests {
 
         let summaries = summarize_callable_targets(&catalog, "caller")?;
         assert!(summaries.is_empty());
+        Ok(())
+    }
+
+    // ── Cached target lists ───────────────────────────────────────────────────
+
+    #[test]
+    fn targets_should_share_full_lists_without_bypassing_later_rules() -> TestResult {
+        // Arrange
+        let mut restricted = allow_tools(&[task_meta::NAME]);
+        restricted.insert(
+            "*".into(),
+            crate::PermissionRule::Action(PermissionAction::Deny),
+        );
+        let catalog = AgentCatalog::from_entries([
+            agent("a", AgentMode::All, "Default", IndexMap::new()),
+            agent(
+                "b",
+                AgentMode::All,
+                "Allow",
+                allow_tools(&[task_meta::NAME]),
+            ),
+            agent("c", AgentMode::All, "Restricted", restricted),
+        ]);
+
+        // Act
+        let callers = build_callers(&catalog, &[])?;
+
+        // Assert
+        assert_eq!(callers["a"].targets.len(), 3);
+        assert!(Arc::ptr_eq(&callers["a"].targets, &callers["b"].targets));
+        assert!(callers["c"].targets.is_empty());
         Ok(())
     }
 

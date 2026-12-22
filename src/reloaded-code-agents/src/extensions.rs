@@ -57,7 +57,14 @@ impl RulesetExt for Ruleset {
     fn from_permission_config(
         config: &IndexMap<String, PermissionRule>,
     ) -> Result<Ruleset, ExpandError> {
-        let mut ruleset = Ruleset::with_capacity(config.len() * 2);
+        let rule_count = config
+            .values()
+            .map(|rule| match rule {
+                PermissionRule::Action(_) => 1,
+                PermissionRule::Pattern(patterns) => patterns.len(),
+            })
+            .sum();
+        let mut ruleset = Ruleset::with_capacity(rule_count);
 
         for (key, rule) in config {
             match rule {
