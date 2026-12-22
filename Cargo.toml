@@ -1,12 +1,12 @@
 [workspace]
 resolver = "2"
 members = [
-    "src/reloaded-code-core",
-    "src/reloaded-code-runtime",
-    "src/reloaded-code-agents",
-    "src/reloaded-code-models-dev",
-    "src/reloaded-code-bubblewrap",
-    "src/reloaded-code-provider-config",
+    "src/sewer-code-core",
+    "src/sewer-code-runtime",
+    "src/sewer-code-agents",
+    "src/sewer-code-models-dev",
+    "src/sewer-code-bubblewrap",
+    "src/sewer-code-provider-config",
 ]
 
 [workspace.lints.clippy]
@@ -70,10 +70,10 @@ endian-writer = "2.2.0"
 endian-writer-derive = "0.2.0"
 
 # Internal crates
-reloaded-code-core = { version = "0.3.0", path = "src/reloaded-code-core", default-features = false }
-reloaded-code-bubblewrap = { version = "0.1.0", path = "src/reloaded-code-bubblewrap" }
-reloaded-code-agents = { version = "0.1.0", path = "src/reloaded-code-agents" }
-reloaded-code-models-dev = { version = "0.1.0", path = "src/reloaded-code-models-dev" }
+sewer-code-core = { version = "0.3.0", path = "src/sewer-code-core", default-features = false }
+sewer-code-bubblewrap = { version = "0.1.0", path = "src/sewer-code-bubblewrap" }
+sewer-code-agents = { version = "0.1.0", path = "src/sewer-code-agents" }
+sewer-code-models-dev = { version = "0.1.0", path = "src/sewer-code-models-dev" }
 
 # Dev dependencies
 criterion = "0.8"

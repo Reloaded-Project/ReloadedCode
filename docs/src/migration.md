@@ -1,11 +1,11 @@
 # Migrating from OpenCode
 
-Adapt your [OpenCode] v1 agent files for reloaded-code.
+Adapt your [OpenCode] v1 agent files for sewer-code.
 
 ## Default-deny permissions
 
 The most visible difference: in [OpenCode], unlisted tools are allowed by
-default. In reloaded-code, unlisted tools are **denied**.
+default. In sewer-code, unlisted tools are **denied**.
 
 === "OpenCode (default-allow)"
 
@@ -17,7 +17,7 @@ default. In reloaded-code, unlisted tools are **denied**.
       webfetch: deny   # everything else is allowed by default
     ```
 
-=== "reloaded-code (default-deny)"
+=== "sewer-code (default-deny)"
 
     All tools are denied; list only the ones you want to allow:
 
@@ -42,7 +42,7 @@ overall.
 
     A `"*": deny` catch-all overrides OpenCode's default-allow, so the
     same agent file behaves as default-deny on both systems. In
-    reloaded-code it is redundant (the default is already deny), but
+    sewer-code it is redundant (the default is already deny), but
     harmless.
 
 ```yaml
@@ -65,7 +65,7 @@ For path-level and command-level patterns (`**`, `*` within a tool), see
 !!! tip "Why portability matters"
 
     The author uses [OpenCode] on the desktop for interactive development
-    and reloaded-code for server-side deployments. reloaded-code
+    and sewer-code for server-side deployments. sewer-code
     preserves portability with [OpenCode]'s agent format where possible,
     so you can share agent files across both workflows.
 
@@ -73,7 +73,7 @@ For path-level and command-level patterns (`**`, `*` within a tool), see
 
 !!! info "OpenCode uses `external_directory` outside the workspace."
 
-In reloaded-code, list external directories in each tool's filters instead.
+In sewer-code, list external directories in each tool's filters instead.
 This lets you give each tool access to different paths.
 
 File tool permissions (`read`, `write`, `edit`, `glob`, `grep`) match
@@ -102,7 +102,7 @@ permission:
 ## No interactive `ask` mode
 
 With `permission.task: ask`, [OpenCode] asks for approval in the TUI.
-ReloadedCode runs headless and cannot prompt for approval.
+SewerCode runs headless and cannot prompt for approval.
 
 Using `ask` will produce a schema validation error. Use `allow` or `deny`
 instead:

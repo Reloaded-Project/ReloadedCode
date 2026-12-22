@@ -1,0 +1,33 @@
+[package]
+name = "sewer-code-provider-config"
+version = "0.1.0"
+edition = "2021"
+description = "YAML-based custom provider configuration for sewer-code"
+repository = "https://github.com/Reloaded-Project/SewerCode"
+license = "Apache-2.0"
+include = ["src/**/*", "README.md"]
+readme = "README.md"
+# keywords (search terms): https://crates.io/keywords
+keywords = ["configuration", "providers", "yaml", "llm", "catalog"]
+# categories (fixed list): https://crates.io/categories
+categories = ["config", "development-tools"]
+
+[lints]
+workspace = true
+
+[dependencies]
+sewer-code-core = { workspace = true, default-features = false, features = ["tokio-local"] }
+serde = { workspace = true }
+serde_yaml = { workspace = true }
+indexmap = { workspace = true }
+thiserror = { workspace = true }
+dirs = { workspace = true }
+
+[[example]]
+name = "config-loader"
+path = "examples/config-loader.rs"
+
+[dev-dependencies]
+rstest = { workspace = true }
+indoc = { workspace = true }
+tempfile = { workspace = true }

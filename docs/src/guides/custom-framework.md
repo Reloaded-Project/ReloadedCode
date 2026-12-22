@@ -1,6 +1,6 @@
 # Custom Framework Integration
 
-Use reloaded-code with your own Rust LLM framework.
+Use sewer-code with your own Rust LLM framework.
 Wrap tool functions, generate system prompts, and restrict file access.
 
 For the built-in runtime, see [Getting Started]
@@ -19,7 +19,7 @@ Every framework adapter does three things:
 Here's how you'd wrap the `read_file` function for a hypothetical framework:
 
 ```rust
-use reloaded_code_core::{
+use sewer_code_core::{
     read_file, PathResolver, ToolResult,
     tools::read::{ReadInput, ReadOutput},
 };
@@ -63,7 +63,7 @@ Use `SystemPromptBuilder` to create a system prompt that includes guidance for
 every tracked tool:
 
 ```rust
-use reloaded_code_core::{
+use sewer_code_core::{
     SystemPromptBuilder, ToolContext,
     context::{PathMode, ToolPrompt},
     tool_metadata,
@@ -108,7 +108,7 @@ are present.
 
 ## Portable custom tools
 
-Custom tools implement `CustomTool` in `reloaded-code-core`, not a framework
+Custom tools implement `CustomTool` in `sewer-code-core`, not a framework
 trait. Your adapter only needs a thin wrapper that:
 
 1. Converts `CustomToolDefinition` into your framework's tool definition type
@@ -130,7 +130,7 @@ inline and file-based agent definitions.
 | `AllowedGlobResolver`  | You want fine-grained glob-based allow/deny rules             |
 
 ```rust
-use reloaded_code_core::{
+use sewer_code_core::{
     AbsolutePathResolver, AllowedPathResolver,
     path::{AllowedGlobResolver, GlobPolicy, RuleAction},
 };
@@ -179,10 +179,10 @@ let glob = AllowedGlobResolver::new(["/workspace/project"])?
 | `ModelCatalog`                                 | Compact provider/model hash table                        |
 | `ToolError`                                    | Unified error type for all tools                         |
 
-For the full API reference, see [docs.rs/reloaded-code-core].
+For the full API reference, see [docs.rs/sewer-code-core].
 
 [Getting Started]: ../getting-started.md
-[system_prompt_preview]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-core/examples/system_prompt_preview.rs
+[system_prompt_preview]: https://github.com/Reloaded-Project/SewerCode/blob/main/src/sewer-code-core/examples/system_prompt_preview.rs
 [Examples]: ../examples.md
-[docs.rs/reloaded-code-core]: https://docs.rs/reloaded-code-core
+[docs.rs/sewer-code-core]: https://docs.rs/sewer-code-core
 [the custom tool examples]: ../examples.md#native-runtime

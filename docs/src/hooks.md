@@ -26,7 +26,7 @@ returns.
 ```rust
 use std::env;
 use serde_json::Value;
-use reloaded_code_core::{
+use sewer_code_core::{
     HookSet, ToolCallContext, ToolHook, ToolHookFuture, ToolOriginal,
     ToolOutput, ToolRequest,
 };
@@ -63,7 +63,7 @@ let hooks = HookSet::builder()
 ```
 
 Full example: [runtime-tool-hook]
-(`cargo run --example runtime-tool-hook -p reloaded-code-runtime
+(`cargo run --example runtime-tool-hook -p sewer-code-runtime
 --features mock`).
 
 ### Block a tool call
@@ -79,7 +79,7 @@ It only sees the path as written. Use [file permissions]
 to restrict which files the tool can actually open.
 
 ```rust
-use reloaded_code_core::{
+use sewer_code_core::{
     HookSet, ToolCallContext, ToolHook, ToolHookFuture, ToolOriginal,
     ToolOutput, ToolRequest,
 };
@@ -114,7 +114,7 @@ let hooks = HookSet::builder()
 ```
 
 Full example: [runtime-tool-block]
-(`cargo run --example runtime-tool-block -p reloaded-code-runtime
+(`cargo run --example runtime-tool-block -p sewer-code-runtime
 --features mock`).
 
 If a tool or tool hook returns an error, the runtime sends it to the model
@@ -134,7 +134,7 @@ hook sets:
 
 ```rust
 use std::sync::Arc;
-use reloaded_code_core::{
+use sewer_code_core::{
     HookSet, ToolCallContext, ToolHook, ToolHookFuture, ToolOriginal, ToolRequest,
 };
 
@@ -164,7 +164,7 @@ let hooks = HookSet::builder()
 ```
 
 Full example: [runtime-tool-chain]
-(`cargo run --example runtime-tool-chain -p reloaded-code-runtime
+(`cargo run --example runtime-tool-chain -p sewer-code-runtime
 --features mock`).
 
 ### Amend run config
@@ -177,7 +177,7 @@ The runtime puts `config.system_prompt` and the preamble in the user message.
 The agent's system instructions stay in place.
 
 ```rust
-use reloaded_code_core::{
+use sewer_code_core::{
     HookRunContext, HookSet, PreambleMessage, PreambleRole, RunConfig,
     RunConfigHook, RunConfigHookFuture,
 };
@@ -210,7 +210,7 @@ registration order; the chain stops at the first error, and the run does
 not start.
 
 Full example: [runtime-run-config-hook]
-(`cargo run --example runtime-run-config-hook -p reloaded-code-runtime
+(`cargo run --example runtime-run-config-hook -p sewer-code-runtime
 --features mock`).
 
 ### Observe run start and end
@@ -222,7 +222,7 @@ The `config` argument is a read-only view of the final `RunConfig`.
 Register a `RunConfigHook` to change it.
 
 ```rust
-use reloaded_code_core::{
+use sewer_code_core::{
     EndReason, HookRunContext, HookSet, RunConfig, RunHook, RunHookFuture,
     RunOriginal,
 };
@@ -261,7 +261,7 @@ An outer hook that skips `original` never reaches this hook, so do not rely on
 it for cleanup that must run on every path.
 
 Full example: [runtime-run-hook]
-(`cargo run --example runtime-run-hook -p reloaded-code-runtime
+(`cargo run --example runtime-run-hook -p sewer-code-runtime
 --features mock`).
 
 ### Intercept streamed events
@@ -283,8 +283,8 @@ This hook forwards the events a TUI renders. The consumer still sees
 every event:
 
 ```rust
-use reloaded_code_core::{HookSet, RunEventContext, RunEventHookResult};
-use reloaded_code_runtime::{RunEvent, RunEventHook};
+use sewer_code_core::{HookSet, RunEventContext, RunEventHookResult};
+use sewer_code_runtime::{RunEvent, RunEventHook};
 
 struct TuiSender { /* channel to the UI thread */ }
 
@@ -321,7 +321,7 @@ buffer cross-event context inside the hook.
 
 Full example: [runtime-run-event-hook] rewrites text deltas to
 uppercase and suppresses the output-ready milestone
-(`cargo run --example runtime-run-event-hook -p reloaded-code-runtime
+(`cargo run --example runtime-run-event-hook -p sewer-code-runtime
 --features mock`).
 
 ## How tool hooks stack
@@ -353,8 +353,8 @@ It calls the next hook, not always the real tool.
 Build a `HookSet` with your hooks, then pass it to the runtime:
 
 ```rust
-use reloaded_code_agents::AgentRuntimeBuilder;
-use reloaded_code_core::HookSet;
+use sewer_code_agents::AgentRuntimeBuilder;
+use sewer_code_core::HookSet;
 
 let hooks = HookSet::builder()
     .tool_hook(EnvFileGuard)
@@ -384,10 +384,10 @@ passes `HookSet::default()`.
 - **Empty fast path.** `dispatch_tool` calls the real tool directly when you
   set no hooks.
 
-[runtime-tool-hook]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/hooks/tool/runtime-tool-hook.rs
-[runtime-tool-block]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/hooks/tool/runtime-tool-block.rs
-[runtime-tool-chain]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/hooks/tool/runtime-tool-chain.rs
-[runtime-run-config-hook]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/hooks/run/runtime-run-config-hook.rs
-[runtime-run-hook]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/hooks/run/runtime-run-hook.rs
-[runtime-run-event-hook]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/hooks/run/runtime-run-event-hook.rs
+[runtime-tool-hook]: https://github.com/Reloaded-Project/SewerCode/blob/main/src/sewer-code-runtime/examples/hooks/tool/runtime-tool-hook.rs
+[runtime-tool-block]: https://github.com/Reloaded-Project/SewerCode/blob/main/src/sewer-code-runtime/examples/hooks/tool/runtime-tool-block.rs
+[runtime-tool-chain]: https://github.com/Reloaded-Project/SewerCode/blob/main/src/sewer-code-runtime/examples/hooks/tool/runtime-tool-chain.rs
+[runtime-run-config-hook]: https://github.com/Reloaded-Project/SewerCode/blob/main/src/sewer-code-runtime/examples/hooks/run/runtime-run-config-hook.rs
+[runtime-run-hook]: https://github.com/Reloaded-Project/SewerCode/blob/main/src/sewer-code-runtime/examples/hooks/run/runtime-run-hook.rs
+[runtime-run-event-hook]: https://github.com/Reloaded-Project/SewerCode/blob/main/src/sewer-code-runtime/examples/hooks/run/runtime-run-event-hook.rs
 [file permissions]: tools.md#permission-rules

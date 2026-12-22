@@ -1,6 +1,6 @@
 <div align="center">
 
-# ReloadedCode
+# SewerCode
 
 **Embed coding agent tools in Rust with a small native runtime.**
 
@@ -15,7 +15,7 @@
 
 ## Why this project?
 
-ReloadedCode started as "an OpenCode for servers." Headless,
+SewerCode started as "an OpenCode for servers." Headless,
 sandboxed, and cheap to host for non-commercial use.
 
 [OpenCode] runs as a separate TypeScript process.
@@ -24,11 +24,11 @@ Its server uses about 305 MiB of resident memory (RSS).
 What if you want those tools inside a **server**, **Discord bot**,
 **CI pipeline**, or **custom product**?
 
-**ReloadedCode** ships the same agent tools as a Rust library.
+**SewerCode** ships the same agent tools as a Rust library.
 Choose your model API and grant tools explicitly.
 Set `task: deny` to disable delegation.
 
-|              | OpenCode                                                                                                                                                | ReloadedCode                             |
+|              | OpenCode                                                                                                                                                | SewerCode                                |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
 | Language     | TypeScript                                                                                                                                              | Rust                                     |
 | Memory       | <abbr title="opencode v1.14.21&#10;serve: 305 MiB RSS&#10;TUI: 525 MiB RSS&#10;&#10;v1.4.2&#10;serve: 392 MiB RSS&#10;TUI: 679 MiB RSS">~305 MiB</abbr> | Depends on enabled features and workload |
@@ -70,10 +70,10 @@ Set `task: deny` to disable delegation.
 
 ```toml
 [dependencies]
-reloaded-code-runtime = "0.3"
-reloaded-code-core = "0.3"
-reloaded-code-agents = "0.1"
-reloaded-code-models-dev = "0.1"
+sewer-code-runtime = "0.3"
+sewer-code-core = "0.3"
+sewer-code-agents = "0.1"
+sewer-code-models-dev = "0.1"
 tokio = { version = "1", features = ["rt", "macros"] }
 ```
 
@@ -99,10 +99,10 @@ You are a coding assistant. Use the available tools to complete the user's task.
 **2.** Set `OPENAI_API_KEY` in your environment, then run this program:
 
 ```rust
-use reloaded_code_agents::{AgentCatalog, AgentLoader, AgentRuntimeBuilder};
-use reloaded_code_core::CredentialResolver;
-use reloaded_code_models_dev::ModelsDevCatalog;
-use reloaded_code_runtime::{AgentBuildContext, AgentDefaults};
+use sewer_code_agents::{AgentCatalog, AgentLoader, AgentRuntimeBuilder};
+use sewer_code_core::CredentialResolver;
+use sewer_code_models_dev::ModelsDevCatalog;
+use sewer_code_runtime::{AgentBuildContext, AgentDefaults};
 use std::sync::Arc;
 
 const MODEL_ID: &str = "openai/gpt-4o";
@@ -125,7 +125,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Arc::new(runtime),
         Arc::new(load_result.catalog),
         Arc::new(CredentialResolver::new()),
-        Arc::from(reloaded_code_core::resolve_workspace_root()?),
+        Arc::from(sewer_code_core::resolve_workspace_root()?),
     );
 
     let agent = build_context.build("coder")?;
@@ -137,42 +137,42 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## Crate Map
 
-| Crate                               | Version | Description                                                                 |
-| ----------------------------------- | ------- | --------------------------------------------------------------------------- |
-| [**reloaded-code-core**]            | 0.3     | File, shell and web tools, path checks, permissions and custom tools        |
-| [**reloaded-code-agents**]          | 0.1     | agent markdown loader similar to [OpenCode], typed catalog, runtime builder |
-| [**reloaded-code-runtime**]         | 0.3     | Streaming model clients, tool execution, hooks and task delegation          |
-| [**reloaded-code-bubblewrap**]      | 0.1     | Linux bubblewrap sandbox profiles (Public Bot + Trusted Maintenance)        |
-| [**reloaded-code-models-dev**]      | 0.1     | models.dev catalog sync with ETag caching and offline fallback              |
-| [**reloaded-code-provider-config**] | 0.1     | Provider configuration loading and provider catalog overrides               |
+| Crate                            | Version | Description                                                                 |
+| -------------------------------- | ------- | --------------------------------------------------------------------------- |
+| [**sewer-code-core**]            | 0.3     | File, shell and web tools, path checks, permissions and custom tools        |
+| [**sewer-code-agents**]          | 0.1     | agent markdown loader similar to [OpenCode], typed catalog, runtime builder |
+| [**sewer-code-runtime**]         | 0.3     | Streaming model clients, tool execution, hooks and task delegation          |
+| [**sewer-code-bubblewrap**]      | 0.1     | Linux bubblewrap sandbox profiles (Public Bot + Trusted Maintenance)        |
+| [**sewer-code-models-dev**]      | 0.1     | models.dev catalog sync with ETag caching and offline fallback              |
+| [**sewer-code-provider-config**] | 0.1     | Provider configuration loading and provider catalog overrides               |
 
 ## Examples
 
 ```bash
 # These examples use Synthetic. Set SYNTHETIC_API_KEY or edit the provider constants.
-cargo run --example runtime-basic -p reloaded-code-runtime
+cargo run --example runtime-basic -p sewer-code-runtime
 
 # Sandboxed file access (restricted to allowed directories)
-cargo run --example runtime-sandboxed -p reloaded-code-runtime
+cargo run --example runtime-sandboxed -p sewer-code-runtime
 
 # Sandboxed bash execution (Linux, requires bubblewrap)
-cargo run --example runtime-sandboxed-bash --features linux-bubblewrap -p reloaded-code-runtime
+cargo run --example runtime-sandboxed-bash --features linux-bubblewrap -p sewer-code-runtime
 
 # Agent catalog loading from markdown files
-cargo run --example runtime-agents -p reloaded-code-runtime --features models-dev
+cargo run --example runtime-agents -p sewer-code-runtime --features models-dev
 
 # Multi-agent task delegation (orchestrator + reader sub-agent)
-cargo run --example runtime-task -p reloaded-code-runtime --features models-dev
+cargo run --example runtime-task -p sewer-code-runtime --features models-dev
 ```
 
 ## Documentation
 
 - **[Documentation Site]** - guides, architecture, examples
-- [reloaded-code-core README]
-- [reloaded-code-agents README]
-- [reloaded-code-runtime README]
-- [reloaded-code-bubblewrap README]
-- [reloaded-code-models-dev README]
+- [sewer-code-core README]
+- [sewer-code-agents README]
+- [sewer-code-runtime README]
+- [sewer-code-bubblewrap README]
+- [sewer-code-models-dev README]
 - [Sandbox profiles and operator checklist]
 - [API Reference (docs.rs)]
 
@@ -186,32 +186,32 @@ our guidelines.
 Licensed under [Apache 2.0].
 
 [OpenCode]: https://opencode.ai
-[ci-page]: https://github.com/Reloaded-Project/ReloadedCode/actions
-[crates-io]: https://crates.io/crates/reloaded-code-core
-[docs-rs]: https://docs.rs/reloaded-code-core
+[ci-page]: https://github.com/Reloaded-Project/SewerCode/actions
+[crates-io]: https://crates.io/crates/sewer-code-core
+[docs-rs]: https://docs.rs/sewer-code-core
 [license-page]: ./LICENSE
 [Get Started]: #quick-start
-[Documentation]: https://reloaded-project.github.io/ReloadedCode/
-[API Reference]: https://docs.rs/reloaded-code-core
+[Documentation]: https://reloaded-project.github.io/SewerCode/
+[API Reference]: https://docs.rs/sewer-code-core
 [Examples]: #examples
 [models.dev]: https://models.dev
-[**reloaded-code-core**]: ./src/reloaded-code-core/
-[**reloaded-code-agents**]: ./src/reloaded-code-agents/
-[**reloaded-code-runtime**]: ./src/reloaded-code-runtime/
-[**reloaded-code-bubblewrap**]: ./src/reloaded-code-bubblewrap/
-[**reloaded-code-models-dev**]: ./src/reloaded-code-models-dev/
-[**reloaded-code-provider-config**]: ./src/reloaded-code-provider-config/
-[Documentation Site]: https://reloaded-project.github.io/ReloadedCode/
-[reloaded-code-core README]: ./src/reloaded-code-core/README.md
-[reloaded-code-agents README]: ./src/reloaded-code-agents/README.md
-[reloaded-code-runtime README]: ./src/reloaded-code-runtime/README.md
-[reloaded-code-bubblewrap README]: ./src/reloaded-code-bubblewrap/README.md
-[reloaded-code-models-dev README]: ./src/reloaded-code-models-dev/README.md
-[Sandbox profiles and operator checklist]: https://reloaded-project.github.io/ReloadedCode/extra_sandboxing_notes/
-[API Reference (docs.rs)]: https://docs.rs/reloaded-code-core
+[**sewer-code-core**]: ./src/sewer-code-core/
+[**sewer-code-agents**]: ./src/sewer-code-agents/
+[**sewer-code-runtime**]: ./src/sewer-code-runtime/
+[**sewer-code-bubblewrap**]: ./src/sewer-code-bubblewrap/
+[**sewer-code-models-dev**]: ./src/sewer-code-models-dev/
+[**sewer-code-provider-config**]: ./src/sewer-code-provider-config/
+[Documentation Site]: https://reloaded-project.github.io/SewerCode/
+[sewer-code-core README]: ./src/sewer-code-core/README.md
+[sewer-code-agents README]: ./src/sewer-code-agents/README.md
+[sewer-code-runtime README]: ./src/sewer-code-runtime/README.md
+[sewer-code-bubblewrap README]: ./src/sewer-code-bubblewrap/README.md
+[sewer-code-models-dev README]: ./src/sewer-code-models-dev/README.md
+[Sandbox profiles and operator checklist]: https://reloaded-project.github.io/SewerCode/extra_sandboxing_notes/
+[API Reference (docs.rs)]: https://docs.rs/sewer-code-core
 [Apache 2.0]: ./LICENSE
-[CI]: https://github.com/Reloaded-Project/ReloadedCode/actions/workflows/rust.yml/badge.svg
-[crates.io]: https://img.shields.io/crates/v/reloaded-code-core.svg
-[docs.rs]: https://img.shields.io/docsrs/reloaded-code-core
-[License]: https://img.shields.io/crates/l/reloaded-code-core
+[CI]: https://github.com/Reloaded-Project/SewerCode/actions/workflows/rust.yml/badge.svg
+[crates.io]: https://img.shields.io/crates/v/sewer-code-core.svg
+[docs.rs]: https://img.shields.io/docsrs/sewer-code-core
+[License]: https://img.shields.io/crates/l/sewer-code-core
 [Select APIs and tools]: docs/src/feature-flags.md

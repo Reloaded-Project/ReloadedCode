@@ -20,10 +20,10 @@ Define new LLM providers via YAML configuration files - no Rust code required.
 
 When using the defaults, later files override earlier ones per provider key:
 
-| Path                                     | Scope         |
-| ---------------------------------------- | ------------- |
-| `~/.config/reloaded-code/providers.yaml` | User-global   |
-| `.reloaded/providers.yaml`               | Project-local |
+| Path                                  | Scope         |
+| ------------------------------------- | ------------- |
+| `~/.config/sewer-code/providers.yaml` | User-global   |
+| `.sewer/providers.yaml`               | Project-local |
 
 When using the defaults, you can have zero, one, or both files present.
 If neither exists, only the models.dev catalog is used (no custom providers).
@@ -134,7 +134,7 @@ Responses and Anthropic require a key. Use names ending in `_API_KEY` or
 ## Rust API
 
 ```rust
-use reloaded_code_provider_config::{ModelConfig, ProviderConfig, ProviderConfigLoader};
+use sewer_code_provider_config::{ModelConfig, ProviderConfig, ProviderConfigLoader};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Option A: Use conventional paths (user-global then project-local).
@@ -142,7 +142,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Option B: Full control - choose paths yourself.
     // let mut loader = ProviderConfigLoader::new();
-    // loader.add_path(".reloaded/providers.yaml")?;
+    // loader.add_path(".sewer/providers.yaml")?;
 
     // Add a programmatic entry (loaded last, overrides any file entry with the same key).
     loader.add_provider("my-llm", ProviderConfig {
@@ -177,13 +177,13 @@ If two sources define the same provider key, the **later** entry replaces
 the earlier one, including its entire model map.
 
 ```yaml
-# File 1: ~/.config/reloaded-code/providers.yaml
+# File 1: ~/.config/sewer-code/providers.yaml
 my-llm:
   api_url: https://api.myllm.com/v1
   models:
     v1: { max_input: 128000, max_output: 8192 }
 
-# File 2: .reloaded/providers.yaml (loaded later, wins)
+# File 2: .sewer/providers.yaml (loaded later, wins)
 my-llm:
   api_url: https://api.myllm.com/v2
   models:
@@ -193,7 +193,7 @@ my-llm:
 Result: only `v2` model exists under `my-llm` - the `v1` model from
 file 1 is fully replaced.
 
-[with_default_paths]: https://docs.rs/reloaded-code-provider-config/latest/reloaded_code_provider_config/struct.ProviderConfigLoader.html#method.with_default_paths
-[add_path]: https://docs.rs/reloaded-code-provider-config/latest/reloaded_code_provider_config/struct.ProviderConfigLoader.html#method.add_path
-[default_config_paths]: https://docs.rs/reloaded-code-provider-config/latest/reloaded_code_provider_config/fn.default_config_paths.html
+[with_default_paths]: https://docs.rs/sewer-code-provider-config/latest/sewer_code_provider_config/struct.ProviderConfigLoader.html#method.with_default_paths
+[add_path]: https://docs.rs/sewer-code-provider-config/latest/sewer_code_provider_config/struct.ProviderConfigLoader.html#method.add_path
+[default_config_paths]: https://docs.rs/sewer-code-provider-config/latest/sewer_code_provider_config/fn.default_config_paths.html
 [features]: ../feature-flags.md

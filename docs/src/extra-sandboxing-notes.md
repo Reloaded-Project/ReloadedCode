@@ -157,7 +157,7 @@ When the `bash` tool is enabled:
 If your threat model includes shell execution, use the Linux `bwrap`
 sandbox profiles documented here, or disable shell execution entirely.
 
-[apr]: https://docs.rs/reloaded-code-core/latest/reloaded_code_core/struct.AllowedPathResolver.html
+[apr]: https://docs.rs/sewer-code-core/latest/sewer_code_core/struct.AllowedPathResolver.html
 [NixOS]: https://nixos.org
 [Nix]: https://nixos.org
 [Sandboxing]: sandboxing.md

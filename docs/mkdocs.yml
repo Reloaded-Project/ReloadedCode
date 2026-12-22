@@ -1,19 +1,19 @@
-site_name: ReloadedCode
-site_url: https://reloaded-project.github.io/ReloadedCode
+site_name: SewerCode
+site_url: https://reloaded-project.github.io/SewerCode
 docs_dir: src
 
-repo_name: Reloaded-Project/ReloadedCode
-repo_url: https://github.com/Reloaded-Project/ReloadedCode
+repo_name: Reloaded-Project/SewerCode
+repo_url: https://github.com/Reloaded-Project/SewerCode
 
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/Reloaded-Project/ReloadedCode
+      link: https://github.com/Reloaded-Project/SewerCode
     - icon: fontawesome/brands/discord
       link: https://discord.gg/67rU5jhgDt
 
 extra_css:
-  - vendor/Reloaded/Stylesheets/reloaded.css
+  - vendor/Sewer/Stylesheets/sewer.css
   - assets/landing.css
 
 markdown_extensions:
@@ -44,7 +44,7 @@ markdown_extensions:
 theme:
   name: material
   palette:
-    scheme: reloaded3-slate
+    scheme: sewer3-slate
   features:
     - navigation.instant
     - navigation.tracking

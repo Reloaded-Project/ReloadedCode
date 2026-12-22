@@ -10,7 +10,7 @@ Compare [OpenCode] v1 with the tools you can embed in a Rust application.
     <tr>
       <th>Aspect</th>
       <th>OpenCode</th>
-      <th>reloaded-code</th>
+      <th>sewer-code</th>
     </tr>
   </thead>
   <tbody>
@@ -53,7 +53,7 @@ Compare [OpenCode] v1 with the tools you can embed in a Rust application.
 [OpenCode] uses **default-allow**: tools run unless you deny them.
 In `ask` mode, the terminal UI asks for approval before a tool runs.
 
-reloaded-code denies ordinary tools until you grant access in the agent file.
+sewer-code denies ordinary tools until you grant access in the agent file.
 Delegation allows non-primary agents by default.
 Set `task: deny` to turn it off.
 
@@ -66,12 +66,12 @@ and a migration checklist.
 ### Interface
 
 [OpenCode] offers a terminal UI, desktop app, VS Code extension and HTTP API.
-With reloaded-code, you build your own UI or API.
+With sewer-code, you build your own UI or API.
 
 ### Framework
 
 [OpenCode] uses the [Vercel AI SDK] (TypeScript).
-With reloaded-code, use the native runtime or adapt the core to your
+With sewer-code, use the native runtime or adapt the core to your
 own LLM framework.
 
 See [Custom Framework Integration] for details.
@@ -79,7 +79,7 @@ See [Custom Framework Integration] for details.
 ### Sandboxing
 
 Isolate the whole [OpenCode] process in a container or virtual machine.
-With reloaded-code, you sandbox each tool within your application.
+With sewer-code, you sandbox each tool within your application.
 
 Two layers are available:
 
@@ -103,7 +103,7 @@ configuration. See [Sandboxing] for the full guide.
 - LSP (Language Server Protocol) integration
 - Session sharing (share live agent sessions with other users)
 
-### Features unique to reloaded-code
+### Features unique to sewer-code
 
 - In-process sandboxing: path resolvers + shell sandboxing ([bubblewrap])
 - Use the core tools with your own LLM framework

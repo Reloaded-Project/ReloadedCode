@@ -2022,136 +2022,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba39f3699c378cd8970968dcbff9c43159ea4cfbd88d43c00b22f2ef10a435d2"
 
 [[package]]
-name = "reloaded-code-agents"
-version = "0.1.0"
-dependencies = [
- "ahash",
- "criterion",
- "crlf-to-lf-inplace",
- "ignore",
- "indexmap",
- "indoc",
- "reloaded-code-core",
- "rstest",
- "serde",
- "serde_json",
- "serde_yaml",
- "soft-canonicalize",
- "tempfile",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "reloaded-code-bubblewrap"
-version = "0.1.0"
-dependencies = [
- "parking_lot 0.13.0",
- "process-wrap",
- "rstest",
- "serial_test",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
-]
-
-[[package]]
-name = "reloaded-code-core"
-version = "0.3.0"
-dependencies = [
- "ahash",
- "bitcode",
- "bitfields",
- "bitflags",
- "const_format",
- "criterion",
- "dirs 7.0.0",
- "globset",
- "grep-regex",
- "grep-searcher",
- "hashbrown 0.17.2",
- "html-to-markdown-rs",
- "ignore",
- "indoc",
- "lite-strtab",
- "maybe-async",
- "memchr",
- "process-wrap",
- "reloaded-code-bubblewrap",
- "reqwest",
- "rstest",
- "serde",
- "serde_json",
- "serial_test",
- "shellexpand",
- "soft-canonicalize",
- "temp-env",
- "tempfile",
- "thiserror 2.0.21",
- "tinyvec",
- "tokio",
- "wiremock",
-]
-
-[[package]]
-name = "reloaded-code-models-dev"
-version = "0.1.0"
-dependencies = [
- "bitcode",
- "dirs 7.0.0",
- "endian-writer",
- "endian-writer-derive",
- "maybe-async",
- "reloaded-code-core",
- "reqwest",
- "rstest",
- "serde",
- "serde_json",
- "serial_test",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "zstd",
-]
-
-[[package]]
-name = "reloaded-code-provider-config"
-version = "0.1.0"
-dependencies = [
- "dirs 7.0.0",
- "indexmap",
- "indoc",
- "reloaded-code-core",
- "rstest",
- "serde",
- "serde_yaml",
- "tempfile",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "reloaded-code-runtime"
-version = "0.3.0"
-dependencies = [
- "async-stream",
- "base64",
- "bytes",
- "futures-util",
- "indexmap",
- "memchr",
- "reloaded-code-agents",
- "reloaded-code-bubblewrap",
- "reloaded-code-core",
- "reloaded-code-models-dev",
- "reqwest",
- "rstest",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
-]
-
-[[package]]
 name = "reqwest"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2479,6 +2349,136 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.9",
+]
+
+[[package]]
+name = "sewer-code-agents"
+version = "0.1.0"
+dependencies = [
+ "ahash",
+ "criterion",
+ "crlf-to-lf-inplace",
+ "ignore",
+ "indexmap",
+ "indoc",
+ "rstest",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sewer-code-core",
+ "soft-canonicalize",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "sewer-code-bubblewrap"
+version = "0.1.0"
+dependencies = [
+ "parking_lot 0.13.0",
+ "process-wrap",
+ "rstest",
+ "serial_test",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
+name = "sewer-code-core"
+version = "0.3.0"
+dependencies = [
+ "ahash",
+ "bitcode",
+ "bitfields",
+ "bitflags",
+ "const_format",
+ "criterion",
+ "dirs 7.0.0",
+ "globset",
+ "grep-regex",
+ "grep-searcher",
+ "hashbrown 0.17.2",
+ "html-to-markdown-rs",
+ "ignore",
+ "indoc",
+ "lite-strtab",
+ "maybe-async",
+ "memchr",
+ "process-wrap",
+ "reqwest",
+ "rstest",
+ "serde",
+ "serde_json",
+ "serial_test",
+ "sewer-code-bubblewrap",
+ "shellexpand",
+ "soft-canonicalize",
+ "temp-env",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tinyvec",
+ "tokio",
+ "wiremock",
+]
+
+[[package]]
+name = "sewer-code-models-dev"
+version = "0.1.0"
+dependencies = [
+ "bitcode",
+ "dirs 7.0.0",
+ "endian-writer",
+ "endian-writer-derive",
+ "maybe-async",
+ "reqwest",
+ "rstest",
+ "serde",
+ "serde_json",
+ "serial_test",
+ "sewer-code-core",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "zstd",
+]
+
+[[package]]
+name = "sewer-code-provider-config"
+version = "0.1.0"
+dependencies = [
+ "dirs 7.0.0",
+ "indexmap",
+ "indoc",
+ "rstest",
+ "serde",
+ "serde_yaml",
+ "sewer-code-core",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "sewer-code-runtime"
+version = "0.3.0"
+dependencies = [
+ "async-stream",
+ "base64",
+ "bytes",
+ "futures-util",
+ "indexmap",
+ "memchr",
+ "reqwest",
+ "rstest",
+ "serde",
+ "serde_json",
+ "sewer-code-agents",
+ "sewer-code-bubblewrap",
+ "sewer-code-core",
+ "sewer-code-models-dev",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]

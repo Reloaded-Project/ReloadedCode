@@ -1,8 +1,8 @@
 # Tools
 
-ReloadedCode provides eight standard tools for coding agents.
+SewerCode provides eight standard tools for coding agents.
 
-[reloaded-code-runtime] uses [reloaded-code-core] for file, shell and web
+[sewer-code-runtime] uses [sewer-code-core] for file, shell and web
 access. It runs delegated tasks itself.
 
 Jump to [Tool overview] for the tool list, or read on for how
@@ -133,12 +133,12 @@ To try it with [Getting Started]:
 4. Change the prompt to `Use web_search to look up Rust.`
 
 ```rust
-use reloaded_code_core::{
+use sewer_code_core::{
     CustomTool, CustomToolDefinition, CustomToolFuture, ToolBuildContext,
     ToolCatalogEntry, ToolCatalogKind, ToolContext, ToolFactory, ToolOutput,
     ToolResult, ToolRunContext,
 };
-use reloaded_code_core::context::ToolPrompt;
+use sewer_code_core::context::ToolPrompt;
 use serde_json::json;
 
 struct WebSearchFactory;
@@ -208,7 +208,7 @@ Rules:
 - Factory creation failure: `AgentBuildError::CustomToolCreateFailed`.
 - Definition/catalog mismatch: `AgentBuildError::CustomToolNameMismatch`.
 
-See [reloaded-code-core API docs] for full API details.
+See [sewer-code-core API docs] for full API details.
 
 ### read
 
@@ -319,7 +319,7 @@ profile on the build context. See [Sandboxing] for details.
 
 ### webfetch
 
-Requires the `webfetch` feature, enabled by default in `reloaded-code-runtime`.
+Requires the `webfetch` feature, enabled by default in `sewer-code-runtime`.
 Without it, the agent omits this tool even when permissions allow it.
 
 Fetches a URL and returns the content. HTML pages are automatically converted
@@ -433,13 +433,13 @@ Search for matching files and summarize the relevant lines.
 
 There are two levels of API depending on how you use the library.
 
-**Agent-level settings** (reloaded-code-agents):
+**Agent-level settings** (sewer-code-agents):
 
 Use [`AgentToolSettings`]
 when building an agent from an [`AgentConfig`]:
 
 ```rust
-use reloaded_code_agents::{AgentToolSettings, ReadToolSettings};
+use sewer_code_agents::{AgentToolSettings, ReadToolSettings};
 
 let settings = AgentToolSettings {
     read: ReadToolSettings {
@@ -454,7 +454,7 @@ let settings = AgentToolSettings {
 **Calling core tools directly:**
 
 ```rust
-use reloaded_code_core::ReadSettings;
+use sewer_code_core::ReadSettings;
 
 let settings = ReadSettings::new()
     .with_default_limit(500)?
@@ -489,8 +489,8 @@ Use [permission rules] to exclude specific paths.
 For a deeper dive into path security, see [Sandboxing].
 
 [bubblewrap]: https://github.com/containers/bubblewrap
-[reloaded-code-core]: https://docs.rs/reloaded-code-core
-[reloaded-code-runtime]: https://docs.rs/reloaded-code-runtime
+[sewer-code-core]: https://docs.rs/sewer-code-core
+[sewer-code-runtime]: https://docs.rs/sewer-code-runtime
 [tool settings]: #tool-settings
 [Sandboxing]: sandboxing.md
 [Tool overview]: #tool-overview
@@ -503,11 +503,11 @@ For a deeper dive into path security, see [Sandboxing].
 [**webfetch**]: #webfetch
 [**task**]: #task
 [**custom**]: #custom-tools
-[reloaded-code-core API docs]: https://docs.rs/reloaded-code-core/latest
+[sewer-code-core API docs]: https://docs.rs/sewer-code-core/latest
 [agent files]: agents.md#agent-file-format
 [Agents]: agents.md#mode
 [Getting Started]: getting-started.md
-[`AgentToolSettings`]: https://docs.rs/reloaded-code-agents/latest/reloaded_code_agents/struct.AgentToolSettings.html
-[`AgentConfig`]: https://docs.rs/reloaded-code-agents/latest/reloaded_code_agents/struct.AgentConfig.html
-[API reference]: https://docs.rs/reloaded-code-core
+[`AgentToolSettings`]: https://docs.rs/sewer-code-agents/latest/sewer_code_agents/struct.AgentToolSettings.html
+[`AgentConfig`]: https://docs.rs/sewer-code-agents/latest/sewer_code_agents/struct.AgentConfig.html
+[API reference]: https://docs.rs/sewer-code-core
 [permission rules]: #permission-rules

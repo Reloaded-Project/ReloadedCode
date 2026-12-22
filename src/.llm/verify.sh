@@ -4,9 +4,9 @@
 #
 # Paths are relative to the Git root. Find it if needed.
 #
-# Note: reloaded-code-runtime is async-only.
+# Note: sewer-code-runtime is async-only.
 # Blocking mode is validated for core and models-dev.
-# reloaded-code-bubblewrap is Linux-only; all bubblewrap steps
+# sewer-code-bubblewrap is Linux-only; all bubblewrap steps
 # are skipped on non-Linux platforms.
 
 run_cmd() {
@@ -53,37 +53,37 @@ else
 fi
 
 echo "Building (async features)..."
-run_cmd cargo build -p reloaded-code-core --quiet
-run_cmd cargo build -p reloaded-code-agents --quiet
-run_cmd cargo build -p reloaded-code-runtime --quiet
-run_cmd cargo build -p reloaded-code-models-dev --quiet
+run_cmd cargo build -p sewer-code-core --quiet
+run_cmd cargo build -p sewer-code-agents --quiet
+run_cmd cargo build -p sewer-code-runtime --quiet
+run_cmd cargo build -p sewer-code-models-dev --quiet
 
 echo "Testing (async features)..."
-run_cmd cargo test -p reloaded-code-core --quiet
-run_cmd cargo test -p reloaded-code-agents --quiet
-run_cmd cargo test -p reloaded-code-runtime --quiet
-run_cmd cargo test -p reloaded-code-models-dev --quiet
+run_cmd cargo test -p sewer-code-core --quiet
+run_cmd cargo test -p sewer-code-agents --quiet
+run_cmd cargo test -p sewer-code-runtime --quiet
+run_cmd cargo test -p sewer-code-models-dev --quiet
 
 echo "Clippy (async features)..."
-run_cmd cargo clippy -p reloaded-code-core --quiet -- -D warnings
-run_cmd cargo clippy -p reloaded-code-agents --quiet -- -D warnings
-run_cmd cargo clippy -p reloaded-code-runtime --quiet -- -D warnings
-run_cmd cargo clippy -p reloaded-code-models-dev --quiet -- -D warnings
+run_cmd cargo clippy -p sewer-code-core --quiet -- -D warnings
+run_cmd cargo clippy -p sewer-code-agents --quiet -- -D warnings
+run_cmd cargo clippy -p sewer-code-runtime --quiet -- -D warnings
+run_cmd cargo clippy -p sewer-code-models-dev --quiet -- -D warnings
 
 echo "Building (blocking feature)..."
-run_cmd cargo build -p reloaded-code-core --no-default-features --features blocking --quiet
-run_cmd cargo build -p reloaded-code-models-dev --no-default-features --features blocking --quiet
+run_cmd cargo build -p sewer-code-core --no-default-features --features blocking --quiet
+run_cmd cargo build -p sewer-code-models-dev --no-default-features --features blocking --quiet
 
 echo "Testing (blocking feature)..."
-run_cmd cargo test -p reloaded-code-core --no-default-features --features blocking --quiet
-run_cmd cargo test -p reloaded-code-models-dev --no-default-features --features blocking --quiet
+run_cmd cargo test -p sewer-code-core --no-default-features --features blocking --quiet
+run_cmd cargo test -p sewer-code-models-dev --no-default-features --features blocking --quiet
 
 echo "Clippy (blocking feature)..."
-run_cmd cargo clippy -p reloaded-code-core --no-default-features --features blocking --quiet -- -D warnings
-run_cmd cargo clippy -p reloaded-code-models-dev --no-default-features --features blocking --quiet -- -D warnings
+run_cmd cargo clippy -p sewer-code-core --no-default-features --features blocking --quiet -- -D warnings
+run_cmd cargo clippy -p sewer-code-models-dev --no-default-features --features blocking --quiet -- -D warnings
 
 echo "Docs..."
-DOC_ARGS=(--workspace --document-private-items --no-deps --quiet --exclude reloaded-code-bubblewrap)
+DOC_ARGS=(--workspace --document-private-items --no-deps --quiet --exclude sewer-code-bubblewrap)
 run_cmd env RUSTDOCFLAGS="-D warnings" cargo doc "${DOC_ARGS[@]}"
 
 echo "Publish dry-run..."
@@ -92,34 +92,34 @@ run_cmd cargo publish --dry-run --allow-dirty --quiet --workspace
 echo "Linux-only feature coverage..."
 if [ "$IS_LINUX" = true ]; then
   echo "Building (linux async features)..."
-  run_cmd cargo build -p reloaded-code-bubblewrap --quiet
-  run_cmd cargo build -p reloaded-code-core --features linux-bubblewrap --quiet
-  run_cmd cargo build -p reloaded-code-runtime --features linux-bubblewrap --quiet
+  run_cmd cargo build -p sewer-code-bubblewrap --quiet
+  run_cmd cargo build -p sewer-code-core --features linux-bubblewrap --quiet
+  run_cmd cargo build -p sewer-code-runtime --features linux-bubblewrap --quiet
 
   echo "Testing (linux async features)..."
-  run_cmd cargo test -p reloaded-code-bubblewrap --quiet
-  run_cmd cargo test -p reloaded-code-core --features linux-bubblewrap --quiet
-  run_cmd cargo test -p reloaded-code-runtime --features linux-bubblewrap --quiet
+  run_cmd cargo test -p sewer-code-bubblewrap --quiet
+  run_cmd cargo test -p sewer-code-core --features linux-bubblewrap --quiet
+  run_cmd cargo test -p sewer-code-runtime --features linux-bubblewrap --quiet
 
   echo "Clippy (linux async features)..."
-  run_cmd cargo clippy -p reloaded-code-bubblewrap --quiet -- -D warnings
-  run_cmd cargo clippy -p reloaded-code-core --features linux-bubblewrap --quiet -- -D warnings
-  run_cmd cargo clippy -p reloaded-code-runtime --features linux-bubblewrap --quiet -- -D warnings
+  run_cmd cargo clippy -p sewer-code-bubblewrap --quiet -- -D warnings
+  run_cmd cargo clippy -p sewer-code-core --features linux-bubblewrap --quiet -- -D warnings
+  run_cmd cargo clippy -p sewer-code-runtime --features linux-bubblewrap --quiet -- -D warnings
 
   echo "Building (linux blocking features)..."
-  run_cmd cargo build -p reloaded-code-bubblewrap --no-default-features --features blocking --quiet
-  run_cmd cargo build -p reloaded-code-core --no-default-features --features blocking,linux-bubblewrap --quiet
+  run_cmd cargo build -p sewer-code-bubblewrap --no-default-features --features blocking --quiet
+  run_cmd cargo build -p sewer-code-core --no-default-features --features blocking,linux-bubblewrap --quiet
 
   echo "Testing (linux blocking features)..."
-  run_cmd cargo test -p reloaded-code-bubblewrap --no-default-features --features blocking --quiet
-  run_cmd cargo test -p reloaded-code-core --no-default-features --features blocking,linux-bubblewrap --quiet
+  run_cmd cargo test -p sewer-code-bubblewrap --no-default-features --features blocking --quiet
+  run_cmd cargo test -p sewer-code-core --no-default-features --features blocking,linux-bubblewrap --quiet
 
   echo "Clippy (linux blocking features)..."
-  run_cmd cargo clippy -p reloaded-code-bubblewrap --no-default-features --features blocking --quiet -- -D warnings
-  run_cmd cargo clippy -p reloaded-code-core --no-default-features --features blocking,linux-bubblewrap --quiet -- -D warnings
+  run_cmd cargo clippy -p sewer-code-bubblewrap --no-default-features --features blocking --quiet -- -D warnings
+  run_cmd cargo clippy -p sewer-code-core --no-default-features --features blocking,linux-bubblewrap --quiet -- -D warnings
 
   echo "Docs (linux-only package)..."
-  run_cmd env RUSTDOCFLAGS="-D warnings" cargo doc -p reloaded-code-bubblewrap --document-private-items --no-deps --quiet
+  run_cmd env RUSTDOCFLAGS="-D warnings" cargo doc -p sewer-code-bubblewrap --document-private-items --no-deps --quiet
 
 else
   echo "  (skipped - not Linux)"

@@ -3,7 +3,7 @@
 Use Cargo feature flags to choose the runtime mode, platforms and LLM
 providers each crate supports.
 
-## reloaded-code-core
+## sewer-code-core
 
 | Flag               | Default     | Description                                                 |
 | ------------------ | ----------- | ----------------------------------------------------------- |
@@ -18,7 +18,7 @@ Choose either Tokio or `blocking`.
 To omit the HTTP client, set `default-features = false` and enable only
 `tokio-local`.
 
-## reloaded-code-runtime
+## sewer-code-runtime
 
 | Flag                 | Default      | Description                                        |
 | -------------------- | ------------ | -------------------------------------------------- |
@@ -37,7 +37,7 @@ Select the API your catalog entry uses.
 For example, to use Responses without Chat Completions or the web tool:
 
 ```toml
-[dependencies.reloaded-code-runtime]
+[dependencies.sewer-code-runtime]
 version = "0.3"
 default-features = false
 features = ["openai-responses", "tls"]
@@ -65,11 +65,11 @@ Use `tokio-local` with defaults disabled on direct core dependencies.
 
 A separate models.dev client also pulls in HTTPS support.
 
-## reloaded-code-agents
+## sewer-code-agents
 
 No feature flags. The crate is feature-free.
 
-## reloaded-code-bubblewrap
+## sewer-code-bubblewrap
 
 | Flag       | Default | Description                           |
 | ---------- | ------- | ------------------------------------- |
@@ -78,7 +78,7 @@ No feature flags. The crate is feature-free.
 
 Compile-time guard: produces a `compile_error!` on non-Linux targets.
 
-## reloaded-code-models-dev
+## sewer-code-models-dev
 
 | Flag       | Default | Description                        |
 | ---------- | ------- | ---------------------------------- |
@@ -92,7 +92,7 @@ Exactly one must be enabled.
 ### Minimal async agent (Chat Completions only)
 
 ```toml
-[dependencies.reloaded-code-runtime]
+[dependencies.sewer-code-runtime]
 version = "0.3"
 default-features = false
 features = ["openai-completions", "tls"]
@@ -102,14 +102,14 @@ features = ["openai-completions", "tls"]
 
 ```toml
 [dependencies]
-reloaded-code-runtime = { version = "0.3", features = ["full", "linux-bubblewrap"] }
+sewer-code-runtime = { version = "0.3", features = ["full", "linux-bubblewrap"] }
 ```
 
 ### Blocking core tools
 
 ```toml
 [dependencies]
-reloaded-code-core = { version = "0.3", default-features = false, features = ["blocking"] }
+sewer-code-core = { version = "0.3", default-features = false, features = ["blocking"] }
 ```
 
 ### Small release builds

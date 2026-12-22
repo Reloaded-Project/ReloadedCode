@@ -1,6 +1,6 @@
 # Models Catalog
 
-`reloaded-code-models-dev` syncs [models.dev](https://models.dev) data into
+`sewer-code-models-dev` syncs [models.dev](https://models.dev) data into
 a compact `ModelCatalog` for lookup, validation, and display.
 
 ## Why this exists
@@ -34,7 +34,7 @@ graph TD
 ### Async ([tokio], default)
 
 ```rust
-use reloaded_code_models_dev::{CatalogLoadSource, ModelsDevCatalog};
+use sewer_code_models_dev::{CatalogLoadSource, ModelsDevCatalog};
 
 async fn load() -> Result<(), Box<dyn std::error::Error>> {
     let result = ModelsDevCatalog::load().await?;
@@ -57,7 +57,7 @@ async fn load() -> Result<(), Box<dyn std::error::Error>> {
 ### Blocking
 
 ```rust
-use reloaded_code_models_dev::{CatalogLoadSource, ModelsDevCatalog};
+use sewer_code_models_dev::{CatalogLoadSource, ModelsDevCatalog};
 
 fn load() -> Result<(), Box<dyn std::error::Error>> {
     let result = ModelsDevCatalog::load()?;
@@ -69,7 +69,7 @@ fn load() -> Result<(), Box<dyn std::error::Error>> {
 ### Custom cache path
 
 ```rust
-use reloaded_code_models_dev::ModelsDevCatalog;
+use sewer_code_models_dev::ModelsDevCatalog;
 use std::path::PathBuf;
 
 let cache_path = PathBuf::from("/tmp/my-cache");
@@ -80,13 +80,13 @@ let result = ModelsDevCatalog::load_at(&cache_path).await?;
 
 **Location** (platform default):
 
-| Platform | Path                                                         |
-| -------- | ------------------------------------------------------------ |
-| Linux    | `~/.cache/reloaded-code/models.dev.catalog.v1.cache`         |
-| macOS    | `~/Library/Caches/reloaded-code/models.dev.catalog.v1.cache` |
-| Windows  | `%LOCALAPPDATA%\reloaded-code\models.dev.catalog.v1.cache`   |
+| Platform | Path                                                      |
+| -------- | --------------------------------------------------------- |
+| Linux    | `~/.cache/sewer-code/models.dev.catalog.v1.cache`         |
+| macOS    | `~/Library/Caches/sewer-code/models.dev.catalog.v1.cache` |
+| Windows  | `%LOCALAPPDATA%\sewer-code\models.dev.catalog.v1.cache`   |
 
-Override with the `RELOADED_CODE_MODELS_DEV_CACHE_PATH` environment variable.
+Override with the `SEWER_CODE_MODELS_DEV_CACHE_PATH` environment variable.
 
 The cache uses [zstd] level 3 to reduce CPU and memory use during refreshes.
 Existing level 17 caches remain readable.
@@ -120,4 +120,4 @@ See [Custom Providers] for the full schema and API reference.
 [tokio]: https://tokio.rs
 [zstd]: https://facebook.github.io/zstd/
 [Custom Providers]: guides/custom-providers.md
-[supported API]: feature-flags.md#reloaded-code-runtime
+[supported API]: feature-flags.md#sewer-code-runtime

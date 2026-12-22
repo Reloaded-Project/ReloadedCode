@@ -1,7 +1,7 @@
 exclude:
   - paths:
-      - src/reloaded-code-bubblewrap/src/profile/builder.rs
-      - src/reloaded-code-bubblewrap/src/profile/types.rs
+      - src/sewer-code-bubblewrap/src/profile/builder.rs
+      - src/sewer-code-bubblewrap/src/profile/types.rs
     rules:
       - MOD001 # Keep builder setters and profile accessors with their types.
   - paths: [Cargo.toml, src/*/Cargo.toml]
@@ -9,11 +9,11 @@ exclude:
       - TEXT002 # Keep Cargo manifest comments on one line.
 
 exclude_files:
-  - src/reloaded-code-agents/benches/fixtures/* # Input files used by tests and benchmarks.
-  - src/reloaded-code-core/benches/common/* # Source samples and corpus helpers.
-  - src/reloaded-code-core/src/context/*.txt # Agent context embedded in prompts.
+  - src/sewer-code-agents/benches/fixtures/* # Input files used by tests and benchmarks.
+  - src/sewer-code-core/benches/common/* # Source samples and corpus helpers.
+  - src/sewer-code-core/src/context/*.txt # Agent context embedded in prompts.
   - src/*/src/test_helpers.rs # Shared test fixtures.
   - src/*/src/*/test_stubs.rs # Stand-ins for tools and runtimes.
-  - src/reloaded-code-models-dev/src/catalog/test_utils.rs # Mock catalog server.
-  - src/reloaded-code-runtime/examples/agents/**/*.md # Agent definitions loaded by examples.
-  - src/reloaded-code-runtime/examples/hooks/shared.rs # Hook example fixtures.
+  - src/sewer-code-models-dev/src/catalog/test_utils.rs # Mock catalog server.
+  - src/sewer-code-runtime/examples/agents/**/*.md # Agent definitions loaded by examples.
+  - src/sewer-code-runtime/examples/hooks/shared.rs # Hook example fixtures.

@@ -48,10 +48,10 @@ jobs:
           codecov-name: ${{ matrix.label }}
           target: ${{ matrix.target }}
           packages: |
-            reloaded-code-core
-            reloaded-code-agents
-            reloaded-code-runtime
-            reloaded-code-models-dev
+            sewer-code-core
+            sewer-code-agents
+            sewer-code-runtime
+            sewer-code-models-dev
 
       - name: Run tests (Blocking) and upload coverage
         if: matrix.mode == 'blocking'
@@ -64,8 +64,8 @@ jobs:
           codecov-name: ${{ matrix.label }}
           target: ${{ matrix.target }}
           packages: |
-            reloaded-code-core
-            reloaded-code-models-dev
+            sewer-code-core
+            sewer-code-models-dev
           no-default-features: true
           features: "blocking"
 
@@ -73,19 +73,19 @@ jobs:
         if: matrix.mode == 'async' && matrix.linux_bwrap
         shell: bash
         run: |
-          cargo test -p reloaded-code-bubblewrap
-          cargo test -p reloaded-code-core --features linux-bubblewrap
-          cargo test -p reloaded-code-runtime --features full,linux-bubblewrap
+          cargo test -p sewer-code-bubblewrap
+          cargo test -p sewer-code-core --features linux-bubblewrap
+          cargo test -p sewer-code-runtime --features full,linux-bubblewrap
           for api in openai-completions openai-responses anthropic mock; do
-            cargo test -p reloaded-code-runtime --no-default-features --features "$api"
+            cargo test -p sewer-code-runtime --no-default-features --features "$api"
           done
 
       - name: Run Linux-only blocking feature coverage
         if: matrix.mode == 'blocking' && matrix.linux_bwrap
         shell: bash
         run: |
-          cargo test -p reloaded-code-bubblewrap --no-default-features --features blocking
-          cargo test -p reloaded-code-core --no-default-features --features blocking,linux-bubblewrap
+          cargo test -p sewer-code-bubblewrap --no-default-features --features blocking
+          cargo test -p sewer-code-core --no-default-features --features blocking,linux-bubblewrap
 
       - name: Check documentation is valid
         shell: bash
@@ -94,26 +94,26 @@ jobs:
         run: |
           case "${{ matrix.mode }}:${{ matrix.linux_bwrap }}" in
             async:true)
-              cargo doc -p reloaded-code-bubblewrap --document-private-items --no-deps --target ${{ matrix.target }}
-              cargo doc -p reloaded-code-core --features linux-bubblewrap --document-private-items --no-deps --target ${{ matrix.target }}
-              cargo doc -p reloaded-code-agents --document-private-items --no-deps --target ${{ matrix.target }}
-              cargo doc -p reloaded-code-runtime --features linux-bubblewrap --document-private-items --no-deps --target ${{ matrix.target }}
-              cargo doc -p reloaded-code-models-dev --document-private-items --no-deps --target ${{ matrix.target }}
+              cargo doc -p sewer-code-bubblewrap --document-private-items --no-deps --target ${{ matrix.target }}
+              cargo doc -p sewer-code-core --features linux-bubblewrap --document-private-items --no-deps --target ${{ matrix.target }}
+              cargo doc -p sewer-code-agents --document-private-items --no-deps --target ${{ matrix.target }}
+              cargo doc -p sewer-code-runtime --features linux-bubblewrap --document-private-items --no-deps --target ${{ matrix.target }}
+              cargo doc -p sewer-code-models-dev --document-private-items --no-deps --target ${{ matrix.target }}
               ;;
             async:false)
-              cargo doc -p reloaded-code-core --document-private-items --no-deps --target ${{ matrix.target }}
-              cargo doc -p reloaded-code-agents --document-private-items --no-deps --target ${{ matrix.target }}
-              cargo doc -p reloaded-code-runtime --document-private-items --no-deps --target ${{ matrix.target }}
-              cargo doc -p reloaded-code-models-dev --document-private-items --no-deps --target ${{ matrix.target }}
+              cargo doc -p sewer-code-core --document-private-items --no-deps --target ${{ matrix.target }}
+              cargo doc -p sewer-code-agents --document-private-items --no-deps --target ${{ matrix.target }}
+              cargo doc -p sewer-code-runtime --document-private-items --no-deps --target ${{ matrix.target }}
+              cargo doc -p sewer-code-models-dev --document-private-items --no-deps --target ${{ matrix.target }}
               ;;
             blocking:true)
-              cargo doc -p reloaded-code-bubblewrap --no-default-features --features blocking --document-private-items --no-deps --target ${{ matrix.target }}
-              cargo doc -p reloaded-code-core --no-default-features --features blocking,linux-bubblewrap --document-private-items --no-deps --target ${{ matrix.target }}
-              cargo doc -p reloaded-code-models-dev --no-default-features --features blocking --document-private-items --no-deps --target ${{ matrix.target }}
+              cargo doc -p sewer-code-bubblewrap --no-default-features --features blocking --document-private-items --no-deps --target ${{ matrix.target }}
+              cargo doc -p sewer-code-core --no-default-features --features blocking,linux-bubblewrap --document-private-items --no-deps --target ${{ matrix.target }}
+              cargo doc -p sewer-code-models-dev --no-default-features --features blocking --document-private-items --no-deps --target ${{ matrix.target }}
               ;;
             blocking:false)
-              cargo doc -p reloaded-code-core --no-default-features --features blocking --document-private-items --no-deps --target ${{ matrix.target }}
-              cargo doc -p reloaded-code-models-dev --no-default-features --features blocking --document-private-items --no-deps --target ${{ matrix.target }}
+              cargo doc -p sewer-code-core --no-default-features --features blocking --document-private-items --no-deps --target ${{ matrix.target }}
+              cargo doc -p sewer-code-models-dev --no-default-features --features blocking --document-private-items --no-deps --target ${{ matrix.target }}
               ;;
           esac
 
@@ -122,26 +122,26 @@ jobs:
         run: |
           case "${{ matrix.mode }}:${{ matrix.linux_bwrap }}" in
             async:true)
-              cargo clippy -p reloaded-code-bubblewrap --target ${{ matrix.target }} -- -D warnings
-              cargo clippy -p reloaded-code-core --features linux-bubblewrap --target ${{ matrix.target }} -- -D warnings
-              cargo clippy -p reloaded-code-agents --target ${{ matrix.target }} -- -D warnings
-              cargo clippy -p reloaded-code-runtime --features linux-bubblewrap --target ${{ matrix.target }} -- -D warnings
-              cargo clippy -p reloaded-code-models-dev --target ${{ matrix.target }} -- -D warnings
+              cargo clippy -p sewer-code-bubblewrap --target ${{ matrix.target }} -- -D warnings
+              cargo clippy -p sewer-code-core --features linux-bubblewrap --target ${{ matrix.target }} -- -D warnings
+              cargo clippy -p sewer-code-agents --target ${{ matrix.target }} -- -D warnings
+              cargo clippy -p sewer-code-runtime --features linux-bubblewrap --target ${{ matrix.target }} -- -D warnings
+              cargo clippy -p sewer-code-models-dev --target ${{ matrix.target }} -- -D warnings
               ;;
             async:false)
-              cargo clippy -p reloaded-code-core --target ${{ matrix.target }} -- -D warnings
-              cargo clippy -p reloaded-code-agents --target ${{ matrix.target }} -- -D warnings
-              cargo clippy -p reloaded-code-runtime --target ${{ matrix.target }} -- -D warnings
-              cargo clippy -p reloaded-code-models-dev --target ${{ matrix.target }} -- -D warnings
+              cargo clippy -p sewer-code-core --target ${{ matrix.target }} -- -D warnings
+              cargo clippy -p sewer-code-agents --target ${{ matrix.target }} -- -D warnings
+              cargo clippy -p sewer-code-runtime --target ${{ matrix.target }} -- -D warnings
+              cargo clippy -p sewer-code-models-dev --target ${{ matrix.target }} -- -D warnings
               ;;
             blocking:true)
-              cargo clippy -p reloaded-code-bubblewrap --no-default-features --features blocking --target ${{ matrix.target }} -- -D warnings
-              cargo clippy -p reloaded-code-core --no-default-features --features blocking,linux-bubblewrap --target ${{ matrix.target }} -- -D warnings
-              cargo clippy -p reloaded-code-models-dev --no-default-features --features blocking --target ${{ matrix.target }} -- -D warnings
+              cargo clippy -p sewer-code-bubblewrap --no-default-features --features blocking --target ${{ matrix.target }} -- -D warnings
+              cargo clippy -p sewer-code-core --no-default-features --features blocking,linux-bubblewrap --target ${{ matrix.target }} -- -D warnings
+              cargo clippy -p sewer-code-models-dev --no-default-features --features blocking --target ${{ matrix.target }} -- -D warnings
               ;;
             blocking:false)
-              cargo clippy -p reloaded-code-core --no-default-features --features blocking --target ${{ matrix.target }} -- -D warnings
-              cargo clippy -p reloaded-code-models-dev --no-default-features --features blocking --target ${{ matrix.target }} -- -D warnings
+              cargo clippy -p sewer-code-core --no-default-features --features blocking --target ${{ matrix.target }} -- -D warnings
+              cargo clippy -p sewer-code-models-dev --no-default-features --features blocking --target ${{ matrix.target }} -- -D warnings
               ;;
           esac
 
@@ -177,17 +177,17 @@ jobs:
 
       matrix:
         include:
-          - { label: "Core Async", package: reloaded-code-core, feature_group: only-explicit-features, features: tokio, prefix_key: core-async-tokio }
-          - { label: "Core Async+Linux", package: reloaded-code-core, feature_group: only-explicit-features, features: "tokio,linux-bubblewrap", prefix_key: core-async-tokio-linux-bwrap }
-          - { label: "Runtime Full", package: reloaded-code-runtime, feature_group: only-explicit-features, features: full, prefix_key: runtime-async-full }
-          - { label: "Runtime Full+Linux", package: reloaded-code-runtime, feature_group: only-explicit-features, features: "full,linux-bubblewrap", prefix_key: runtime-async-full-linux-bwrap }
-          - { label: "Agents+Models", package: "reloaded-code-agents,reloaded-code-models-dev", feature_group: default-features, features: "", prefix_key: agents-models-dev-default }
-          - { label: "Bubblewrap Base", package: reloaded-code-bubblewrap, feature_group: only-explicit-features, features: "", prefix_key: bubblewrap-base }
-          - { label: "Bubblewrap Async", package: reloaded-code-bubblewrap, feature_group: only-explicit-features, features: tokio, prefix_key: bubblewrap-tokio }
-          - { label: "Bubblewrap Blocking", package: reloaded-code-bubblewrap, feature_group: only-explicit-features, features: blocking, prefix_key: bubblewrap-blocking }
-          - { label: "Core Blocking", package: reloaded-code-core, feature_group: only-explicit-features, features: blocking, prefix_key: core-blocking }
-          - { label: "Core Blocking+Linux", package: reloaded-code-core, feature_group: only-explicit-features, features: "blocking,linux-bubblewrap", prefix_key: core-blocking-linux-bwrap }
-          - { label: "Models Blocking", package: reloaded-code-models-dev, feature_group: only-explicit-features, features: blocking, prefix_key: models-dev-blocking }
+          - { label: "Core Async", package: sewer-code-core, feature_group: only-explicit-features, features: tokio, prefix_key: core-async-tokio }
+          - { label: "Core Async+Linux", package: sewer-code-core, feature_group: only-explicit-features, features: "tokio,linux-bubblewrap", prefix_key: core-async-tokio-linux-bwrap }
+          - { label: "Runtime Full", package: sewer-code-runtime, feature_group: only-explicit-features, features: full, prefix_key: runtime-async-full }
+          - { label: "Runtime Full+Linux", package: sewer-code-runtime, feature_group: only-explicit-features, features: "full,linux-bubblewrap", prefix_key: runtime-async-full-linux-bwrap }
+          - { label: "Agents+Models", package: "sewer-code-agents,sewer-code-models-dev", feature_group: default-features, features: "", prefix_key: agents-models-dev-default }
+          - { label: "Bubblewrap Base", package: sewer-code-bubblewrap, feature_group: only-explicit-features, features: "", prefix_key: bubblewrap-base }
+          - { label: "Bubblewrap Async", package: sewer-code-bubblewrap, feature_group: only-explicit-features, features: tokio, prefix_key: bubblewrap-tokio }
+          - { label: "Bubblewrap Blocking", package: sewer-code-bubblewrap, feature_group: only-explicit-features, features: blocking, prefix_key: bubblewrap-blocking }
+          - { label: "Core Blocking", package: sewer-code-core, feature_group: only-explicit-features, features: blocking, prefix_key: core-blocking }
+          - { label: "Core Blocking+Linux", package: sewer-code-core, feature_group: only-explicit-features, features: "blocking,linux-bubblewrap", prefix_key: core-blocking-linux-bwrap }
+          - { label: "Models Blocking", package: sewer-code-models-dev, feature_group: only-explicit-features, features: blocking, prefix_key: models-dev-blocking }
 
     steps:
       - name: Run semver check surface
@@ -215,11 +215,11 @@ jobs:
         with:
           rust-crates-io-token: ${{ secrets.CRATES_IO_TOKEN }}
           rust-cargo-project-paths: |
-            src/reloaded-code-bubblewrap
-            src/reloaded-code-core
-            src/reloaded-code-agents
-            src/reloaded-code-models-dev
-            src/reloaded-code-runtime
+            src/sewer-code-bubblewrap
+            src/sewer-code-core
+            src/sewer-code-agents
+            src/sewer-code-models-dev
+            src/sewer-code-runtime
           compression-tool: 7z
           artifact-groups-file: .github/artifact-groups.yml
           changelog-enabled: "true"

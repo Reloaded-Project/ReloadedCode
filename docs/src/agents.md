@@ -126,7 +126,7 @@ supply. You can build your own catalog or use [models.dev].
 
 Load the catalog before resolving agents. See
 [Models Catalog] for setup instructions and the
-`reloaded-code-models-dev` crate API.
+`sewer-code-models-dev` crate API.
 
 ### Tool settings
 

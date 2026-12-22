@@ -15,7 +15,7 @@ Choose a profile and verify your setup before deploying.
     File tools (`read`, `write`, `edit`, `glob`, `grep`) are sandboxed to the
     workspace root by default. See [Enabling sandboxing].
 
-For server-side deployments, `reloaded-code` provides two layers of
+For server-side deployments, `sewer-code` provides two layers of
 protection:
 
 1. **Path resolvers** - restrict which files the file tools (`read`,
@@ -45,12 +45,12 @@ or unusable, you get an explicit error.
     Use an empty temporary directory for this example.
 
 Add these dependencies to the program in [Getting Started].
-Replace the existing `reloaded-code-runtime` entry.
+Replace the existing `sewer-code-runtime` entry.
 
 ```toml
 [dependencies]
-reloaded-code-runtime = { version = "0.3", features = ["linux-bubblewrap"] }
-reloaded-code-bubblewrap = "0.1"
+sewer-code-runtime = { version = "0.3", features = ["linux-bubblewrap"] }
+sewer-code-bubblewrap = "0.1"
 tempfile = "3"
 ```
 
@@ -58,7 +58,7 @@ Add `bash: allow` under `permission` in `agents/coder.md`.
 Replace the lines from `let build_context` through `println!` with:
 
 ```rust
-use reloaded_code_bubblewrap::Preset;
+use sewer_code_bubblewrap::Preset;
 
 // Keep the temporary workspace until the run finishes.
 let workspace = tempfile::tempdir()?;
@@ -89,7 +89,7 @@ Shell isolation does not restrict file tools or `webfetch`.
 To run the separate [sandbox example] on Linux, set `SYNTHETIC_API_KEY` first:
 
 ```sh
-cargo run -p reloaded-code-runtime --features linux-bubblewrap --example runtime-sandboxed-bash
+cargo run -p sewer-code-runtime --features linux-bubblewrap --example runtime-sandboxed-bash
 ```
 
 ### The two profiles
@@ -213,7 +213,7 @@ and design rationale, see [Profile Reference](extra-sandboxing-notes.md).
 - [ ] Cache and build output directories work correctly
 - [ ] No unintended host paths are writable from inside the sandbox
 
-[Preset]: https://docs.rs/reloaded-code-bubblewrap/latest/reloaded_code_bubblewrap/profile/enum.Preset.html
+[Preset]: https://docs.rs/sewer-code-bubblewrap/latest/sewer_code_bubblewrap/profile/enum.Preset.html
 [Feature Flags]: feature-flags.md
 [Enabling sandboxing]: #enabling-sandboxing
 [Path resolvers]: tools.md#path-resolvers

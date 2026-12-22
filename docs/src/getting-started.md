@@ -35,20 +35,20 @@ Use [feature flags] to select just one API or run a local model.
     **2.** Add the dependencies:
     ```toml
     [dependencies]
-    reloaded-code-runtime = "0.3"
-    reloaded-code-agents = "0.1"
-    reloaded-code-core = "0.3"
-    reloaded-code-models-dev = "0.1"
+    sewer-code-runtime = "0.3"
+    sewer-code-agents = "0.1"
+    sewer-code-core = "0.3"
+    sewer-code-models-dev = "0.1"
     tokio = { version = "1", features = ["rt", "macros"] }
     ```
 
     **3.** Set `OPENAI_API_KEY` in your environment, then run the agent:
 
     ```rust
-    use reloaded_code_agents::{AgentCatalog, AgentLoader, AgentRuntimeBuilder};
-    use reloaded_code_core::CredentialResolver;
-    use reloaded_code_models_dev::ModelsDevCatalog;
-    use reloaded_code_runtime::{AgentBuildContext, AgentDefaults};
+    use sewer_code_agents::{AgentCatalog, AgentLoader, AgentRuntimeBuilder};
+    use sewer_code_core::CredentialResolver;
+    use sewer_code_models_dev::ModelsDevCatalog;
+    use sewer_code_runtime::{AgentBuildContext, AgentDefaults};
     use std::sync::Arc;
 
     const MODEL_ID: &str = "openai/gpt-4o";
@@ -75,7 +75,7 @@ Use [feature flags] to select just one API or run a local model.
             Arc::new(runtime),
             Arc::new(load_result.catalog),
             Arc::new(CredentialResolver::new()),
-            Arc::from(reloaded_code_core::resolve_workspace_root()?),
+            Arc::from(sewer_code_core::resolve_workspace_root()?),
         );
 
         // Build a named agent and run it
@@ -114,7 +114,7 @@ See [Tools > Custom tools] to give `coder` a `web_search` tool.
 If the override is missing or empty, it checks the environment variable.
 
 ```rust
-use reloaded_code_core::CredentialResolver;
+use sewer_code_core::CredentialResolver;
 
 let mut resolver = CredentialResolver::new();
 resolver.set_override("OPENAI_API_KEY", "sk-...");
@@ -132,19 +132,19 @@ The OpenAI walkthrough uses `OPENAI_API_KEY` instead.
 
 ```bash
 # Basic agent setup
-cargo run --example runtime-basic -p reloaded-code-runtime
+cargo run --example runtime-basic -p sewer-code-runtime
 
 # Sandboxed file access (restricted to allowed directories)
-cargo run --example runtime-sandboxed -p reloaded-code-runtime
+cargo run --example runtime-sandboxed -p sewer-code-runtime
 
 # Sandboxed bash execution (Linux, requires bubblewrap)
-cargo run --example runtime-sandboxed-bash --features linux-bubblewrap -p reloaded-code-runtime
+cargo run --example runtime-sandboxed-bash --features linux-bubblewrap -p sewer-code-runtime
 
 # Agent catalog loading from markdown files
-cargo run --example runtime-agents -p reloaded-code-runtime --features models-dev
+cargo run --example runtime-agents -p sewer-code-runtime --features models-dev
 
 # Multi-agent task delegation (orchestrator delegates to sub-agents)
-cargo run --example runtime-task -p reloaded-code-runtime --features models-dev
+cargo run --example runtime-task -p sewer-code-runtime --features models-dev
 ```
 
 See [Examples] for the full list with descriptions and
@@ -156,7 +156,7 @@ For production deployments handling untrusted input, enable sandboxing:
 
 ```toml
 [dependencies]
-reloaded-code-runtime = { version = "0.3", features = ["linux-bubblewrap"] }
+sewer-code-runtime = { version = "0.3", features = ["linux-bubblewrap"] }
 ```
 
 Set file permissions and call `with_temp_sandbox` on the build context to
@@ -183,7 +183,7 @@ For a separate program that calls core tools directly, you can use `blocking`:
 
 ```toml
 [dependencies]
-reloaded-code-core = { version = "0.3", default-features = false, features = ["blocking"] }
+sewer-code-core = { version = "0.3", default-features = false, features = ["blocking"] }
 ```
 
 Don't combine `blocking` with `tokio`, `tokio-local` or the agent runtime.
@@ -196,14 +196,14 @@ Don't combine `blocking` with `tokio`, `tokio-local` or the agent runtime.
 
 [OpenCode]: https://opencode.ai/
 [bubblewrap]: https://github.com/containers/bubblewrap
-[`ToolContext`]: https://docs.rs/reloaded-code-core/latest/reloaded_code_core/trait.ToolContext.html
-[`CustomTool`]: https://docs.rs/reloaded-code-core/latest/reloaded_code_core/trait.CustomTool.html
-[`ToolFactory`]: https://docs.rs/reloaded-code-core/latest/reloaded_code_core/trait.ToolFactory.html
+[`ToolContext`]: https://docs.rs/sewer-code-core/latest/sewer_code_core/trait.ToolContext.html
+[`CustomTool`]: https://docs.rs/sewer-code-core/latest/sewer_code_core/trait.CustomTool.html
+[`ToolFactory`]: https://docs.rs/sewer-code-core/latest/sewer_code_core/trait.ToolFactory.html
 [Examples]: examples.md
 [Sandboxing]: sandboxing.md#the-two-profiles
 [not identical]: migration.md
-[runtime-basic]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/runtime-basic.rs
-[runtime-agents]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/runtime-agents.rs
+[runtime-basic]: https://github.com/Reloaded-Project/SewerCode/blob/main/src/sewer-code-runtime/examples/runtime-basic.rs
+[runtime-agents]: https://github.com/Reloaded-Project/SewerCode/blob/main/src/sewer-code-runtime/examples/runtime-agents.rs
 [Tools > Custom tools]: tools.md#custom-tools
 [Custom Framework]: guides/custom-framework.md
 [Tools]: tools.md

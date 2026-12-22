@@ -6,7 +6,7 @@ hide:
 <link rel="stylesheet" href="assets/landing.css">
 
 <div class="landing-hero">
-  <h1>ReloadedCode</h1>
+  <h1>SewerCode</h1>
   <p class="tagline">
     Production-grade coding agent tools in Rust.<br>
     Stream model replies and tool calls in your application.
@@ -14,20 +14,20 @@ hide:
 </div>
 
 <div class="landing-badges">
-  <img alt="CI" src="https://github.com/Reloaded-Project/ReloadedCode/actions/workflows/rust.yml/badge.svg">
-  <img alt="crates.io" src="https://img.shields.io/crates/v/reloaded-code-core.svg">
+  <img alt="CI" src="https://github.com/Reloaded-Project/SewerCode/actions/workflows/rust.yml/badge.svg">
+  <img alt="crates.io" src="https://img.shields.io/crates/v/sewer-code-core.svg">
 
-  <img alt="docs.rs" src="https://img.shields.io/docsrs/reloaded-code-core">
-  <img alt="License" src="https://img.shields.io/crates/l/reloaded-code-core">
+  <img alt="docs.rs" src="https://img.shields.io/docsrs/sewer-code-core">
+  <img alt="License" src="https://img.shields.io/crates/l/sewer-code-core">
 
 </div>
 
 <div class="landing-cta">
   <a href="getting-started" class="md-button md-button--primary">Get Started</a>
-  <a href="https://github.com/Reloaded-Project/ReloadedCode"
+  <a href="https://github.com/Reloaded-Project/SewerCode"
      class="md-button">View on GitHub</a>
 
-  <a href="https://docs.rs/reloaded-code-core/latest/reloaded_code_core/"
+  <a href="https://docs.rs/sewer-code-core/latest/sewer_code_core/"
      class="md-button">API Reference</a>
   <a href="examples.md" class="md-button">Examples</a>
 </div>
@@ -36,7 +36,7 @@ hide:
 
 ## Why this project?
 
-reloaded-code started as "an OpenCode for servers." Headless,
+sewer-code started as "an OpenCode for servers." Headless,
 sandboxed, and cheap to host for non-commercial use.
 
 [OpenCode] is a **TypeScript application** in its own process.
@@ -47,7 +47,7 @@ of RAM.
 What if you need those same tools for a server? A Discord bot?
 A CI pipeline? A custom product?
 
-**reloaded-code** ships the same agent tools as a Rust library.
+**sewer-code** ships the same agent tools as a Rust library.
 Choose your model API and grant tools explicitly.
 Set `task: deny` to disable delegation.
 
@@ -125,10 +125,10 @@ Set `task: deny` to disable delegation.
 
 ```toml
 [dependencies]
-reloaded-code-runtime = "0.3"
-reloaded-code-agents = "0.1"
-reloaded-code-core = "0.3"
-reloaded-code-models-dev = "0.1"
+sewer-code-runtime = "0.3"
+sewer-code-agents = "0.1"
+sewer-code-core = "0.3"
+sewer-code-models-dev = "0.1"
 tokio = { version = "1", features = ["rt", "macros"] }
 ```
 
@@ -152,10 +152,10 @@ You are a coding assistant. Use the available tools to complete the user's task.
 **3.** Set `OPENAI_API_KEY` in your environment, then run this program:
 
 ```rust
-use reloaded_code_agents::{AgentCatalog, AgentLoader, AgentRuntimeBuilder};
-use reloaded_code_core::CredentialResolver;
-use reloaded_code_models_dev::ModelsDevCatalog;
-use reloaded_code_runtime::{AgentBuildContext, AgentDefaults};
+use sewer_code_agents::{AgentCatalog, AgentLoader, AgentRuntimeBuilder};
+use sewer_code_core::CredentialResolver;
+use sewer_code_models_dev::ModelsDevCatalog;
+use sewer_code_runtime::{AgentBuildContext, AgentDefaults};
 use std::sync::Arc;
 
 const MODEL_ID: &str = "openai/gpt-4o";
@@ -178,7 +178,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Arc::new(runtime),
         Arc::new(load_result.catalog),
         Arc::new(CredentialResolver::new()),
-        Arc::from(reloaded_code_core::resolve_workspace_root()?),
+        Arc::from(sewer_code_core::resolve_workspace_root()?),
     );
 
     let agent = build_context.build("coder")?;
@@ -195,27 +195,27 @@ dependency setup and an alternate path without agent files.
 
 <div class="crate-grid">
   <div class="crate-card">
-    <h3><a href="https://crates.io/crates/reloaded-code-core">core</a></h3>
+    <h3><a href="https://crates.io/crates/sewer-code-core">core</a></h3>
     <p>Framework-agnostic tools for building coding agents. File operations, search, shell, permissions, system prompts - use with any LLM framework.</p>
   </div>
   <div class="crate-card">
-    <h3><a href="https://crates.io/crates/reloaded-code-agents">agents</a></h3>
+    <h3><a href="https://crates.io/crates/sewer-code-agents">agents</a></h3>
     <p>Load agents from Markdown files, set tool permissions and add <a href="hooks">hooks</a> to watch or change tool calls.</p>
   </div>
   <div class="crate-card">
-    <h3><a href="https://crates.io/crates/reloaded-code-runtime">runtime</a></h3>
+    <h3><a href="https://crates.io/crates/sewer-code-runtime">runtime</a></h3>
     <p>Streaming Chat Completions, Responses and Anthropic Messages clients with tool calls, hooks and delegation.</p>
   </div>
   <div class="crate-card">
-    <h3><a href="https://crates.io/crates/reloaded-code-provider-config">provider-config</a></h3>
+    <h3><a href="https://crates.io/crates/sewer-code-provider-config">provider-config</a></h3>
     <p>YAML-based custom provider definitions. Add providers without writing Rust code, merge multiple config sources, convert to catalog types.</p>
   </div>
   <div class="crate-card">
-    <h3><a href="https://crates.io/crates/reloaded-code-bubblewrap">bubblewrap</a></h3>
+    <h3><a href="https://crates.io/crates/sewer-code-bubblewrap">bubblewrap</a></h3>
     <p>Sandbox shell execution on Linux. Network-isolated, filesystem-filtered profiles for untrusted input. Two presets included.</p>
   </div>
   <div class="crate-card">
-    <h3><a href="https://crates.io/crates/reloaded-code-models-dev">models-dev</a></h3>
+    <h3><a href="https://crates.io/crates/sewer-code-models-dev">models-dev</a></h3>
     <p>Sync the <a href="https://models.dev">models.dev</a> catalog with ETag caching and offline fallback.</p>
   </div>
 </div>
@@ -228,7 +228,7 @@ dependency setup and an alternate path without agent files.
     <tr>
       <th>Aspect</th>
       <th>OpenCode</th>
-      <th>reloaded-code</th>
+      <th>sewer-code</th>
     </tr>
   </thead>
   <tbody>
