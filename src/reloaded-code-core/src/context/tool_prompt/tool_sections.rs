@@ -28,8 +28,6 @@ pub(super) fn render_tool(prompt: ToolPrompt, output: &mut String, facts: ToolPr
         ToolPrompt::Glob { .. } => write_glob_section(output, facts),
         ToolPrompt::Grep { .. } => write_grep_section(output, facts),
         ToolPrompt::WebFetch => write_webfetch_section(output),
-        ToolPrompt::TodoRead => write_todo_read_section(output),
-        ToolPrompt::TodoWrite => write_todo_write_section(output),
         ToolPrompt::Task => write_task_section(output, facts),
     }
 }
@@ -172,26 +170,6 @@ fn write_webfetch_section(output: &mut String) {
             - Maximum response size is `{}` bytes.\n\
             - Use this for known URLs, not web search. Prefer a more specialized web tool when one exists.\n",
             webfetch::MAX_RESPONSE_SIZE,
-        ),
-    );
-}
-
-fn write_todo_read_section(output: &mut String) {
-    output.push_str(
-        "- Output is plain text: either `No tasks.` or one line per task with status icon, priority, id, and content.\n\
-- Use it before starting or resuming complex work when you need the current task list.\n",
-    );
-}
-
-fn write_todo_write_section(output: &mut String) {
-    output.push_str(
-        formatcp!(
-            "- Use it for multi-step or non-trivial work, or when the user asks for task tracking. Skip it for a single small task.\n\
-            - Send the full desired list each time; this tool replaces the whole list.\n\
-            - `{}` and `{}` must not be empty.\n\
-            - Keep task text short and imperative. Update statuses as you work; keep one `in_progress` task when practical.\n",
-            crate::tool_metadata::todo_write::param::ID.name,
-            crate::tool_metadata::todo_write::param::CONTENT.name,
         ),
     );
 }

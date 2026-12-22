@@ -3,34 +3,93 @@
 use super::{
     string_from_utf8_or_lossy, timeout_error_with_kill_failure,
     timeout_message_with_buffered_output, validate_workdir, BashExecutionMode, BashOutput,
-    PIPE_BUFFER_CAPACITY,
 };
 use crate::error::{ToolError, ToolResult};
 use crate::permissions_ext::OptionRulesetExt;
 use crate::tool_metadata::bash as bash_meta;
-use core::pin::Pin;
 use core::time::Duration;
-use parking_lot::Mutex;
 use process_wrap::tokio::*;
 #[cfg(all(feature = "linux-bubblewrap", target_os = "linux"))]
 use reloaded_code_bubblewrap::wrap::tokio as linux_bwrap_wrap;
 use std::path::Path;
 use std::process::Stdio;
-use std::sync::Arc;
-use tokio::io::{AsyncRead, AsyncReadExt};
-use tokio::task::JoinHandle;
+use tokio::io::AsyncReadExt;
+use tokio::sync::oneshot;
+use tokio::time::Instant;
 
 /// Maximum time to wait for pipe drains after timeout kill.
 const PIPE_DRAIN_GRACE_PERIOD: Duration = Duration::from_millis(100);
-/// Read chunk size for async pipe draining.
-const PIPE_DRAIN_READ_CHUNK: usize = 8 * 1024;
 
-struct PipeDrainTask {
-    handle: JoinHandle<()>,
-    buffer: SharedPipeBuffer,
+// Kill the whole group or Windows job if Tokio shuts down during a command.
+struct RunningChild(Box<dyn ChildWrapper>);
+
+impl RunningChild {
+    async fn capture(
+        &mut self,
+        deadline: Instant,
+        timeout: Duration,
+        mut cancelled: oneshot::Receiver<()>,
+    ) -> ToolResult<BashOutput> {
+        let child = &mut *self.0;
+        let mut stdout = child.stdout().take().expect("stdout was piped");
+        let mut stderr = child.stderr().take().expect("stderr was piped");
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let status = {
+            // Keep the group leader until both pipes close. A background command
+            // can keep writing after the shell exits.
+            let drains = async {
+                // Drain both pipes while waiting so a full pipe cannot block the child.
+                let _ = tokio::join!(stdout.read_to_end(&mut out), stderr.read_to_end(&mut err));
+            };
+
+            tokio::pin!(drains);
+            let mut drained = false;
+            tokio::select! {
+                biased;
+                _ = &mut cancelled => {
+                    stop_command(child).await?;
+                    return Err(ToolError::Execution("command cancelled".into()));
+                }
+                _ = tokio::time::sleep_until(deadline) => {
+                    // Timeout: explicitly kill the process tree (Job Object on Windows,
+                    // process group on Unix), then briefly await pipe drains for buffered output.
+                    let error = stop_command(child).await.err();
+                    if !drained {
+                        let _ = tokio::time::timeout(PIPE_DRAIN_GRACE_PERIOD, &mut drains).await;
+                    }
+
+                    Err(error)
+                }
+                result = async {
+                    (&mut drains).await;
+                    drained = true;
+                    child.wait().await
+                } => Ok(result?),
+            }
+        };
+
+        match status {
+            Ok(status) => Ok(BashOutput {
+                exit_code: status.code(),
+                stdout: string_from_utf8_or_lossy(out),
+                stderr: string_from_utf8_or_lossy(err),
+            }),
+            Err(error) => Err(timeout_error_with_kill_failure(
+                timeout_message_with_buffered_output(timeout, &out, &err),
+                error.map(|e| e.to_string()),
+            )),
+        }
+    }
 }
 
-type SharedPipeBuffer = Arc<Mutex<Vec<u8>>>;
+impl Drop for RunningChild {
+    fn drop(&mut self) {
+        if self.0.id().is_some() {
+            let _ = self.0.start_kill();
+        }
+    }
+}
 
 /// Checks permissions and runs a shell command.
 ///
@@ -99,6 +158,7 @@ pub async fn execute_command(
 /// # Remarks
 ///
 /// On timeout, termination targets the Unix process group or Windows job.
+/// Dropping the command future also stops the command.
 pub async fn execute_command_with_mode(
     mode: &BashExecutionMode,
     command: &str,
@@ -141,58 +201,21 @@ pub(in crate::tools::bash) async fn run_wrapped_command(
     mut wrap: CommandWrap,
     timeout: Duration,
 ) -> ToolResult<BashOutput> {
-    let mut child: Box<dyn ChildWrapper> = wrap
+    wrap.wrap(KillOnDrop);
+    let child = wrap
         .spawn()
         .map_err(|e| ToolError::Execution(e.to_string()))?;
+    let mut child = RunningChild(child);
+    let deadline = Instant::now() + timeout;
 
-    // Drain both pipes while waiting so a full pipe cannot block the child.
-    let stdout_pipe = child.stdout().take().expect("stdout was piped");
-    let stderr_pipe = child.stderr().take().expect("stderr was piped");
-
-    // Keep output drains independent from timeout selection so timed-out
-    // commands can still return buffered stdout/stderr.
-    let stdout_task = spawn_pipe_drain_task(stdout_pipe);
-    let stderr_task = spawn_pipe_drain_task(stderr_pipe);
-
-    // Race between timeout and process completion. Pipe drain tasks keep running
-    // regardless of which branch wins this select.
-    let wait_result = tokio::select! {
-        biased;  // Check timeout first for consistent behavior
-
-        _ = tokio::time::sleep(timeout) => None,
-        status = child.wait() => Some(status),
-    };
-
-    match wait_result {
-        Some(status) => {
-            let (stdout_data, stderr_data) = tokio::join!(
-                await_pipe_drain_task(stdout_task),
-                await_pipe_drain_task(stderr_task)
-            );
-            let status = status.map_err(|e| ToolError::Execution(e.to_string()))?;
-
-            Ok(BashOutput {
-                exit_code: status.code(),
-                stdout: string_from_utf8_or_lossy(stdout_data),
-                stderr: string_from_utf8_or_lossy(stderr_data),
-            })
-        }
-        None => {
-            // Timeout: explicitly kill the process tree (Job Object on Windows,
-            // process group on Unix), then briefly await pipe drains for buffered output.
-            let kill_result = Pin::from(child.kill()).await;
-
-            let (stdout_data, stderr_data) = tokio::join!(
-                await_pipe_drain_task_with_grace(stdout_task, PIPE_DRAIN_GRACE_PERIOD),
-                await_pipe_drain_task_with_grace(stderr_task, PIPE_DRAIN_GRACE_PERIOD)
-            );
-
-            Err(timeout_error_with_kill_failure(
-                timeout_message_with_buffered_output(timeout, &stdout_data, &stderr_data),
-                kill_result.err().map(|e| e.to_string()),
-            ))
-        }
-    }
+    // The timeout must keep running even if the caller stops polling the stream.
+    let (cancel, cancelled) = oneshot::channel();
+    let task = tokio::spawn(async move { child.capture(deadline, timeout, cancelled).await });
+    let result = task
+        .await
+        .map_err(|e| ToolError::Execution(e.to_string()))?;
+    drop(cancel);
+    result
 }
 
 fn build_host_wrap(command: &str, workdir: Option<&Path>) -> ToolResult<CommandWrap> {
@@ -230,58 +253,15 @@ fn build_host_wrap(command: &str, workdir: Option<&Path>) -> ToolResult<CommandW
     Ok(wrap)
 }
 
-#[inline]
-fn spawn_pipe_drain_task<R>(mut pipe: R) -> PipeDrainTask
-where
-    R: AsyncRead + Unpin + Send + 'static,
-{
-    let buffer: SharedPipeBuffer = Arc::new(Mutex::new(Vec::with_capacity(PIPE_BUFFER_CAPACITY)));
-    let task_buffer = Arc::clone(&buffer);
-
-    let handle = tokio::spawn(async move {
-        let mut chunk = [0_u8; PIPE_DRAIN_READ_CHUNK];
-        loop {
-            match pipe.read(&mut chunk).await {
-                Ok(0) => break,
-                Ok(read) => task_buffer.lock().extend_from_slice(&chunk[..read]),
-                Err(_) => break,
-            }
-        }
-    });
-
-    PipeDrainTask { handle, buffer }
-}
-
-#[inline]
-async fn await_pipe_drain_task(task: PipeDrainTask) -> Vec<u8> {
-    let PipeDrainTask { handle, buffer } = task;
-    let _ = handle.await;
-    take_pipe_buffer(buffer)
-}
-
-#[inline]
-async fn await_pipe_drain_task_with_grace(task: PipeDrainTask, grace: Duration) -> Vec<u8> {
-    let PipeDrainTask { mut handle, buffer } = task;
-
-    tokio::select! {
-        _ = &mut handle => {},
-        _ = tokio::time::sleep(grace) => {
-            // Preserve strict timeout semantics while retaining buffered bytes.
-            // Buffer state is shared outside the task so abort cannot discard it.
-            handle.abort();
-            let _ = handle.await;
-        }
+async fn stop_command(child: &mut dyn ChildWrapper) -> std::io::Result<()> {
+    #[cfg(unix)]
+    if child.id().is_none() {
+        return Ok(());
     }
 
-    take_pipe_buffer(buffer)
-}
-
-#[inline]
-fn take_pipe_buffer(buffer: SharedPipeBuffer) -> Vec<u8> {
-    match Arc::try_unwrap(buffer) {
-        Ok(mutex) => mutex.into_inner(),
-        Err(shared) => core::mem::take(&mut *shared.lock()),
-    }
+    child.start_kill()?;
+    child.wait().await?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -292,7 +272,6 @@ mod tests {
     use crate::tools::{BashRequest, BashSettings};
     use std::io::Write;
     use tempfile::TempDir;
-    use tokio::sync::oneshot;
 
     type TestResult = Result<(), ExpandError>;
 
@@ -446,28 +425,19 @@ mod tests {
         }
     }
 
+    // The deadline still applies when a descendant holds the output pipe open.
+    #[cfg(unix)]
     #[tokio::test]
-    async fn grace_abort_retains_shared_pipe_buffer() {
-        let buffer: SharedPipeBuffer = Arc::new(Mutex::new(Vec::with_capacity(32)));
-        let task_buffer = Arc::clone(&buffer);
-        let (written_tx, written_rx) = oneshot::channel();
-        let (_block_tx, block_rx) = oneshot::channel::<()>();
+    async fn timeout_should_keep_output_when_a_pipe_stays_open() {
+        // Arrange
+        let command = "echo partial-output; sleep 1 &";
 
-        let handle = tokio::spawn(async move {
-            task_buffer.lock().extend_from_slice(b"partial-output");
-            let _ = written_tx.send(());
-            let _ = block_rx.await; // block infinitely, task will be cancelled by grace period timeout
-        });
+        // Act
+        let result =
+            execute_command_with_mode(&BashExecutionMode::Host, command, None, 150, 1000).await;
 
-        written_rx
-            .await
-            .expect("drain task should write buffered output before abort");
-
-        let data =
-            await_pipe_drain_task_with_grace(PipeDrainTask { handle, buffer }, Duration::ZERO)
-                .await;
-
-        assert_eq!(data, b"partial-output");
+        // Assert
+        assert!(matches!(result, Err(ToolError::Timeout(text)) if text.contains("partial-output")));
     }
 
     #[tokio::test]

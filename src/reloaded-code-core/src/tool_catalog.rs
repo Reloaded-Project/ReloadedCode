@@ -6,11 +6,11 @@
 
 use crate::tool_metadata::{
     bash as bash_meta, edit as edit_meta, glob as glob_meta, grep as grep_meta, read as read_meta,
-    task as task_meta, todo_read as todo_read_meta, todo_write as todo_write_meta,
-    webfetch as webfetch_meta, write as write_meta,
+    task as task_meta, webfetch as webfetch_meta, write as write_meta,
 };
 
-const DEFAULT_TOOLS: [ToolCatalogEntry; 10] = [
+/// Built-in tools in prompt order, before feature and permission checks.
+pub const DEFAULT_TOOLS: [ToolCatalogEntry; 8] = [
     ToolCatalogEntry::new(read_meta::NAME, ToolCatalogKind::Read),
     ToolCatalogEntry::new(write_meta::NAME, ToolCatalogKind::Write),
     ToolCatalogEntry::new(edit_meta::NAME, ToolCatalogKind::Edit),
@@ -18,8 +18,6 @@ const DEFAULT_TOOLS: [ToolCatalogEntry; 10] = [
     ToolCatalogEntry::new(grep_meta::NAME, ToolCatalogKind::Grep),
     ToolCatalogEntry::new(bash_meta::NAME, ToolCatalogKind::Bash),
     ToolCatalogEntry::new(webfetch_meta::NAME, ToolCatalogKind::WebFetch),
-    ToolCatalogEntry::new(todo_read_meta::NAME, ToolCatalogKind::TodoRead),
-    ToolCatalogEntry::new(todo_write_meta::NAME, ToolCatalogKind::TodoWrite),
     ToolCatalogEntry::new(task_meta::NAME, ToolCatalogKind::Task),
 ];
 
@@ -57,12 +55,6 @@ pub enum ToolCatalogKind {
 
     /// Web fetch for HTTP requests.
     WebFetch,
-
-    /// Read todo items.
-    TodoRead,
-
-    /// Create and update todo items.
-    TodoWrite,
 
     /// Delegate to another runtime target via Task.
     Task,
@@ -103,8 +95,7 @@ mod tests {
     use super::{default_tools, ToolCatalogEntry, ToolCatalogKind};
     use crate::tool_metadata::{
         bash as bash_meta, edit as edit_meta, glob as glob_meta, grep as grep_meta,
-        read as read_meta, task as task_meta, todo_read as todo_read_meta,
-        todo_write as todo_write_meta, webfetch as webfetch_meta, write as write_meta,
+        read as read_meta, task as task_meta, webfetch as webfetch_meta, write as write_meta,
     };
 
     #[test]
@@ -119,8 +110,6 @@ mod tests {
                 ToolCatalogEntry::new(grep_meta::NAME, ToolCatalogKind::Grep),
                 ToolCatalogEntry::new(bash_meta::NAME, ToolCatalogKind::Bash),
                 ToolCatalogEntry::new(webfetch_meta::NAME, ToolCatalogKind::WebFetch,),
-                ToolCatalogEntry::new(todo_read_meta::NAME, ToolCatalogKind::TodoRead,),
-                ToolCatalogEntry::new(todo_write_meta::NAME, ToolCatalogKind::TodoWrite,),
                 ToolCatalogEntry::new(task_meta::NAME, ToolCatalogKind::Task),
             ],
         );

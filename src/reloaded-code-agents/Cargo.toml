@@ -37,7 +37,7 @@ ignore = { workspace = true }
 ahash = { workspace = true }
 
 # Core library for permissions and tool types
-reloaded-code-core = { workspace = true, features = ["tokio"] }
+reloaded-code-core = { workspace = true, features = ["tokio-local"] }
 
 # Canonicalizes paths, resolving symlinks without requiring the full path to exist
 soft-canonicalize = { workspace = true }

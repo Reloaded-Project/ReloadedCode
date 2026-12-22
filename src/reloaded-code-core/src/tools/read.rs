@@ -14,16 +14,18 @@ use serde::Deserialize;
 use serde_json::Value;
 #[cfg(feature = "blocking")]
 use std::io::BufRead as _;
-#[cfg(feature = "tokio")]
+#[cfg(feature = "tokio-local")]
 use tokio::io::AsyncBufReadExt as _;
 
 const LINE_PREFIX: &str = ": ";
-const MAX_INITIAL_CAPACITY: usize = 1_048_576;
+// Tokio keeps a second buffer for the file. Keep both small even for large reads.
+const MAX_READ_BUFFER: usize = 32 * 1024;
+const MIN_READ_BUFFER: usize = 4 * 1024;
 
 #[cfg(feature = "blocking")]
 type BufFile = std::io::BufReader<std::fs::File>;
 
-#[cfg(feature = "tokio")]
+#[cfg(feature = "tokio-local")]
 type BufFile = tokio::io::BufReader<tokio::fs::File>;
 
 /// Serde-friendly read request owned by the core crate.
@@ -250,11 +252,10 @@ pub async fn read_file<R: PathResolver>(
     // Resolve the logical path to a filesystem path.
     let path = resolver.resolve(&request.file_path)?;
 
-    // Open the file with a buffered reader sized proportionally to the
-    // expected output, capped at 1 MiB to avoid over-allocating on huge limits.
+    // Even a one-line request may need to skip thousands of lines first.
     let buf_capacity = limit
         .saturating_mul(ESTIMATED_CHARS_PER_LINE)
-        .min(MAX_INITIAL_CAPACITY);
+        .clamp(MIN_READ_BUFFER, MAX_READ_BUFFER);
     let mut reader = fs::open_buffered(&path, buf_capacity).await?;
 
     if offset > 1 {
@@ -332,9 +333,15 @@ async fn read_lines<const LINE_NUMBERS: bool>(
         0
     };
 
-    // Preallocate the buffer.
-    let capacity = limit.saturating_mul(ESTIMATED_CHARS_PER_LINE + prefix_len);
-    let mut output = String::with_capacity(capacity.min(MAX_INITIAL_CAPACITY));
+    // Small files often use a fraction of the requested limit.
+    let available = reader.fill_buf().await?.len();
+    let estimated_lines = available.div_ceil(ESTIMATED_CHARS_PER_LINE).min(limit);
+    let capacity = available.min(limit.saturating_mul(ESTIMATED_CHARS_PER_LINE));
+    let mut output = String::with_capacity(capacity + estimated_lines * prefix_len);
+
+    // A UTF-8 character takes up to four bytes. Keep one extra character so
+    // we can tell a long line from one that ends with a carriage return.
+    let prefix_bytes = max_line_length.saturating_add(1).saturating_mul(4);
     let mut overflow = Vec::new(); // when line end goes across buffers
     let mut count = 0;
 
@@ -351,10 +358,11 @@ async fn read_lines<const LINE_NUMBERS: bool>(
         for line_end_idx in memchr_iter(b'\n', buf) {
             // Only lines spanning buffers need a copy.
             let fragment = &buf[pos..line_end_idx];
+            let keep = fragment.len().min(prefix_bytes - overflow.len());
             let line = if overflow.is_empty() {
-                fragment
+                &fragment[..keep]
             } else {
-                overflow.extend_from_slice(fragment);
+                overflow.extend_from_slice(&fragment[..keep]);
                 &overflow
             };
 
@@ -375,7 +383,9 @@ async fn read_lines<const LINE_NUMBERS: bool>(
             pos = line_end_idx + 1;
         }
 
-        overflow.extend_from_slice(&buf[pos..]);
+        let tail = &buf[pos..];
+        let keep = tail.len().min(prefix_bytes - overflow.len());
+        overflow.extend_from_slice(&tail[..keep]);
         let consumed = buf.len();
         reader.consume(consumed);
     }
@@ -570,25 +580,26 @@ mod tests {
         assert!(ReadSettings::new().with_max_line_length(3).is_err());
     }
 
-    #[maybe_async::test(feature = "blocking", async(feature = "tokio", tokio::test))]
-    async fn reads_basic_file_with_line_numbers() {
-        let result = read_temp_file(b"hello\nworld\n", 1, 2000, true)
-            .await
-            .unwrap();
+    // ── Line numbering ───────────────────────────────────────────────────────
 
-        // With limit=2000, last_line=2000, width=4: "   1: hello\n   2: world"
-        assert_eq!(result.content, "   1: hello\n   2: world");
+    // With limit=2000, last_line=2000, width=4: "   1: hello\n   2: world"
+    #[maybe_async::maybe_async]
+    #[rstest]
+    #[case::numbered(true, "   1: hello\n   2: world")]
+    #[case::plain(false, "hello\nworld")]
+    #[cfg_attr(feature = "tokio-local", tokio::test)]
+    async fn read_should_apply_line_number_setting(#[case] numbered: bool, #[case] expected: &str) {
+        // Arrange
+        let input = b"hello\nworld\n";
+
+        // Act
+        let result = read_temp_file(input, 1, 2000, numbered).await.unwrap();
+
+        // Assert
+        assert_eq!(result.content, expected);
     }
 
-    #[maybe_async::test(feature = "blocking", async(feature = "tokio", tokio::test))]
-    async fn reads_basic_file_without_line_numbers() {
-        let result = read_temp_file(b"hello\nworld\n", 1, 2000, false)
-            .await
-            .unwrap();
-        assert_eq!(result.content, "hello\nworld");
-    }
-
-    #[maybe_async::test(feature = "blocking", async(feature = "tokio", tokio::test))]
+    #[maybe_async::test(feature = "blocking", async(feature = "tokio-local", tokio::test))]
     async fn reads_file_with_multi_digit_line_numbers() {
         // Line 12 sets the width to two digits, so line 1 needs one space.
         let content = (1..=12).map(|i| format!("line{i}\n")).collect::<String>();
@@ -606,7 +617,7 @@ mod tests {
         assert!(!result.content.contains("L"), "No 'L' prefix should appear");
     }
 
-    #[maybe_async::test(feature = "blocking", async(feature = "tokio", tokio::test))]
+    #[maybe_async::test(feature = "blocking", async(feature = "tokio-local", tokio::test))]
     async fn errors_on_offset_zero() {
         let err = read_temp_file(b"test\n", 0, 10, true).await.unwrap_err();
         assert!(matches!(err, ToolError::OutOfBounds(_)));
@@ -616,7 +627,7 @@ mod tests {
     #[rstest]
     #[case::short_file(b"a\n", 10, "1 lines")] // <-
     #[case::unterminated_tail(b"a\nb\nc", 4, "3 lines")] // <-
-    #[cfg_attr(feature = "tokio", tokio::test)]
+    #[cfg_attr(feature = "tokio-local", tokio::test)]
     async fn skip_should_report_the_file_length_at_eof(
         #[case] content: &[u8],
         #[case] offset: usize,
@@ -634,7 +645,24 @@ mod tests {
         assert!(matches!(err, ToolError::OutOfBounds(s) if s.contains(lines))); // <-
     }
 
-    #[maybe_async::test(feature = "blocking", async(feature = "tokio", tokio::test))]
+    // ── Truncation ───────────────────────────────────────────────────────────
+
+    #[maybe_async::test(feature = "blocking", async(feature = "tokio-local", tokio::test))]
+    async fn read_should_resume_after_long_multibyte_line() {
+        // Arrange
+        // Four-byte characters fill several buffers before the CRLF.
+        let long = "🦀".repeat(MAX_READ_BUFFER);
+        let input = format!("{long}\r\nlast");
+
+        // Act
+        let output = read_temp_file(input.as_bytes(), 1, 2, false).await.unwrap();
+
+        // Assert
+        let prefix = "🦀".repeat(read_meta::MAX_LINE_LENGTH - TRUNCATION_ELLIPSIS.len());
+        assert_eq!(output.content, format!("{prefix}...\nlast"));
+    }
+
+    #[maybe_async::test(feature = "blocking", async(feature = "tokio-local", tokio::test))]
     async fn truncates_long_line_with_ellipsis() {
         let mut temp = NamedTempFile::new().unwrap();
         temp.write_all(b"abcdefghij\n").unwrap();
@@ -662,7 +690,7 @@ mod tests {
         assert_eq!(result.content, "abc...");
     }
 
-    #[maybe_async::test(feature = "blocking", async(feature = "tokio", tokio::test))]
+    #[maybe_async::test(feature = "blocking", async(feature = "tokio-local", tokio::test))]
     async fn read_request_caps_requested_limit_at_max_limit() {
         let mut temp = NamedTempFile::new().unwrap();
         temp.write_all(b"line1\nline2\nline3\n").unwrap();
@@ -689,7 +717,7 @@ mod tests {
         assert_eq!(result.content, "1: line1");
     }
 
-    #[maybe_async::test(feature = "blocking", async(feature = "tokio", tokio::test))]
+    #[maybe_async::test(feature = "blocking", async(feature = "tokio-local", tokio::test))]
     async fn read_request_rejects_zero_requested_limit() {
         let mut temp = NamedTempFile::new().unwrap();
         temp.write_all(b"line1\n").unwrap();

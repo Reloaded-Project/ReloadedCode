@@ -20,7 +20,7 @@ default = ["tokio"]
 # Base async signatures (enabled by runtime features)
 async = []
 # Async with tokio runtime
-tokio = ["async", "dep:tokio", "dep:reqwest", "reloaded-code-core/tokio"]
+tokio = ["async", "dep:tokio", "dep:reqwest", "reloaded-code-core/tokio-local"]
 # Blocking/sync mode - mutually exclusive with tokio/async
 blocking = [
     "dep:reqwest",
@@ -37,7 +37,7 @@ reloaded-code-core = { workspace = true, default-features = false }
 dirs = { workspace = true }
 
 # HTTP client for conditional GET requests
-reqwest = { workspace = true, optional = true }
+reqwest = { workspace = true, optional = true, features = ["rustls", "rustls-native-certs"] }
 
 # Fast binary serialization
 bitcode = { workspace = true }

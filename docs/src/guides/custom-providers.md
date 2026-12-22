@@ -59,6 +59,24 @@ Each provider must include at least one model under `models`.
 
 ### api_type values
 
+The catalog recognizes all the values below.
+
+The native runtime supports `openai`, `openai-compatible`, `openai-responses`
+and `anthropic` with the corresponding [features].
+
+Use OpenAI-compatible mode for local servers that implement Chat Completions.
+Check the API URL before sending your key.
+
+Include `api_url` in the YAML for each of these APIs.
+Remote models require HTTPS. For local HTTP, use an IP like `127.0.0.1`.
+
+For an empty URL in the catalog, the runtime only knows these defaults:
+
+- Provider `openai` with either OpenAI API: `https://api.openai.com/v1`
+- Provider `anthropic` with Messages: `https://api.anthropic.com/v1`
+
+Setting `api_type` alone isn't enough.
+
 | Value               | Provider type                                |
 | ------------------- | -------------------------------------------- |
 | `openai`            | OpenAI (chat completions)                    |
@@ -108,8 +126,10 @@ my-llm:
     - MY_LLM_TOKEN  # fallback
 ```
 
-For providers with no `env` entry (e.g., local endpoints like Ollama
-behind a compatibility layer), no API key is required.
+Chat Completions accepts a keyless endpoint when no credential variable is
+listed.
+Responses and Anthropic require a key. Use names ending in `_API_KEY` or
+`_TOKEN`.
 
 ## Rust API
 
@@ -176,3 +196,4 @@ file 1 is fully replaced.
 [with_default_paths]: https://docs.rs/reloaded-code-provider-config/latest/reloaded_code_provider_config/struct.ProviderConfigLoader.html#method.with_default_paths
 [add_path]: https://docs.rs/reloaded-code-provider-config/latest/reloaded_code_provider_config/struct.ProviderConfigLoader.html#method.add_path
 [default_config_paths]: https://docs.rs/reloaded-code-provider-config/latest/reloaded_code_provider_config/fn.default_config_paths.html
+[features]: ../feature-flags.md

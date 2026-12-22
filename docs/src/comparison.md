@@ -17,18 +17,18 @@ Compare [OpenCode] v1 with the tools you can embed in a Rust application.
     <tr><td><strong>What it is</strong></td><td>A coding agent application</td><td>A coding agent library</td></tr>
     <tr><td><strong>Language</strong></td><td>TypeScript</td><td>Rust</td></tr>
     <tr><td><strong>Runtime</strong></td><td><a href="https://bun.sh">Bun</a></td><td>Native binary / library</td></tr>
-    <tr><td><strong>Memory</strong></td><td><abbr title="OpenCode v1.14.21&#10;serve: 305 MiB RSS&#10;TUI: 525 MiB RSS&#10;&#10;v1.4.2&#10;serve: 392 MiB RSS&#10;TUI: 679 MiB RSS">~305 MiB RSS (Resident Set Size)</abbr></td><td><abbr title="~13 MiB RSS on release build, all providers enabled.&#10;  • Code &amp; read-only data: ~6.5 MiB&#10;  • Heap (runtime state): ~2.5 MiB&#10;  • Shared libraries (glibc, libm): ~2.3 MiB&#10;  • Thread stacks: ~0.1 MiB (34 threads)&#10;  Private ~2.5 MiB · PSS ~10 MiB.">~13 MiB RSS (Resident Set Size)</abbr></td></tr>
+    <tr><td><strong>Memory</strong></td><td><abbr title="OpenCode v1.14.21&#10;serve: 305 MiB RSS&#10;TUI: 525 MiB RSS&#10;&#10;v1.4.2&#10;serve: 392 MiB RSS&#10;TUI: 679 MiB RSS">~305 MiB RSS (Resident Set Size)</abbr></td><td>Depends on enabled features and workload</td></tr>
     <tr><td><strong>Interface</strong></td><td>TUI (Terminal User Interface), Desktop, IDE</td><td>Library (no UI - headless)</td></tr>
     <tr><td><strong>Target user</strong></td><td>Developer at a terminal</td><td>Developer building a server/bot/tool</td></tr>
     <tr><td><strong>Agent format</strong></td><td>Markdown + YAML frontmatter</td><td>Similar format</td></tr>
-    <tr><td><strong>Permissions</strong></td><td><abbr title="Tools are allowed unless explicitly denied.&#10;An interactive &quot;ask&quot; mode prompts the user for approval in the TUI.">Default-allow + interactive ask</abbr></td><td><abbr title="Tools are denied unless explicitly allowed in agent frontmatter.&#10;No interactive approval - there is no user to prompt.">Default-deny (no interactive mode)</abbr></td></tr>
-    <tr><td><strong>Tool set</strong></td><td>14 tools</td><td>10 tools (core set)</td></tr>
-    <tr><td><strong>LLM framework</strong></td><td>AI SDK (TypeScript)</td><td><a href="https://crates.io/crates/serdes-ai">SerdesAI</a> / bring your own</td></tr>
-    <tr><td><strong>Providers</strong></td><td>75+ via <a href="https://models.dev">models.dev</a></td><td><abbr title="Same models.dev catalog. No Codex or Copilot OAuth adapters yet; PRs welcome.">75+ via <a href="https://models.dev">models.dev</a></abbr></td></tr>
+    <tr><td><strong>Permissions</strong></td><td><abbr title="Tools are allowed unless explicitly denied.&#10;An interactive &quot;ask&quot; mode prompts the user for approval in the TUI.">Default-allow + interactive ask</abbr></td><td>Denied by default except for <code>task</code>. No interactive approval.</td></tr>
+    <tr><td><strong>Tool set</strong></td><td>14 tools</td><td>8 tools (core set)</td></tr>
+    <tr><td><strong>LLM framework</strong></td><td>AI SDK (TypeScript)</td><td>Native runtime / bring your own</td></tr>
+    <tr><td><strong>Providers</strong></td><td>75+ via <a href="https://models.dev">models.dev</a></td><td>Chat Completions, Responses and Anthropic Messages</td></tr>
     <tr><td><strong>Sandboxing</strong></td><td>-</td><td>Linux <a href="https://github.com/containers/bubblewrap">bubblewrap</a> (2 profiles)</td></tr>
     <tr><td><strong>Embeddable</strong></td><td><abbr title="OpenCode runs as a separate server process; you embed it by calling its HTTP API from your client. The team is developing additional embedding options at time of writing.">Client/server HTTP API</abbr></td><td>Rust crate (library)</td></tr>
     <tr><td><strong>Async</strong></td><td>Yes (<a href="https://bun.sh">Bun</a>)</td><td>Yes (<a href="https://tokio.rs">tokio</a>) and blocking mode</td></tr>
-    <tr><td><strong>System prompt</strong></td><td>~2000+ tokens</td><td>~2000 tokens (dynamically generated, includes only enabled tools)</td></tr>
+    <tr><td><strong>System prompt</strong></td><td>~2000+ tokens</td><td>~1,650 tokens for guidance and definitions with all eight tools</td></tr>
   </tbody>
 </table>
 </div>
@@ -53,9 +53,11 @@ Compare [OpenCode] v1 with the tools you can embed in a Rust application.
 [OpenCode] uses **default-allow**: tools run unless you deny them.
 In `ask` mode, the terminal UI asks for approval before a tool runs.
 
-reloaded-code uses **default-deny**: every tool is blocked unless you
-explicitly allow it in the agent frontmatter. There is no interactive approval
-flow because there is no user to prompt - the agent runs unattended.
+reloaded-code denies ordinary tools until you grant access in the agent file.
+Delegation allows non-primary agents by default.
+Set `task: deny` to turn it off.
+
+The agent runs unattended, without interactive approval.
 
 See [Migrating from OpenCode] for a side-by-side YAML example,
 a [portable default-deny configuration],
@@ -69,7 +71,7 @@ With reloaded-code, you build your own UI or API.
 ### Framework
 
 [OpenCode] uses the [Vercel AI SDK] (TypeScript).
-With reloaded-code, use the [SerdesAI] integration or adapt the core to your
+With reloaded-code, use the native runtime or adapt the core to your
 own LLM framework.
 
 See [Custom Framework Integration] for details.
@@ -104,9 +106,9 @@ configuration. See [Sandboxing] for the full guide.
 ### Features unique to reloaded-code
 
 - In-process sandboxing: path resolvers + shell sandboxing ([bubblewrap])
-- Framework-agnostic core (bring your own LLM framework)
+- Use the core tools with your own LLM framework
 - Embeddable inside any process
-- Low memory footprint (~10 MiB PSS, all providers enabled)
+- Compile only the model APIs you need and leave out `webfetch` if unused
 
 ---
 
@@ -114,7 +116,6 @@ Ready to get started? See [Getting Started] or
 [Migrating from OpenCode].
 
 [OpenCode]: https://opencode.ai/
-[SerdesAI]: https://crates.io/crates/serdes-ai
 [models.dev]: https://models.dev
 [bubblewrap]: https://github.com/containers/bubblewrap
 [Bun]: https://bun.sh

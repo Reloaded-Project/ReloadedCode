@@ -88,19 +88,16 @@ let result = ModelsDevCatalog::load_at(&cache_path).await?;
 
 Override with the `RELOADED_CODE_MODELS_DEV_CACHE_PATH` environment variable.
 
-**Performance** (rough guidance, Ryzen 9950X3D):
+The cache uses [zstd] level 3 to reduce CPU and memory use during refreshes.
+Existing level 17 caches remain readable.
 
-| Metric                                               | Value                       |
-| ---------------------------------------------------- | --------------------------- |
-| Raw JSON                                             | ~1.31 MiB                   |
-| Serialized payload                                   | ~109 KiB                    |
-| Compressed cache                                     | ~23.7 KiB ([zstd] level 17) |
-| Compression time                                     | ~10.1 ms                    |
-| Decompression time                                   | ~57 us                      |
-| Full cache load (read + decompress + decode + build) | ~0.31 ms                    |
+Example sizes for a snapshot with 10,743 models across 330 providers:
 
-The catalog contains ~3000 models across 75+ providers, stored in a compact
-hash-table format (~30 KiB in memory).
+| Format             | Size     |
+| ------------------ | -------- |
+| Raw JSON           | 7.07 MiB |
+| Serialized payload | 358 KiB  |
+| Compressed cache   | ~93 KiB  |
 
 ## Feature flags
 
@@ -111,6 +108,9 @@ hash-table format (~30 KiB in memory).
 
 Exactly one must be enabled.
 
+Catalog entries describe models independently of the runtime.
+To run a model, select a [supported API].
+
 ## Custom providers
 
 Use YAML files to add providers to the models.dev catalog.
@@ -120,3 +120,4 @@ See [Custom Providers] for the full schema and API reference.
 [tokio]: https://tokio.rs
 [zstd]: https://facebook.github.io/zstd/
 [Custom Providers]: guides/custom-providers.md
+[supported API]: feature-flags.md#reloaded-code-runtime

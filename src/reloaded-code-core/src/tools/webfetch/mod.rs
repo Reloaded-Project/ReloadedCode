@@ -8,7 +8,7 @@
 use crate::error::{ToolError, ToolResult};
 use crate::tool_metadata::webfetch as webfetch_meta;
 use crate::util::{MIN_LIMIT, MIN_TIMEOUT_MS};
-#[cfg(all(feature = "blocking", not(feature = "tokio")))]
+#[cfg(all(feature = "blocking", not(feature = "tokio-local")))]
 pub use blocking_impl::fetch_url;
 use core::time::Duration;
 use html_to_markdown_rs::{
@@ -18,12 +18,12 @@ use reqwest::header::{HeaderMap, CONTENT_TYPE};
 use reqwest::StatusCode;
 use serde::Deserialize;
 use serde_json::Value;
-#[cfg(feature = "tokio")]
+#[cfg(feature = "tokio-local")]
 pub use tokio_impl::fetch_url;
 
-#[cfg(all(feature = "blocking", not(feature = "tokio")))]
+#[cfg(all(feature = "blocking", not(feature = "tokio-local")))]
 mod blocking_impl;
-#[cfg(feature = "tokio")]
+#[cfg(feature = "tokio-local")]
 mod tokio_impl;
 
 struct ResponseBody<'a> {

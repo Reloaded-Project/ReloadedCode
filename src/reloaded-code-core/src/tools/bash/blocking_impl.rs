@@ -3,7 +3,6 @@
 use super::{
     string_from_utf8_or_lossy, timeout_error_with_kill_failure,
     timeout_message_with_buffered_output, validate_workdir, BashExecutionMode, BashOutput,
-    PIPE_BUFFER_CAPACITY,
 };
 use crate::error::{ToolError, ToolResult};
 use crate::permissions_ext::OptionRulesetExt;
@@ -147,13 +146,13 @@ pub(in crate::tools::bash) fn run_wrapped_command(
 
     // Spawn threads to drain stdout/stderr concurrently
     let stdout_thread = thread::spawn(move || {
-        let mut buf = Vec::with_capacity(PIPE_BUFFER_CAPACITY);
+        let mut buf = Vec::new();
         let _ = stdout_handle.read_to_end(&mut buf);
         buf
     });
 
     let stderr_thread = thread::spawn(move || {
-        let mut buf = Vec::with_capacity(PIPE_BUFFER_CAPACITY);
+        let mut buf = Vec::new();
         let _ = stderr_handle.read_to_end(&mut buf);
         buf
     });

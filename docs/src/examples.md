@@ -2,29 +2,33 @@
 
 Each crate's `examples/` directory contains runnable examples.
 
-## SerdesAI Integration
+## Native runtime
 
-| Example                           | Description                                                                                                           | Run                                                                                                 |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| [serdesai-basic]                  | Minimal agent with file tools, shell execution, web fetch, and streaming output.                                      | `cargo run --example serdesai-basic -p reloaded-code-serdesai`                                      |
-| [serdesai-agents]                 | Load markdown agents through `AgentLoader`, build a named agent via `AgentBuildContext` using the models.dev catalog. | `cargo run --example serdesai-agents -p reloaded-code-serdesai`                                     |
-| [serdesai-custom-tool]            | Register a portable custom tool, build a markdown agent with models.dev, and run it through SerdesAI.                 | `cargo run --example serdesai-custom-tool -p reloaded-code-serdesai`                                |
-| [serdesai-custom-tool-standalone] | Portable custom tool attached directly to a SerdesAI `AgentBuilder` (no agent runtime).                               | `cargo run --example serdesai-custom-tool-standalone -p reloaded-code-serdesai`                     |
-| [serdesai-task]                   | Orchestrator delegates a read-only task to a reader sub-agent, with streamed transcript and tool-call logging.        | `cargo run --example serdesai-task -p reloaded-code-serdesai`                                       |
-| [serdesai-sandboxed]              | Agent with `AllowedPathResolver` - file operations restricted to specific directories.                                | `cargo run --example serdesai-sandboxed -p reloaded-code-serdesai`                                  |
-| [serdesai-sandboxed-bash]         | Sandboxed shell execution with a bubblewrap `public_bot` profile (Linux only).                                        | `cargo run --example serdesai-sandboxed-bash --features linux-bubblewrap -p reloaded-code-serdesai` |
-| [serdesai-run-hook]               | Single `RunHook` injecting a preamble via `RunConfig`, integrated with SerdesAI agent pipeline.                       | `cargo run --example serdesai-run-hook -p reloaded-code-serdesai --features mock`                   |
-| [serdesai-run-chain]              | Two `RunHook`s showing nesting order in the integrated SerdesAI agent pipeline.                                       | `cargo run --example serdesai-run-chain -p reloaded-code-serdesai --features mock`                  |
+Set `SYNTHETIC_API_KEY` for the live examples or edit their provider constants.
 
-[serdesai-basic]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-serdesai/examples/serdesai-basic.rs
-[serdesai-agents]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-serdesai/examples/serdesai-agents.rs
-[serdesai-custom-tool]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-serdesai/examples/serdesai-custom-tool.rs
-[serdesai-custom-tool-standalone]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-serdesai/examples/serdesai-custom-tool-standalone.rs
-[serdesai-task]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-serdesai/examples/serdesai-task.rs
-[serdesai-sandboxed]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-serdesai/examples/serdesai-sandboxed.rs
-[serdesai-sandboxed-bash]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-serdesai/examples/serdesai-sandboxed-bash.rs
-[serdesai-run-hook]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-serdesai/examples/hooks/run/serdesai-run-hook.rs
-[serdesai-run-chain]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-serdesai/examples/hooks/run/serdesai-run-chain.rs
+Hook examples use a scripted model. They do not need a key.
+
+| Example                          | Description                                                                                                           | Run                                                                                               |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| [runtime-basic]                  | Read-only agent with an inline catalog and streamed output.                                                           | `cargo run --example runtime-basic -p reloaded-code-runtime`                                      |
+| [runtime-agents]                 | Load markdown agents through `AgentLoader`, build a named agent via `AgentBuildContext` using the models.dev catalog. | `cargo run --example runtime-agents -p reloaded-code-runtime --features models-dev`               |
+| [runtime-custom-tool]            | Register a portable custom tool, build a markdown agent with models.dev, and run it.                                  | `cargo run --example runtime-custom-tool -p reloaded-code-runtime --features models-dev`          |
+| [runtime-custom-tool-standalone] | Portable custom tool with an inline agent and model catalog.                                                          | `cargo run --example runtime-custom-tool-standalone -p reloaded-code-runtime`                     |
+| [runtime-task]                   | Orchestrator delegates a read-only task to a reader sub-agent, with streamed transcript and tool-call logging.        | `cargo run --example runtime-task -p reloaded-code-runtime --features models-dev`                 |
+| [runtime-sandboxed]              | Agent with `AllowedPathResolver` - file operations restricted to specific directories.                                | `cargo run --example runtime-sandboxed -p reloaded-code-runtime`                                  |
+| [runtime-sandboxed-bash]         | Sandboxed shell execution with a bubblewrap `public_bot` profile (Linux only).                                        | `cargo run --example runtime-sandboxed-bash --features linux-bubblewrap -p reloaded-code-runtime` |
+| [runtime-run-hook]               | Log a non-streaming run with a `RunHook`.                                                                             | `cargo run --example runtime-run-hook -p reloaded-code-runtime --features mock`                   |
+| [runtime-run-chain]              | Two `RunHook`s showing nesting order around an agent run.                                                             | `cargo run --example runtime-run-chain -p reloaded-code-runtime --features mock`                  |
+
+[runtime-basic]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/runtime-basic.rs
+[runtime-agents]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/runtime-agents.rs
+[runtime-custom-tool]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/runtime-custom-tool.rs
+[runtime-custom-tool-standalone]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/runtime-custom-tool-standalone.rs
+[runtime-task]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/runtime-task.rs
+[runtime-sandboxed]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/runtime-sandboxed.rs
+[runtime-sandboxed-bash]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/runtime-sandboxed-bash.rs
+[runtime-run-hook]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/hooks/run/runtime-run-hook.rs
+[runtime-run-chain]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/hooks/run/runtime-run-chain.rs
 
 ## Core Library
 

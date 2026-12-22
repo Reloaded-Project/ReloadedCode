@@ -113,31 +113,36 @@ Evaluation uses **last-match-wins**: the final matching rule takes effect.
 | read, write, edit, glob, grep | File path (relative or absolute) | yes                  |
 | bash                          | Command string                   | yes                  |
 | task                          | Target agent name                | yes                  |
-| webfetch, todoread, todowrite | -                                | no (allow/deny only) |
+| webfetch                      | -                                | no (allow/deny only) |
 
-**File tools** match the supplied path.
-Absolute paths start with `/` or a drive letter like `C:/`.
+**File tools** check the resolved path. A plain `allow` limits the tool to
+the workspace you pass to `AgentBuildContext`.
 
-- `*` matches files in the workspace root.
-- `**` matches files at any depth in the workspace.
-- `/**` matches files across the system, including other drives on Windows.
+The runtime checks whether the tool is allowed for `"*"` before adding it
+to an agent. A rule for `src/**` alone won't make `read` available.
+Put the general rule first, then list exceptions:
 
 ```yaml
 permission:
   read:
-    "src/**": allow
-    "secrets/**": deny
     "**": allow
+    "secrets/**": deny
+  task: deny
 ```
 
-**Bash** - patterns match against the command string:
+This restricts `read` only. If you also grant `grep` or `glob`, give each
+its own restrictions.
+
+**Bash** checks the command text. These patterns don't isolate the shell.
+Use a sandbox for untrusted input.
 
 ```yaml
 permission:
   bash:
+    "*": allow
     "rm *": deny
     "curl *": deny
-    "*": allow
+  task: deny
 ```
 
 **Task delegation** - patterns match against the target agent name:
@@ -145,8 +150,8 @@ permission:
 ```yaml
 permission:
   task:
-    "reader-*": allow
     "*": deny
+    "reader-*": allow
 ```
 
 **Note:** `task` is special - when omitted entirely (not just set to a pattern),
@@ -189,19 +194,19 @@ tool_settings:
 | grep     | `limit`             | usize | `100`     | 1    | Max matches returned                                    |
 | grep     | `max_line_length`   | usize | `2000`    | 4    | Max characters per match line                           |
 | glob     | `limit`             | usize | `1000`    | 1    | Max files returned                                      |
-| bash     | `timeout_ms`        | usize | `120000`  | 1000 | Default command timeout in milliseconds                 |
-| bash     | `max_timeout_ms`    | usize | `600000`  | *    | Maximum timeout LLM can request (must be >= timeout_ms) |
-| webfetch | `timeout_ms`        | usize | `30000`   | 1000 | Fetch timeout in milliseconds                           |
-| webfetch | `max_timeout_ms`    | usize | `600000`  | *    | Maximum timeout LLM can request (must be >= timeout_ms) |
+| bash     | `timeout_ms`        | u32   | `120000`  | 1000 | Default command timeout in milliseconds                 |
+| bash     | `max_timeout_ms`    | u32   | `600000`  | *    | Maximum timeout LLM can request (must be >= timeout_ms) |
+| webfetch | `timeout_ms`        | u32   | `30000`   | 1000 | Fetch timeout in milliseconds                           |
+| webfetch | `max_timeout_ms`    | u32   | `600000`  | *    | Maximum timeout LLM can request (must be >= timeout_ms) |
 | webfetch | `max_response_size` | usize | `5242880` | 1    | Max response body size in bytes                         |
 
 **Output format:**
 
 With line numbers (default `true`):
 ```text
-L1: fn main() {
-L2:     println!("Hello");
-L3: }
+   1: fn main() {
+   2:     println!("Hello");
+   3: }
 ```
 
 Without line numbers (`false`):
@@ -219,8 +224,8 @@ fn main() {
 
 **File and search limits:**
 
-- `read.limit` caps lines read when the agent omits `limit`.
-- `grep.limit` caps matches returned when the agent omits `limit`.
+- `read.limit` sets the default and maximum number of lines per read.
+- `grep.limit` sets the default and maximum number of matching lines per search.
 - `read.max_line_length` and `grep.max_line_length` cap characters per line.
   Truncated lines end in `...`.
 - `glob.limit` caps returned paths.
@@ -237,8 +242,8 @@ fn main() {
 
 ## Building agents
 
-Use [`AgentRuntime`] to pass agents, defaults and tools to a framework
-adapter such as `reloaded-code-serdesai`.
+Pass agents, defaults and tools to `reloaded-code-runtime` with
+[`AgentRuntime`].
 
 ```rust,no_run
 use reloaded_code_agents::{
@@ -249,15 +254,15 @@ let loader = AgentLoader::new();
 let mut catalog = AgentCatalog::new();
 loader.add_directory(&mut catalog, "/home/user/.opencode")?;
 
-let runtime = AgentRuntimeBuilder::new()
+let builder = AgentRuntimeBuilder::new()
     .catalog(catalog)
-    .defaults(AgentDefaults::with_model("openai/gpt-5.4"))
     // .max_task_depth(5)  // optional; defaults to 3 Task hops
-    // .tools(my_custom_tools)  // optional; defaults to read/write/edit/glob/grep/bash/webfetch/todoread/todowrite/task
-    .build();
+    // .tools(my_custom_tools)  // optional; defaults to the standard tool catalog
+    .defaults(AgentDefaults::with_model("openai/gpt-5.4"));
 
-// Pass `runtime` to your framework adapter to build agents by name
-# Ok::<(), reloaded_code_agents::AgentLoadError>(())
+// Pass `runtime` to AgentBuildContext::new to build agents by name.
+let runtime = builder.build()?;
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 ## Custom tools
@@ -265,18 +270,27 @@ let runtime = AgentRuntimeBuilder::new()
 Implement [`ToolContext`] and [`ToolFactory`] from `reloaded-code-core`.
 
 Register the factory on the runtime builder to use the same permissions
-and prompt builder as the built-in tools:
+and prompt builder as the built-in tools.
+
+Add `web_search: allow` under `permission` in your agent file.
+Both `tool.name()` and `tool.definition().name` must be `web_search`.
+
+Pass your `Arc<dyn CustomTool>` as `tool`.
+Replace `builder.build()?` above with `register(builder, tool)?`.
+
+This keeps the agents and default model but replaces the standard tools with
+`web_search`.
 
 ```rust,no_run
-use reloaded_code_agents::AgentRuntimeBuilder;
+use reloaded_code_agents::{AgentRuntime, AgentRuntimeBuilder};
 use reloaded_code_core::{
     CustomTool, ToolBuildContext, ToolCatalogEntry, ToolCatalogKind, ToolContext,
     ToolFactory, ToolResult,
 };
-use reloaded_code_core::context::ToolPrompt;
+use reloaded_code_core::{context::ToolPrompt, permissions::ExpandError};
 use std::sync::Arc;
 
-struct WebSearchFactory;
+struct WebSearchFactory(Arc<dyn CustomTool>);
 
 impl ToolContext for WebSearchFactory {
     fn name(&self) -> &'static str { "web_search" }
@@ -287,27 +301,29 @@ impl ToolContext for WebSearchFactory {
 
 impl ToolFactory for WebSearchFactory {
     fn create(&self, _ctx: &ToolBuildContext) -> ToolResult<Arc<dyn CustomTool>> {
-        todo!("return portable custom tool instance")
+        Ok(Arc::clone(&self.0))
     }
 }
 
-let tools = vec![
-    ToolCatalogEntry::new("web_search", ToolCatalogKind::Custom),
-];
+fn register(
+    builder: AgentRuntimeBuilder,
+    tool: Arc<dyn CustomTool>,
+) -> Result<AgentRuntime, ExpandError> {
+    let tools = vec![
+        ToolCatalogEntry::new("web_search", ToolCatalogKind::Custom),
+    ];
 
-let runtime = AgentRuntimeBuilder::new()
-    .custom_tool(WebSearchFactory)
-    .tools(tools)
-    .build()?;
-
-# Ok::<(), reloaded_code_core::permissions::ExpandError>(())
+    builder
+        .custom_tool(WebSearchFactory(tool))
+        .tools(tools)
+        .build()
+}
 ```
 
-`create()` returns a portable `Arc<dyn CustomTool>`. Framework adapters wrap
-that object in their native tool trait.
+`create()` returns an `Arc<dyn CustomTool>` that the runtime can call directly.
 
-If a `ToolCatalogKind::Custom` entry has no matching factory, build returns
-`AgentBuildError::UnknownCustomTool`.
+If an agent has permission for a custom tool with no matching factory,
+`AgentBuildContext::build` returns `AgentBuildError::UnknownCustomTool`.
 
 ## Differences from OpenCode
 
@@ -323,9 +339,10 @@ For default-allow behaviour, [open a PR].
 
 ### File path matching
 
-File tools accept absolute and relative path patterns.
-Use absolute paths outside the workspace instead of OpenCode's
-`external_directory` setting.
+File tools accept absolute and relative paths inside the workspace.
+OpenCode's `external_directory` setting does not grant access outside it.
+
+To work on another project, give the agent that project's workspace.
 
 ### Interactive settings
 

@@ -34,7 +34,7 @@
 use crate::error::{ToolError, ToolResult};
 use crate::permissions::Ruleset;
 use crate::ToolOutput;
-#[cfg(all(feature = "blocking", not(feature = "tokio")))]
+#[cfg(all(feature = "blocking", not(feature = "tokio-local")))]
 pub use blocking_impl::{execute_command, execute_command_with_mode};
 use core::fmt::Write;
 use core::time::Duration;
@@ -46,34 +46,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::borrow::Cow;
 use std::path::Path;
-#[cfg(feature = "tokio")]
+#[cfg(feature = "tokio-local")]
 pub use tokio_impl::{execute_command, execute_command_with_mode};
 
-#[cfg(all(feature = "blocking", not(feature = "tokio")))]
+#[cfg(all(feature = "blocking", not(feature = "tokio-local")))]
 mod blocking_impl;
-#[cfg(feature = "tokio")]
+#[cfg(feature = "tokio-local")]
 mod tokio_impl;
-#[cfg(all(test, feature = "linux-bubblewrap", target_os = "linux"))]
-mod tests {
-    use super::*;
 
-    #[test]
-    fn bwrap_error_mapping_preserves_variants() {
-        let mapped = map_linux_bwrap_error(reloaded_code_bubblewrap::LinuxBwrapError::Execution(
-            "bwrap missing".to_string(),
-        ));
-        assert!(matches!(mapped, ToolError::Execution(m) if m.contains("bwrap")));
-
-        let mapped = map_linux_bwrap_error(reloaded_code_bubblewrap::LinuxBwrapError::InvalidPath(
-            "bad path".to_string(),
-        ));
-        assert!(matches!(mapped, ToolError::InvalidPath(m) if m.contains("bad")));
-    }
-}
-
-/// Default buffer capacity for stdout/stderr pipe reads.
-/// 32KB covers typical command output without reallocations.
-const PIPE_BUFFER_CAPACITY: usize = 32 * 1024;
+// Enough room for both labels, separators and the longest signed exit code.
+const OUTPUT_LABEL_BYTES: usize = "\n[stderr]\n\n[exit code: -2147483648]".len();
 
 /// Execution mode for bash commands.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -140,36 +122,10 @@ impl BashOutput {
     /// [`ToolOutput`] with stdout, any stderr under `[stderr]` and any
     /// nonzero exit code.
     pub fn format_output(&self) -> ToolOutput {
-        // Pre-allocate: stdout + stderr + labels overhead (~34 bytes)
-        // 34 bytes assumes the exit code is up to 10 digits, i.e. int32 range.
-        let estimated = self.stdout.len() + self.stderr.len() + 34;
-        let mut content = String::with_capacity(estimated);
-
-        if !self.stdout.is_empty() {
-            content.push_str(&self.stdout);
-        }
-
-        if !self.stderr.is_empty() {
-            if !content.is_empty() {
-                content.push('\n');
-            }
-
-            content.push_str("[stderr]\n");
-            content.push_str(&self.stderr);
-        }
-
-        if let Some(code) = self.exit_code {
-            if code != 0 {
-                if !content.is_empty() {
-                    content.push('\n');
-                }
-
-                // Use write! to avoid format! allocation
-                let _ = write!(content, "[exit code: {code}]");
-            }
-        }
-
-        ToolOutput::new(content)
+        let mut content =
+            String::with_capacity(self.stdout.len() + self.stderr.len() + OUTPUT_LABEL_BYTES);
+        content.push_str(&self.stdout);
+        finish_output(content, &self.stderr, self.exit_code)
     }
 }
 
@@ -190,6 +146,39 @@ impl BashRequest {
     pub fn parse(args: Value) -> ToolResult<Self> {
         serde_json::from_value(args).map_err(ToolError::from)
     }
+}
+
+impl From<BashOutput> for ToolOutput {
+    fn from(output: BashOutput) -> Self {
+        finish_output(output.stdout, &output.stderr, output.exit_code)
+    }
+}
+
+fn finish_output(mut content: String, stderr: &str, exit_code: Option<i32>) -> ToolOutput {
+    let error_code = exit_code.filter(|&code| code != 0);
+    if !stderr.is_empty() || error_code.is_some() {
+        content.reserve_exact(stderr.len() + OUTPUT_LABEL_BYTES);
+    }
+
+    if !stderr.is_empty() {
+        if !content.is_empty() {
+            content.push('\n');
+        }
+
+        content.push_str("[stderr]\n");
+        content.push_str(stderr);
+    }
+
+    if let Some(code) = error_code {
+        if !content.is_empty() {
+            content.push('\n');
+        }
+
+        // Use write! to avoid format! allocation
+        let _ = write!(content, "[exit code: {code}]");
+    }
+
+    ToolOutput::new(content)
 }
 
 #[cfg(all(feature = "linux-bubblewrap", target_os = "linux"))]
@@ -274,4 +263,44 @@ fn validate_workdir(workdir: Option<&Path>) -> ToolResult<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ── Output formatting ─────────────────────────────────────────────────────
+
+    #[test]
+    fn output_should_keep_stderr_and_exit_code_after_stdout() {
+        // Arrange
+        let result = BashOutput {
+            stdout: "out".into(),
+            stderr: "warning".into(),
+            exit_code: Some(2),
+        };
+
+        // Act
+        let borrowed = result.format_output();
+        let output = ToolOutput::from(result);
+
+        // Assert
+        assert_eq!(output.content, "out\n[stderr]\nwarning\n[exit code: 2]");
+        assert_eq!(borrowed.content, output.content);
+        assert!(!borrowed.truncated && !output.truncated);
+    }
+
+    #[cfg(all(feature = "linux-bubblewrap", target_os = "linux"))]
+    #[test]
+    fn bwrap_error_mapping_preserves_variants() {
+        let mapped = map_linux_bwrap_error(reloaded_code_bubblewrap::LinuxBwrapError::Execution(
+            "bwrap missing".to_string(),
+        ));
+        assert!(matches!(mapped, ToolError::Execution(m) if m.contains("bwrap")));
+
+        let mapped = map_linux_bwrap_error(reloaded_code_bubblewrap::LinuxBwrapError::InvalidPath(
+            "bad path".to_string(),
+        ));
+        assert!(matches!(mapped, ToolError::InvalidPath(m) if m.contains("bad")));
+    }
 }

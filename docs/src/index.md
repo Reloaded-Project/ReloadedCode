@@ -9,7 +9,7 @@ hide:
   <h1>ReloadedCode</h1>
   <p class="tagline">
     Production-grade coding agent tools in Rust.<br>
-    <abbr title="~10 MiB Proportional Set Size (PSS) on release build, all providers enabled.&#10;  • Code &amp; read-only data: ~6.5 MiB&#10;  • Heap (runtime state): ~2.5 MiB&#10;  • Shared libraries (glibc, libm): ~2.3 MiB&#10;  • Thread stacks: ~0.1 MiB (34 threads)&#10;  Private ~2.5 MiB · RSS ~13 MiB.">~10 MiB</abbr>. No TUI. Embed it anywhere.
+    Stream model replies and tool calls in your application.
   </p>
 </div>
 
@@ -48,20 +48,21 @@ What if you need those same tools for a server? A Discord bot?
 A CI pipeline? A custom product?
 
 **reloaded-code** ships the same agent tools as a Rust library.
-Shell sandboxing. Default-deny permissions. ~10 MiB footprint.
+Choose your model API and grant tools explicitly.
+Set `task: deny` to disable delegation.
 
 <div class="landing-stats">
   <div class="stat-card">
-    <div class="stat-value"><abbr title="~10 MiB Proportional Set Size (PSS) on release build, all providers enabled.&#10;  • Code &amp; read-only data: ~6.5 MiB&#10;  • Heap (runtime state): ~2.5 MiB&#10;  • Shared libraries (glibc, libm): ~2.3 MiB&#10;  • Thread stacks: ~0.1 MiB (34 threads)&#10;  Private ~2.5 MiB · RSS ~13 MiB.">~10 MiB</abbr></div>
-    <div class="stat-label">Memory usage</div>
+    <div class="stat-value">3</div>
+    <div class="stat-label">Selectable model APIs</div>
   </div>
   <div class="stat-card">
-    <div class="stat-value">10</div>
+    <div class="stat-value">8</div>
     <div class="stat-label">Built-in tools</div>
   </div>
   <div class="stat-card">
-    <div class="stat-value">~2K</div>
-    <div class="stat-label">System prompt tokens</div>
+    <div class="stat-value">~1,650</div>
+    <div class="stat-label">Prompt and tool definition tokens</div>
   </div>
   <div class="stat-card">
     <div class="stat-value">6 / 11</div>
@@ -102,15 +103,15 @@ Shell sandboxing. Default-deny permissions. ~10 MiB footprint.
   </div>
   <div class="feature-card">
     <h3>🔑 Permissions</h3>
-    <p>Default-deny tool access with ordered rules where the last matching rule takes priority. Wildcard patterns for delegation control.</p>
+    <p>Tools need permission, except <code>task</code>. If you omit it, agents can call any agent with mode <code>subagent</code> or <code>all</code>.</p>
   </div>
   <div class="feature-card">
     <h3>⚡ Async + Sync</h3>
-    <p>Every tool compiles as async (<a href="https://tokio.rs">tokio</a>) or blocking. Zero overhead at the call site.</p>
+    <p>Run agents with <a href="https://tokio.rs">Tokio</a>. If you only need the core tools, you can also use them in blocking mode.</p>
   </div>
   <div class="feature-card">
     <h3>🧩 Embeddable</h3>
-    <p>Framework-agnostic core. Use the <a href="https://crates.io/crates/serdes-ai">SerdesAI</a> integration or build your own with the core primitives.</p>
+    <p>Framework-agnostic core. Use the native runtime or build your own with the core primitives.</p>
   </div>
   <div class="feature-card">
     <h3>🪝 Hooks</h3>
@@ -124,11 +125,11 @@ Shell sandboxing. Default-deny permissions. ~10 MiB footprint.
 
 ```toml
 [dependencies]
-reloaded-code-serdesai = "0.2"
+reloaded-code-runtime = "0.3"
 reloaded-code-agents = "0.1"
-reloaded-code-core = "0.2"
+reloaded-code-core = "0.3"
 reloaded-code-models-dev = "0.1"
-tokio = { version = "1", features = ["full"] }
+tokio = { version = "1", features = ["rt", "macros"] }
 ```
 
 **2.** Create an agent file (`agents/coder.md`):
@@ -137,53 +138,52 @@ tokio = { version = "1", features = ["full"] }
 ---
 name: coder
 mode: all
-description: A coding agent that can read, search, and edit files.
+description: A read-only coding agent.
 permission:
   read: allow
-  write: allow
-  edit: allow
   glob: allow
   grep: allow
-  bash: allow
-  webfetch: allow
   task: deny
 ---
 
 You are a coding assistant. Use the available tools to complete the user's task.
 ```
 
-**3.** Load the catalog, build the agent, and run:
+**3.** Set `OPENAI_API_KEY` in your environment, then run this program:
 
 ```rust
 use reloaded_code_agents::{AgentCatalog, AgentLoader, AgentRuntimeBuilder};
 use reloaded_code_core::CredentialResolver;
 use reloaded_code_models_dev::ModelsDevCatalog;
-use reloaded_code_serdesai::{AgentBuildContext, AgentDefaults};
-use std::{path::PathBuf, sync::Arc};
+use reloaded_code_runtime::{AgentBuildContext, AgentDefaults};
+use std::sync::Arc;
 
-#[tokio::main]
+const MODEL_ID: &str = "openai/gpt-4o";
+
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Load agents from the "agents" directory.
     let mut catalog = AgentCatalog::new();
-    AgentLoader::new().add_directory(&mut catalog, "./agents")?;
+    AgentLoader::new().add_directory(&mut catalog, ".")?;
 
-    // Supports any model from https://models.dev
+    // Load the model catalog from models.dev.
     let load_result = ModelsDevCatalog::load().await?;
 
     let runtime = AgentRuntimeBuilder::new()
-        .catalog(catalog) // Load agent definitions from the catalog.
-        .defaults(AgentDefaults::with_model("synthetic/hf:MiniMaxAI/MiniMax-M2.5"))
+        .catalog(catalog) // Use the agents we loaded above.
+        .defaults(AgentDefaults::with_model(MODEL_ID))
         .build()?;
 
     let build_context = AgentBuildContext::new(
         Arc::new(runtime),
         Arc::new(load_result.catalog),
         Arc::new(CredentialResolver::new()),
+        Arc::from(reloaded_code_core::resolve_workspace_root()?),
     );
 
     let agent = build_context.build("coder")?;
-    let response = agent.run("Find all TODO comments in src/", ()).await?;
-    println!("{}", response.output());
+    let response = agent.run("Find the Rust files in src/").await?;
+    println!("{}", response.content);
     Ok(())
 }
 ```
@@ -200,11 +200,11 @@ dependency setup and an alternate path without agent files.
   </div>
   <div class="crate-card">
     <h3><a href="https://crates.io/crates/reloaded-code-agents">agents</a></h3>
-    <p>Load agent markdown files based on the OpenCode format into a typed catalog. Default-deny permissions with granular path matching. <a href="hooks">Hook container</a> attached to the runtime for tool interception and session lifecycle.</p>
+    <p>Load agents from Markdown files, set tool permissions and add <a href="hooks">hooks</a> to watch or change tool calls.</p>
   </div>
   <div class="crate-card">
-    <h3><a href="https://crates.io/crates/reloaded-code-serdesai">serdesai</a></h3>
-    <p>Ready-to-use <a href="https://crates.io/crates/serdes-ai">SerdesAI</a> (LLM serialization framework) integration. 15 LLM provider adapters, multi-agent task delegation with recursion depth limits.</p>
+    <h3><a href="https://crates.io/crates/reloaded-code-runtime">runtime</a></h3>
+    <p>Streaming Chat Completions, Responses and Anthropic Messages clients with tool calls, hooks and delegation.</p>
   </div>
   <div class="crate-card">
     <h3><a href="https://crates.io/crates/reloaded-code-provider-config">provider-config</a></h3>
@@ -216,7 +216,7 @@ dependency setup and an alternate path without agent files.
   </div>
   <div class="crate-card">
     <h3><a href="https://crates.io/crates/reloaded-code-models-dev">models-dev</a></h3>
-    <p>Sync the <a href="https://models.dev">models.dev</a> catalog. ETag caching, offline fallback. ~3000 models in ~24 KiB.</p>
+    <p>Sync the <a href="https://models.dev">models.dev</a> catalog with ETag caching and offline fallback.</p>
   </div>
 </div>
 
@@ -242,12 +242,12 @@ v1.4.2
 serve: 392 MiB RSS
 TUI: 679 MiB RSS">~305 MiB</abbr></td>
 
-      <td><abbr title="Release, all providers: ~13 MiB RSS&#10;Code &amp; data: ~6.5 MiB&#10;Heap: ~2.5 MiB&#10;Libraries: ~2.3 MiB&#10;Stacks: ~0.1 MiB (34 threads)&#10;Private ~2.5 MiB · PSS ~10 MiB.">~13 MiB</abbr></td></tr>
+      <td>Depends on enabled features and workload</td></tr>
     <tr><td>Interface</td><td>TUI / Desktop / IDE</td><td>Library (headless, no UI)</td></tr>
     <tr><td>Agent format</td><td>Markdown + YAML</td><td>Similar format</td></tr>
-    <tr><td>Permissions</td><td>Default-allow + interactive ask</td><td>Default-deny</td></tr>
-    <tr><td>Tool set</td><td>14 tools</td><td>10 tools (core set)</td></tr>
-    <tr><td>LLM framework</td><td>AI SDK (TypeScript)</td><td><a href="https://crates.io/crates/serdes-ai">SerdesAI</a> / bring your own</td></tr>
+    <tr><td>Permissions</td><td>Default-allow + interactive ask</td><td>Denied by default except for <code>task</code></td></tr>
+    <tr><td>Tool set</td><td>14 tools</td><td>8 tools (core set)</td></tr>
+    <tr><td>LLM framework</td><td>AI SDK (TypeScript)</td><td>Native runtime / bring your own</td></tr>
     <tr><td>Sandboxing</td><td>-</td><td>Linux <a href="https://github.com/containers/bubblewrap">bubblewrap</a> profiles</td></tr>
     <tr><td>Embeddable</td><td><abbr title="OpenCode runs as a separate server process; you embed it by calling its HTTP API from your client. The team is developing additional embedding options at time of writing.">Client/server HTTP API</abbr></td><td>Rust crate (library)</td></tr>
   </tbody>

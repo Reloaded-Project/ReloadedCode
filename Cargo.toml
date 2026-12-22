@@ -2,7 +2,7 @@
 resolver = "2"
 members = [
     "src/reloaded-code-core",
-    "src/reloaded-code-serdesai",
+    "src/reloaded-code-runtime",
     "src/reloaded-code-agents",
     "src/reloaded-code-models-dev",
     "src/reloaded-code-bubblewrap",
@@ -26,12 +26,12 @@ thiserror = "2.0"
 # Async/Runtime
 tokio = { version = "1.52", features = ["fs", "io-util", "process", "time"] }
 maybe-async = "0.2"
-async-trait = "0.1"
-futures = "0.3"
+futures-util = { version = "0.3", default-features = false }
+async-stream = "0.3.6"
 
 # HTTP/Network
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "rustls-native-certs"] }
-html-to-markdown-rs = "3.5"
+reqwest = { version = "0.13", default-features = false }
+html-to-markdown-rs = { version = "3.5", default-features = false }
 
 # Filesystem/Path
 shellexpand = "3.1.2"
@@ -64,18 +64,10 @@ process-wrap = { version = "11.0", default-features = false }
 const_format = "0.2.35"
 crlf-to-lf-inplace = "0.2"
 
-# Schema/Validation
-schemars = "1.2"
-
 # Compression/Encoding
-zstd = "0.14.0"
+zstd = { version = "0.14.0", default-features = false }
 endian-writer = "2.2.0"
 endian-writer-derive = "0.2.0"
-
-# serdes-ai ecosystem
-serdes-ai = { version = "0.2.6", default-features = false }
-serdes-ai-models = { version = "0.2.6", default-features = false }
-serdes-ai-streaming = "0.2"
 
 # Internal crates
 reloaded-code-core = { version = "0.3.0", path = "src/reloaded-code-core", default-features = false }
@@ -104,6 +96,7 @@ inherits = "profile"
 
 # Optimized Release Build
 [profile.release]
+opt-level = "s"
 codegen-units = 1
 lto = true
 strip = true
@@ -111,3 +104,7 @@ panic = "abort"            # Reduce binary size by omitting unwinding infrastruc
 # Ensure that on Linux, you get separate .dwp files , in same vein you get .pdb on Windows.
 debug = "full"
 split-debuginfo = "packed"
+
+# Every streamed token needs JSON parsing.
+[profile.release.package.serde_json]
+opt-level = 3

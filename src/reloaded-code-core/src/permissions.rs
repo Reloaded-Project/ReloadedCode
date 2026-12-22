@@ -402,8 +402,17 @@ impl Rule {
         }
     }
 
-    #[inline(always)]
-    fn matches_permission(&self, permission: &str) -> bool {
+    /// Checks the tool name without checking the path or command.
+    ///
+    /// # Arguments
+    ///
+    /// - `permission`: tool name, such as `read`.
+    ///
+    /// # Returns
+    ///
+    /// `true` if the rule's exact name or wildcard matches the tool.
+    #[inline]
+    pub fn matches_permission(&self, permission: &str) -> bool {
         if self.permission_is_wildcard {
             wildcard_match(permission, &self.permission)
         } else {

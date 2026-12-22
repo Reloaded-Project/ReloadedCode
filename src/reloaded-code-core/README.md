@@ -22,7 +22,7 @@ Use these tools in a headless agent or a terminal UI.
       - [Linux shell sandboxing]
     - [Context and wrapper mapping]
   - [System prompt builder]
-    - [Typical wrapper integration (serdesAI)]
+    - [Agent integration]
   - [Custom tool registry]
   - [Permissions]
   - [Credentials]
@@ -31,45 +31,45 @@ Use these tools in a headless agent or a terminal UI.
 
 ```toml
 # Async (default)
-reloaded-code-core = "0.2"
+reloaded-code-core = "0.3"
 
 # Sync/blocking
-reloaded-code-core = { version = "0.2", default-features = false, features = ["blocking"] }
+reloaded-code-core = { version = "0.3", default-features = false, features = ["blocking"] }
 ```
 
 ## Feature flags
 
-- `tokio` (default): async runtime support
-- `blocking`: sync/blocking mode
+- `tokio` (default): `tokio-local` plus `webfetch`
+- `tokio-local`: async tools without the HTTP client or HTML parser
+- `blocking`: sync/blocking mode, including `webfetch`
 - `async`: internal base async feature (enabled by runtimes, not directly)
 - `linux-bubblewrap`: Sandboxing support on Linux with `bwrap`.
 
-`tokio` and `blocking` are mutually exclusive.
+Choose either a Tokio runtime or `blocking`.
+Set `default-features = false` before selecting `tokio-local` or `blocking`.
 
 ## Tools, context, and integration
 
 [`tool_metadata`] provides the tool names, descriptions and parameter schemas
-that adapters such as [SerdesAI] use.
+that the runtime sends to the model.
 
 ### Standard tools
 
 Files and search:
 
 - [`read`] ([`read_file`]) - Read a file window (`offset`/`limit`).
-  Use `read_file::<_, true>` for line numbers or `read_file::<_, false>`
-  to omit them.
+  Use `ReadSettings::with_line_numbers(false)` to omit line numbers.
 - [`write`] ([`write_file`]) - Create or overwrite a file at a resolved path.
 - [`edit`] ([`edit_file`]) - Replace exact text with structured edit errors.
 - [`glob`] ([`glob_files`]) - Match filesystem paths by glob pattern.
 - [`grep`] ([`grep_search`]) - Search by regex and get match metadata.
+  Use [`grep_for_display`] to limit line storage for formatted results.
 
 Commands, web requests, and task coordination:
 
 - [`bash`] ([`execute_command`]) - Capture output and enforce a timeout.
-- [`webfetch`] ([`fetch_url`]) - Fetch text, Markdown, or HTML.
-  Requires `tokio` or `blocking`.
-- [`todoread`] ([`read_todos`]) - Read shared todo state.
-- [`todowrite`] ([`write_todos`]) - Write and validate shared todo state.
+- [`webfetch`] (`fetch_url`) - Fetch text, Markdown, or HTML.
+  Requires `webfetch`, included in `tokio` and `blocking`.
 - [`task`] ([`TaskInput`], [`TaskOutput`], [`TaskSettings`]) - Share task
   payloads and delegation limits across runtime wrappers.
 
@@ -102,7 +102,7 @@ fn demo() -> ToolResult<()> {
     let root = resolve_workspace_root()?;
     let glob = AllowedGlobResolver::new(&root)?
         .with_policy(
-            GlobPolicy::builder()
+            GlobPolicy::builder_with_base(&root)?
                 .add("src/**", RuleAction::Allow)?    // Matches src/lib.rs
                 .add("*.rs", RuleAction::Allow)?      // Also matches src/lib.rs
                 .add("target/**", RuleAction::Deny)?  // Blocks target/ even if *.rs matches
@@ -117,36 +117,34 @@ fn demo() -> ToolResult<()> {
 
 #### Permission glob semantics
 
-- `*` matches within a single path component.
-  For example, `*.rs` matches `lib.rs` but not `src/lib.rs`.
+- `*` can match directory separators.
+  For example, `*.rs` matches both `lib.rs` and `src/lib.rs`.
 - `**` matches any number of path components under the workspace root.
   For example, `src/**/*.rs` matches `src/deep/nested/mod.rs`.
-- `/**` matches any absolute path, including `/etc/passwd` and `C:/Windows`.
-- Bare `allow` maps to `**` (all files under the workspace root).
-- Relative patterns resolve against the workspace root at construction time.
-- Absolute patterns (leading `/` or drive-root like `C:/`) are treated as-is.
+- `GlobPolicy::builder_with_base` resolves relative patterns against the base
+  directory. It leaves absolute patterns as they are.
+- `AllowedGlobResolver` rejects paths outside its workspace even if a pattern
+  matches them.
 
 The last matching rule wins.
 Put the default first and exceptions last.
 
 #### Linux shell sandboxing
 
-Enable `linux-bubblewrap` to sandbox [`bash`] ([`execute_command`]) via `bwrap`.
+Enable `linux-bubblewrap` and pass `BashExecutionMode::LinuxBwrap(profile)`
+to [`execute_command`]. The feature alone doesn't isolate shell commands.
 
-This limits filesystem, environment, and network access for commands.
+**Both profiles give the shell write access to your workspace.**
+For untrusted input, use a disposable workspace without secrets.
 
 Two profiles are available:
 
-- **Public Bot** (`Profile::public_bot_defaults`)
-  Strictest containment for hostile input. No host filesystem access, synthetic
-  home, memory-backed `/tmp`, network disabled.
+- **Public Bot** (`Preset::PublicBot`): no network access. The shell sees
+  the workspace, a temporary home and selected system files.
 
-- **Trusted Maintenance** (`Profile::trusted_maintenance_defaults`)
-  Broader profile for builds and repairs in a more trusted environment.
-  Read-only host `/` with writable overlays, disk-backed `/tmp`, network enabled.
-
-We default to the **Public Bot** profile when sandboxing is enabled. In either
-case, evaluate whether the chosen profile fits your security needs.
+- **Trusted Maintenance** (`Preset::TrustedMaintenance`): network access and
+  read-only access to the host root, with writable directories for build jobs.
+  Use only for inputs you control.
 
 See [Sandboxing docs] for the full operator guide and checklist.
 
@@ -250,35 +248,13 @@ Use `ToolContext` and `SystemPromptBuilder` to build framework wrappers.
 If tools are selected from a catalog or created later, use [`ToolFactory`],
 [`ToolCatalogEntry`], and [`CustomToolRegistry`] from core.
 
-### Typical wrapper integration (serdesAI)
+### Agent integration
 
-This example builds wrappers with `reloaded-code-serdesai`.
+Use `reloaded-code-runtime` to run agents from a catalog.
+It builds the prompt from the same tools the agent can call.
 
-```rust,no_run
-# #[cfg(any())]
-# {
-use reloaded_code_serdesai::absolute::{GlobTool, GrepTool, ReadTool};
-use reloaded_code_serdesai::{BashTool, SystemPromptBuilder};
-use serdes_ai::prelude::*;
-
-let mut pb = SystemPromptBuilder::new()
-    .working_directory(std::env::current_dir()?.display().to_string());
-
-let agent = AgentBuilder::<(), String>::new(model)
-    .tool(pb.track(ReadTool::<true>::new()))
-    .tool(pb.track(GlobTool::new()))
-    .tool(pb.track(GrepTool::<true>::new()))
-    .tool(pb.track(BashTool::host()))
-    .system_prompt(pb.build())
-    .build();
-# }
-```
-
-Run `system_prompt_preview` or one of its variants to see the built-in
-instructions and their static cost.
-
-The prompt only mentions other tools when all referenced tools are present.
-It uses about 2,000 tokens for the full toolset or 560 for search alone.
+For another framework, track each permitted tool with
+[`SystemPromptBuilder::track`].
 
 ## Custom tool registry
 
@@ -308,7 +284,7 @@ Use [`permissions`] to control tool access and delegation with ordered rules.
 - [`Ruleset`] applies the last match and defaults to [`PermissionAction::Deny`].
 - Both fields support patterns:
   - `*` means any number of characters (including none)
-  - `?` means exactly one character
+  - `?` matches one byte
   - **Permission keys** (exact or wildcard): `bash`, `task`, `webfetch-*`
   - **Subject patterns** (wildcard only): `*`, `orchestrator-*`, `agent-?`
 
@@ -364,8 +340,6 @@ let key = resolver.resolve("OPENAI_API_KEY");
 [`grep`]: crate::tool_metadata::grep::NAME
 [`bash`]: crate::tool_metadata::bash::NAME
 [`webfetch`]: crate::tool_metadata::webfetch::NAME
-[`todoread`]: crate::tool_metadata::todo_read::NAME
-[`todowrite`]: crate::tool_metadata::todo_write::NAME
 [`task`]: crate::tool_metadata::task::NAME
 [`read_file`]: crate::read_file
 [`write_file`]: crate::write_file
@@ -373,9 +347,6 @@ let key = resolver.resolve("OPENAI_API_KEY");
 [`glob_files`]: crate::glob_files
 [`grep_search`]: crate::grep_search
 [`execute_command`]: crate::execute_command
-[`fetch_url`]: crate::fetch_url
-[`read_todos`]: crate::read_todos
-[`write_todos`]: crate::write_todos
 [`TaskInput`]: crate::TaskInput
 [`TaskOutput`]: crate::TaskOutput
 [`TaskSettings`]: crate::TaskSettings
@@ -411,7 +382,6 @@ let key = resolver.resolve("OPENAI_API_KEY");
 [`CredentialResolver::new()`]: crate::CredentialResolver::new
 [`CredentialResolver::without_env()`]: crate::CredentialResolver::without_env
 [`set_override`]: crate::CredentialResolver::set_override
-[SerdesAI]: https://crates.io/crates/serdes-ai
 [Documentation]: https://reloaded-project.github.io/ReloadedCode/
 [API Reference]: https://docs.rs/reloaded-code-core
 [crates-io]: https://crates.io/crates/reloaded-code-core
@@ -426,7 +396,7 @@ let key = resolver.resolve("OPENAI_API_KEY");
 [Linux shell sandboxing]: #linux-shell-sandboxing
 [Context and wrapper mapping]: #context-and-wrapper-mapping
 [System prompt builder]: #system-prompt-builder
-[Typical wrapper integration (serdesAI)]: #typical-wrapper-integration-serdesai
+[Agent integration]: #agent-integration
 [Custom tool registry]: #custom-tool-registry
 [Permissions]: #permissions
 [Credentials]: #credentials

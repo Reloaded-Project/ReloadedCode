@@ -16,7 +16,7 @@ categories = ["config", "development-tools"]
 workspace = true
 
 [dependencies]
-reloaded-code-core = { workspace = true, default-features = false, features = ["tokio"] }
+reloaded-code-core = { workspace = true, default-features = false, features = ["tokio-local"] }
 serde = { workspace = true }
 serde_yaml = { workspace = true }
 indexmap = { workspace = true }

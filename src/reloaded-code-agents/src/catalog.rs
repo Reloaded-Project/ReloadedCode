@@ -12,8 +12,7 @@ use ahash::AHashMap;
 
 /// In-memory catalog of [`AgentConfig`] values loaded by [`crate::AgentLoader`].
 ///
-/// Upstream framework integrations (for example, serdesAI registry builders)
-/// consume this catalog to construct runtime agents.
+/// The runtime uses this catalog to construct agents.
 ///
 /// This type stores configuration data only. It does not apply permission
 /// filtering or mode-based access control.

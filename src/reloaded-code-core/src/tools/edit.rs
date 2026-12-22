@@ -194,7 +194,7 @@ mod tests {
     #[rstest]
     #[case::multibyte_single("hello 世界", "世界", "rust", false, "hello rust", 1)]
     #[case::non_overlapping_bulk("aaa aa", "aa", "b", true, "ba b", 2)]
-    #[cfg_attr(feature = "tokio", tokio::test)]
+    #[cfg_attr(feature = "tokio-local", tokio::test)]
     async fn edit_should_replace_and_count_matches(
         #[case] content: &str,
         #[case] old: &str,
@@ -225,7 +225,7 @@ mod tests {
         );
     }
 
-    #[maybe_async::test(feature = "blocking", async(feature = "tokio", tokio::test))]
+    #[maybe_async::test(feature = "blocking", async(feature = "tokio-local", tokio::test))]
     async fn not_found_returns_error() {
         let file = create_temp_file("hello world");
         let resolver = AbsolutePathResolver;
@@ -245,7 +245,7 @@ mod tests {
         assert!(matches!(err, EditError::NotFound));
     }
 
-    #[maybe_async::test(feature = "blocking", async(feature = "tokio", tokio::test))]
+    #[maybe_async::test(feature = "blocking", async(feature = "tokio-local", tokio::test))]
     async fn overlapping_match_is_ambiguous() {
         let file = create_temp_file("aaa");
         let resolver = AbsolutePathResolver;

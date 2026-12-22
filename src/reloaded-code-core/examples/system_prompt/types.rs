@@ -27,8 +27,6 @@ pub struct PromptCase {
     pub glob: Option<PathMode>,
     pub grep: Option<GrepConfig>,
     pub webfetch: bool,
-    pub todo_write: bool,
-    pub todo_read: bool,
     pub task_targets: &'static [TaskTarget],
 }
 

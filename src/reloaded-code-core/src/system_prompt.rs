@@ -89,7 +89,7 @@ impl SystemPromptBuilder {
     ///
     /// # Examples
     ///
-    /// For example, if working with serdesAI:
+    /// For a framework with a tool builder:
     /// ```text
     /// let mut pb = SystemPromptBuilder::new();
     /// let agent = client

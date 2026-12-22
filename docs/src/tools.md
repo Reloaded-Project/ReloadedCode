@@ -1,10 +1,9 @@
 # Tools
 
-!!! tip "reloaded-code provides 10 standard tools for coding agents."
+ReloadedCode provides eight standard tools for coding agents.
 
-Each tool is a plain function in [reloaded-code-core].
-Adapter crates like [reloaded-code-serdesai] connect these functions to LLM
-frameworks.
+[reloaded-code-runtime] uses [reloaded-code-core] for file, shell and web
+access. It runs delegated tasks itself.
 
 Jump to [Tool overview] for the tool list, or read on for how
 configuration and permissions work.
@@ -25,12 +24,13 @@ description: Searches codebases to find relevant files
 
 # (1) Permissions: which tools the agent can use, and optionally which
 #     file paths, commands, or agent names each tool may access.
-#     Default-deny: every tool is blocked unless explicitly allowed.
+#     Unlisted tools are blocked except for task.
 permission:
   read: allow
   glob: allow
   grep: allow
   bash: deny       # explicit deny (same as omitting it)
+  task: deny       # keep this agent from calling other agents
 
 # (2) Tool settings: host-side defaults for tools that support them.
 #     These are NOT per-call parameters - they set the limits the agent
@@ -56,41 +56,37 @@ the matching files to extract and summarize the content.
 
 See [Agents] for the full agent file specification.
 
-The `permission` field is the most nuanced of the three. Beyond simple
-allow/deny, it supports pattern-based rules:
-
 ### Permission rules
 
-Permissions use **pattern-based rules** with last-match-wins evaluation. Not
-all tools support this:
+The last matching rule wins.
+Use patterns to limit access to files, commands or other agents:
 
 | Tool(s)                       | Pattern matches against          | Supports patterns    |
 | ----------------------------- | -------------------------------- | -------------------- |
 | read, write, edit, glob, grep | File path (relative or absolute) | yes                  |
 | bash                          | Command string                   | yes                  |
 | task                          | Target agent name                | yes                  |
-| webfetch, todoread, todowrite | -                                | no (allow/deny only) |
+| webfetch                      | -                                | no (allow/deny only) |
 
-For file tools, patterns match against the path as given.
+File tools check the resolved path against the rules.
 Absolute paths start with `/` or a drive letter like `C:/`.
 
-Relative paths have no such prefix and start at the **workspace root**.
-This is the Git repository root if available, or the current working directory
-otherwise.
+Relative paths start at the **workspace root** you pass to `AgentBuildContext`.
 
-| Pattern | Matches                                                   |
-| ------- | --------------------------------------------------------- |
-| `**`    | Any file at any depth, relative to the workspace root     |
-| `*`     | Any file in the workspace root only                       |
-| `/**`   | Any file on the system, including other drives on Windows |
-| `?`     | Exactly one character in a path segment                   |
+| Pattern | Matches                                               |
+| ------- | ----------------------------------------------------- |
+| `**`    | Any file at any depth, relative to the workspace root |
+| `*`     | Any number of bytes, including directory separators   |
+| `?`     | One byte                                              |
 
 ```yaml
 permission:
   read:
-    "**": deny        # catch-all: deny by default
-    "src/**": allow   # allow src directory (last match wins)
-  grep: allow         # scalar shorthand for { "**": allow }
+    "**": allow       # allow the workspace
+    "private/**": deny # except for private files
+  grep:
+    "**": allow
+    "private/**": deny # read rules don't apply to grep
   task:
     "*": deny         # deny all delegation by default
     "reader-*": allow # allow delegation to reader-* agents (last match wins)
@@ -101,33 +97,42 @@ permission:
     Rules are evaluated in reverse order: the **last matching rule wins**.<br/>
     Write specific rules **last** in your config so they override the catch-all patterns.
 
-    Common patterns:
-    
-    - **Default deny, allow specific**: `"**": deny` first, specific `"path/**": allow` last
-    - **Default allow, deny specific**: `"**": allow` first, specific `"path/**": deny` last
+    The runtime checks whether a file tool is allowed for `"*"` before adding it.
+    Allowing only `src/**` won't make the tool available.
+
+!!! warning "Keep file tools inside the workspace"
+
+    If all rules for a file tool allow access and include `"/**"`, the runtime
+    uses `AbsolutePathResolver`. The tool can then use any absolute path your
+    process can access. Use `"**"` without the leading slash for workspace access.
 
 ## Tool overview
 
-| Tool            | Core function            | What it does                                            |
-| --------------- | ------------------------ | ------------------------------------------------------- |
-| [**read**]      | `read_file`              | Read a file with offset/limit and optional line numbers |
-| [**write**]     | `write_file`             | Create or overwrite a file at a resolved path           |
-| [**edit**]      | `edit_file`              | Apply exact text replacements (find-and-replace)        |
-| [**glob**]      | `glob_files`             | Match filesystem paths by glob pattern                  |
-| [**grep**]      | `grep_search`            | Search file contents by regex with match metadata       |
-| [**bash**]      | `execute_command`        | Execute shell commands with timeout and captured output |
-| [**webfetch**]  | `fetch_url`              | Fetch a URL and return content as text or markdown      |
-| [**todoread**]  | `read_todos`             | Read shared todo list state                             |
-| [**todowrite**] | `write_todos`            | Update shared todo list state                           |
-| [**task**]      | `TaskInput`/`TaskOutput` | Delegate work to a named sub-agent                      |
-| [**custom**]    | `ToolFactory`            | User-defined tool registered by the embedder            |
+| Tool           | Core function            | What it does                                            |
+| -------------- | ------------------------ | ------------------------------------------------------- |
+| [**read**]     | `read_file`              | Read a file with offset/limit and optional line numbers |
+| [**write**]    | `write_file`             | Create or overwrite a file at a resolved path           |
+| [**edit**]     | `edit_file`              | Apply exact text replacements (find-and-replace)        |
+| [**glob**]     | `glob_files`             | Match filesystem paths by glob pattern                  |
+| [**grep**]     | `grep_search`            | Search file contents by regex with match metadata       |
+| [**bash**]     | `execute_command`        | Execute shell commands with timeout and captured output |
+| [**webfetch**] | `fetch_url`              | Fetch a URL and return content as text or markdown      |
+| [**task**]     | `TaskInput`/`TaskOutput` | Delegate work to a named sub-agent                      |
+| [**custom**]   | `ToolFactory`            | User-defined tool registered by the embedder            |
 
 ### Custom tools
 
-Custom tools let embedders add non-built-in tools to an agent runtime.
+This example replaces the standard tools with `web_search`.
+The tool echoes the query so you can try it without a search service.
+
+To try it with [Getting Started]:
+
+1. Add `serde_json = "1"` to your dependencies.
+2. Add `web_search: allow` under `permission` in `agents/coder.md`.
+3. Replace the `let runtime = ...` statement in `main` with this snippet.
+4. Change the prompt to `Use web_search to look up Rust.`
 
 ```rust
-use reloaded_code_agents::AgentRuntimeBuilder;
 use reloaded_code_core::{
     CustomTool, CustomToolDefinition, CustomToolFuture, ToolBuildContext,
     ToolCatalogEntry, ToolCatalogKind, ToolContext, ToolFactory, ToolOutput,
@@ -135,7 +140,6 @@ use reloaded_code_core::{
 };
 use reloaded_code_core::context::ToolPrompt;
 use serde_json::json;
-use std::sync::Arc;
 
 struct WebSearchFactory;
 struct WebSearchTool;
@@ -183,6 +187,8 @@ impl CustomTool for WebSearchTool {
 }
 
 let runtime = AgentRuntimeBuilder::new()
+    .catalog(catalog)
+    .defaults(AgentDefaults::with_model(MODEL_ID))
     // Register factory.
     .custom_tool(WebSearchFactory)
     // Enable tool in catalog.
@@ -195,7 +201,7 @@ let runtime = AgentRuntimeBuilder::new()
 Rules:
 
 - Factory name must match catalog entry name.
-- Custom tool definition name must match catalog entry name.
+- The tool and its definition must both use the name in the catalog.
 - `ToolContext::context()` adds system-prompt guidance.
 - Custom tool names work in agent `permission` maps.
 - Missing factory: `AgentBuildError::UnknownCustomTool`.
@@ -210,14 +216,14 @@ Reads a file, optionally with line numbers and a windowed range.
 
 **Parameters:**
 
-| Parameter | Type   | Required | Description                                       |
-| --------- | ------ | -------- | ------------------------------------------------- |
-| `path`    | string | yes      | Absolute file path (or relative to allowed dirs)  |
-| `offset`  | number | no       | Starting line number (1-indexed, default: 1)      |
-| `limit`   | number | no       | Max lines to return (default: from tool settings) |
+| Parameter   | Type    | Required | Description                                         |
+| ----------- | ------- | -------- | --------------------------------------------------- |
+| `file_path` | string  | yes      | File to read, relative to the workspace or absolute |
+| `offset`    | integer | no       | Starting line number (1-indexed, default: 1)        |
+| `limit`     | integer | no       | Max lines to return (default: from tool settings)   |
 
-**Output:** Line-numbered file content. Lines beyond `max_line_length` are
-truncated with `...`.
+**Output:** File content with optional line numbers.
+Lines beyond `max_line_length` end in `...`.
 
 **Configurable via [tool settings]:** `line_numbers`, `limit`,
 `max_line_length`
@@ -228,10 +234,10 @@ Creates or overwrites a file. Creates parent directories if they don't exist.
 
 **Parameters:**
 
-| Parameter | Type   | Required | Description        |
-| --------- | ------ | -------- | ------------------ |
-| `path`    | string | yes      | File path to write |
-| `content` | string | yes      | Content to write   |
+| Parameter   | Type   | Required | Description        |
+| ----------- | ------ | -------- | ------------------ |
+| `file_path` | string | yes      | File path to write |
+| `content`   | string | yes      | Content to write   |
 
 **Output:** Confirmation message.
 
@@ -242,19 +248,20 @@ Applies exact text replacements to a file. The old text must match exactly
 
 **Parameters:**
 
-| Parameter  | Type   | Required | Description        |
-| ---------- | ------ | -------- | ------------------ |
-| `path`     | string | yes      | File path to edit  |
-| `old_text` | string | yes      | Exact text to find |
-| `new_text` | string | yes      | Replacement text   |
+| Parameter     | Type    | Required | Description                            |
+| ------------- | ------- | -------- | -------------------------------------- |
+| `file_path`   | string  | yes      | File path to edit                      |
+| `old_string`  | string  | yes      | Exact text to find                     |
+| `new_string`  | string  | yes      | Replacement text                       |
+| `replace_all` | boolean | no       | Replace every match (default: `false`) |
 
 **Output:** Confirmation with the number of replacements made.
 
 **Behaviour:**
 
-- If `old_text` matches exactly once, the replacement is applied
-- If `old_text` matches multiple times, all occurrences are replaced
-- If `old_text` is not found, the edit fails with an error
+- If `old_string` matches once, the tool replaces it.
+- If it matches more than once, the edit fails unless `replace_all` is `true`.
+- If it doesn't match, the edit fails.
 
 ### glob
 
@@ -266,7 +273,7 @@ crate for fast traversal.
 | Parameter | Type   | Required | Description                                    |
 | --------- | ------ | -------- | ---------------------------------------------- |
 | `pattern` | string | yes      | Glob pattern (e.g. `**/*.rs`, `src/**/*.toml`) |
-| `path`    | string | no       | Root directory for the search                  |
+| `path`    | string | yes      | Root directory for the search                  |
 
 **Output:** List of matching file paths.
 
@@ -278,13 +285,14 @@ Searches file contents by regex pattern. Returns matching lines with metadata.
 
 **Parameters:**
 
-| Parameter | Type   | Required | Description                       |
-| --------- | ------ | -------- | --------------------------------- |
-| `pattern` | string | yes      | Regex pattern to search for       |
-| `path`    | string | no       | File or directory to search in    |
-| `include` | string | no       | File pattern filter (e.g. `*.rs`) |
+| Parameter | Type    | Required | Description                                              |
+| --------- | ------- | -------- | -------------------------------------------------------- |
+| `pattern` | string  | yes      | Regex pattern to search for                              |
+| `path`    | string  | yes      | File or directory to search in                           |
+| `include` | string  | no       | File pattern filter (e.g. `*.rs`)                        |
+| `limit`   | integer | no       | Positive match count, capped by the agent's `grep.limit` |
 
-**Output:** Matching lines with line numbers and file paths.
+**Output:** Matching lines with file paths and optional line numbers.
 
 **Configurable via [tool settings]:** `line_numbers`, `limit`,
 `max_line_length`
@@ -306,10 +314,13 @@ the output.
 
 **Configurable via [tool settings]:** `timeout_ms`, `max_timeout_ms`
 
-**Sandboxing:** On Linux, you can enable the `linux-bubblewrap` feature to run
-commands inside a [bubblewrap] sandbox. See [Sandboxing] for details.
+**Sandboxing:** On Linux, enable `linux-bubblewrap` and set a [bubblewrap]
+profile on the build context. See [Sandboxing] for details.
 
 ### webfetch
+
+Requires the `webfetch` feature, enabled by default in `reloaded-code-runtime`.
+Without it, the agent omits this tool even when permissions allow it.
 
 Fetches a URL and returns the content. HTML pages are automatically converted
 to markdown.
@@ -326,45 +337,13 @@ to markdown.
 **Configurable via [tool settings]:** `timeout_ms`,
 `max_timeout_ms`, `max_response_size`
 
-### todoread / todowrite
-
-Shared todo list state for tracking progress across tool calls. Useful for
-agents that plan their work in steps.
-
-**todoread** returns the current todo list. **todowrite** validates and replaces
-it.
-Both are stateless between agent runs.
-
-Create them with shared state via [`create_todo_tools`][create_todo_tools] so
-that reads and writes refer to the same list.
-
-**todoread parameters:**
-
-*(none - takes no parameters)*
-
-**todoread output:** Current todo list as formatted text.
-
-**todowrite parameters:**
-
-| Parameter | Type  | Required | Description                                                    |
-| --------- | ----- | -------- | -------------------------------------------------------------- |
-| `todos`   | array | yes      | Complete list of todo items to set (replaces the current list) |
-
-Each todo item:
-
-| Field      | Type   | Required | Values                                             |
-| ---------- | ------ | -------- | -------------------------------------------------- |
-| `id`       | string | yes      | Stable, non-empty identifier                       |
-| `content`  | string | yes      | Short imperative task text                         |
-| `status`   | string | yes      | `pending`, `in_progress`, `completed`, `cancelled` |
-| `priority` | string | yes      | `high`, `medium`, `low`                            |
-
-**todowrite output:** Confirmation with the number of items set.
-
 ### task
 
-The task tool enables multi-agent delegation. An agent can invoke a named
-sub-agent with a prompt and receive the result.
+`task` sends a prompt to another agent and returns its answer.
+That agent uses its own tool permissions.
+
+If you omit `permission.task`, the caller can ask any `subagent` or `all`
+agent, including itself if eligible. Set `task: deny` to disable delegation.
 
 **Parameters:**
 
@@ -377,7 +356,7 @@ sub-agent with a prompt and receive the result.
 
 **Output:** The delegated agent's response as a text summary.
 
-See [Getting Started] for the full delegation model.
+See [Agents] for agent modes and delegation permissions.
 
 ## Tool Settings
 
@@ -428,14 +407,19 @@ Override defaults in the agent file front matter under `tool_settings`:
 ```yaml
 ---
 name: my-agent
+description: Reads and searches files.
+permission:
+  read: allow
+  grep: allow
+  task: deny
 tool_settings:
   read:
     line_numbers: false
     limit: 500
-  bash:
-    timeout_ms: 60000
-    max_timeout_ms: 300000
+  grep:
+    limit: 50
 ---
+Search for matching files and summarize the relevant lines.
 ```
 
 !!! warning "Validation rules"
@@ -467,25 +451,22 @@ let settings = AgentToolSettings {
 };
 ```
 
-**Tool-level settings** (reloaded-code-core / reloaded-code-serdesai):
-
-Use the builder pattern on each tool when constructing them individually:
+**Calling core tools directly:**
 
 ```rust
-use reloaded_code_core::tools::ReadSettings;
-use reloaded_code_serdesai::{ReadTool, AbsolutePathResolver, BashTool};
+use reloaded_code_core::ReadSettings;
 
-// Read
 let settings = ReadSettings::new()
     .with_default_limit(500)?
     .with_max_line_length(1000)?
     .with_line_numbers(false);
-let tool = ReadTool::with_settings(AbsolutePathResolver, settings);
-
-// Bash
-let tool = BashTool::new()
-    .with_timeouts(Some(30_000), Some(120_000));
+// Pass &settings to read_file with the path resolver and request.
 ```
+
+Use `grep_for_display` with the same `GrepFormattingSettings` as
+`GrepOutput::format`
+to limit how much text the search keeps for each matching line.
+Use `grep_search` if you need whole matches.
 
 See the [API reference] for the full builder API on each settings type.
 
@@ -501,15 +482,15 @@ This controls which paths the tools can access:
 | `AllowedPathResolver`  | Only paths within configured directories. Sandboxed mode. |
 | `AllowedGlobResolver`  | A workspace directory with glob-based allow/deny rules.   |
 
-Agents use `AllowedGlobResolver` by default. If you don't need glob-based rules,
-`AllowedPathResolver` or `AbsolutePathResolver` are slightly faster.
+The runtime picks the resolver for each permitted file tool.
+A plain `allow` uses `AllowedPathResolver` with the workspace root.
+Use [permission rules] to exclude specific paths.
 
 For a deeper dive into path security, see [Sandboxing].
 
 [bubblewrap]: https://github.com/containers/bubblewrap
-[create_todo_tools]: https://docs.rs/reloaded-code-serdesai/latest/reloaded_code_serdesai/tools/todo/fn.create_todo_tools.html
 [reloaded-code-core]: https://docs.rs/reloaded-code-core
-[reloaded-code-serdesai]: https://docs.rs/reloaded-code-serdesai
+[reloaded-code-runtime]: https://docs.rs/reloaded-code-runtime
 [tool settings]: #tool-settings
 [Sandboxing]: sandboxing.md
 [Tool overview]: #tool-overview
@@ -520,12 +501,13 @@ For a deeper dive into path security, see [Sandboxing].
 [**grep**]: #grep
 [**bash**]: #bash
 [**webfetch**]: #webfetch
-[**todoread**]: #todoread-todowrite
-[**todowrite**]: #todoread-todowrite
 [**task**]: #task
 [**custom**]: #custom-tools
 [reloaded-code-core API docs]: https://docs.rs/reloaded-code-core/latest
+[agent files]: agents.md#agent-file-format
+[Agents]: agents.md#mode
 [Getting Started]: getting-started.md
 [`AgentToolSettings`]: https://docs.rs/reloaded-code-agents/latest/reloaded_code_agents/struct.AgentToolSettings.html
 [`AgentConfig`]: https://docs.rs/reloaded-code-agents/latest/reloaded_code_agents/struct.AgentConfig.html
 [API reference]: https://docs.rs/reloaded-code-core
+[permission rules]: #permission-rules

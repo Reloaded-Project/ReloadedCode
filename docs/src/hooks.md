@@ -62,8 +62,8 @@ let hooks = HookSet::builder()
     .build();
 ```
 
-Full example: [serdesai-tool-hook]
-(`cargo run --example serdesai-tool-hook -p reloaded-code-serdesai
+Full example: [runtime-tool-hook]
+(`cargo run --example runtime-tool-hook -p reloaded-code-runtime
 --features mock`).
 
 ### Block a tool call
@@ -74,8 +74,9 @@ In the full example, the hook records every file the agent reads during a run.
 It blocks `write` before the tool runs if the agent hasn't read that file.
 Permission rules can't account for earlier calls.
 
-A common case: prevent credential leaks by blocking read/write access
-to `.env` files.
+This example checks the `file_path` argument before `read`, `write` or `edit`.
+It only sees the path as written. Use [file permissions]
+to restrict which files the tool can actually open.
 
 ```rust
 use reloaded_code_core::{
@@ -93,13 +94,12 @@ impl ToolHook for EnvFileGuard {
         original: ToolOriginal<'a>,
     ) -> ToolHookFuture<'a> {
         Box::pin(async move {
-            // Block access to .env files
-            if let Some(path) = req.args.get("path").and_then(|v| v.as_str()) {
-                if path.starts_with(".env") || path.contains("/.env") {
-                    return Ok(ToolOutput::new(
-                        "Blocked: .env files contain secrets"
-                    ));
-                }
+            // Block requests that name an .env file.
+            if matches!(ctx.tool_name, "read" | "write" | "edit")
+                && let Some(path) = req.args.get("file_path").and_then(|v| v.as_str())
+                && path.rsplit(['/', '\\']).next().is_some_and(|name| name.starts_with(".env"))
+            {
+                return Ok(ToolOutput::new("Blocked: .env files can contain secrets"));
             }
 
             // All other calls pass through
@@ -113,9 +113,12 @@ let hooks = HookSet::builder()
     .build();
 ```
 
-Full example: [serdesai-tool-block]
-(`cargo run --example serdesai-tool-block -p reloaded-code-serdesai
+Full example: [runtime-tool-block]
+(`cargo run --example runtime-tool-block -p reloaded-code-runtime
 --features mock`).
+
+If a tool or tool hook returns an error, the runtime sends it to the model
+as the tool result. The model can try again or answer without that tool.
 
 ### Stack hooks
 
@@ -160,15 +163,18 @@ let hooks = HookSet::builder()
     .build();
 ```
 
-Full example: [serdesai-tool-chain]
-(`cargo run --example serdesai-tool-chain -p reloaded-code-serdesai
+Full example: [runtime-tool-chain]
+(`cargo run --example runtime-tool-chain -p reloaded-code-runtime
 --features mock`).
 
 ### Amend run config
 
 `RunConfigHook::configure` updates `RunConfig` in place before a run.
-Use it to change the system prompt, preamble messages, `temperature`, or
-`top_p`:
+Use it to add instructions before the user's text or change `temperature`
+and `top_p`.
+
+The runtime puts `config.system_prompt` and the preamble in the user message.
+The agent's system instructions stay in place.
 
 ```rust
 use reloaded_code_core::{
@@ -203,17 +209,17 @@ A `RunConfigHook` runs before the request is made. Hooks run in
 registration order; the chain stops at the first error, and the run does
 not start.
 
-Full example: [serdesai-run-config-hook]
-(`cargo run --example serdesai-run-config-hook -p reloaded-code-serdesai
+Full example: [runtime-run-config-hook]
+(`cargo run --example runtime-run-config-hook -p reloaded-code-runtime
 --features mock`).
 
 ### Observe run start and end
 
-A `RunHook` observes without changing anything: log before calling
-`original`, inspect the result after.
+`run()` calls `RunHook`s, but `run_stream()` does not.
+This example logs the start and end of a run without changing the result.
 
 The `config` argument is a read-only view of the final `RunConfig`.
-Register a `RunConfigHook` to change it:
+Register a `RunConfigHook` to change it.
 
 ```rust
 use reloaded_code_core::{
@@ -248,15 +254,14 @@ let hooks = HookSet::builder()
     .build();
 ```
 
-Code after `original` runs when the wrapped continuation finishes, including
-failure: a failed run reports `EndReason::Failed` and the error still propagates
-to the caller.
+This hook logs `EndReason::Failed` if `original` fails.
+It passes the error back to the caller.
 
 An outer hook that skips `original` never reaches this hook, so do not rely on
 it for cleanup that must run on every path.
 
-Full example: [serdesai-run-hook]
-(`cargo run --example serdesai-run-hook -p reloaded-code-serdesai
+Full example: [runtime-run-hook]
+(`cargo run --example runtime-run-hook -p reloaded-code-runtime
 --features mock`).
 
 ### Intercept streamed events
@@ -269,15 +274,17 @@ Per event, a hook returns one of three decisions:
 
 - `Ok(Some(event))` publishes it, changed or unchanged.
 - `Ok(None)` suppresses it. Later hooks and the consumer never see it.
-- `Err(ToolError)` stops dispatch; the stream ends with
-  `Err(AgentRunError::Other)`.
+- `Err(ToolError)` ends the stream with `Err(ToolError::Execution(message))`.
+
+Hiding an event doesn't cancel the tool call.
+To block a tool, use a tool hook and skip `original`.
 
 This hook forwards the events a TUI renders. The consumer still sees
 every event:
 
 ```rust
 use reloaded_code_core::{HookSet, RunEventContext, RunEventHookResult};
-use reloaded_code_serdesai::{RunEvent, RunEventHook};
+use reloaded_code_runtime::{RunEvent, RunEventHook};
 
 struct TuiSender { /* channel to the UI thread */ }
 
@@ -312,9 +319,9 @@ Hooks run synchronously at token rate; keep per-event work cheap. Each
 call sees one event. Text can split across several `TextDelta`s, so
 buffer cross-event context inside the hook.
 
-Full example: [serdesai-run-event-hook] rewrites text deltas to
+Full example: [runtime-run-event-hook] rewrites text deltas to
 uppercase and suppresses the output-ready milestone
-(`cargo run --example serdesai-run-event-hook -p reloaded-code-serdesai
+(`cargo run --example runtime-run-event-hook -p reloaded-code-runtime
 --features mock`).
 
 ## How tool hooks stack
@@ -377,9 +384,10 @@ passes `HookSet::default()`.
 - **Empty fast path.** `dispatch_tool` calls the real tool directly when you
   set no hooks.
 
-[serdesai-tool-hook]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-serdesai/examples/hooks/tool/serdesai-tool-hook.rs
-[serdesai-tool-block]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-serdesai/examples/hooks/tool/serdesai-tool-block.rs
-[serdesai-tool-chain]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-serdesai/examples/hooks/tool/serdesai-tool-chain.rs
-[serdesai-run-config-hook]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-serdesai/examples/hooks/run/serdesai-run-config-hook.rs
-[serdesai-run-hook]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-serdesai/examples/hooks/run/serdesai-run-hook.rs
-[serdesai-run-event-hook]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-serdesai/examples/hooks/run/serdesai-run-event-hook.rs
+[runtime-tool-hook]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/hooks/tool/runtime-tool-hook.rs
+[runtime-tool-block]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/hooks/tool/runtime-tool-block.rs
+[runtime-tool-chain]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/hooks/tool/runtime-tool-chain.rs
+[runtime-run-config-hook]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/hooks/run/runtime-run-config-hook.rs
+[runtime-run-hook]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/hooks/run/runtime-run-hook.rs
+[runtime-run-event-hook]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/hooks/run/runtime-run-event-hook.rs
+[file permissions]: tools.md#permission-rules

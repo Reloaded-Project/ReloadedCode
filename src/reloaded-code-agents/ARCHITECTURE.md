@@ -1,10 +1,8 @@
 # Architecture: reloaded-code-agents
 
-Framework-agnostic agent configuration loading, catalog management, model
-resolution, permission filtering, and runtime assembly.
+This crate loads agent files and checks which tools each agent can use.
 
-Upstream integrations (e.g. `reloaded-code-serdesai`) consume the
-[`AgentRuntime`] produced here and adapt it to their framework's agent builder.
+`reloaded-code-runtime` uses [`AgentRuntime`] to build agents by name.
 
 ## Table of Contents
 
@@ -28,13 +26,13 @@ use std::path::Path;
 // 1. Load agents from directory
 let loader = AgentLoader::new();
 let mut catalog = AgentCatalog::new();
-loader.add_directory(&mut catalog, Path::new("agents"))?;
+loader.add_directory(&mut catalog, Path::new("."))?;
 
 // 2. Build the runtime
 let runtime = AgentRuntimeBuilder::new()
     .catalog(catalog)
     .defaults(AgentDefaults::with_model("openai/gpt-5.4"))
-    .build();
+    .build()?;
 
 // 3. Use the runtime (e.g., look up agents by name)
 let agent = runtime.catalog().by_name("code-reviewer").unwrap();
@@ -164,21 +162,19 @@ Fallback settings used when an individual agent doesn't specify them:
 
 ### Tool Catalog
 
-`reloaded-code-core::default_tools()` returns 10 entries that
+`reloaded-code-core::default_tools()` returns eight entries that
 `AgentRuntimeBuilder` uses by default:
 
-| Kind      | Tool name   |
-| --------- | ----------- |
-| Read      | `read`      |
-| Write     | `write`     |
-| Edit      | `edit`      |
-| Glob      | `glob`      |
-| Grep      | `grep`      |
-| Bash      | `bash`      |
-| WebFetch  | `webfetch`  |
-| TodoRead  | `todoread`  |
-| TodoWrite | `todowrite` |
-| Task      | `task`      |
+| Kind     | Tool name  |
+| -------- | ---------- |
+| Read     | `read`     |
+| Write    | `write`    |
+| Edit     | `edit`     |
+| Glob     | `glob`     |
+| Grep     | `grep`     |
+| Bash     | `bash`     |
+| WebFetch | `webfetch` |
+| Task     | `task`     |
 
 ### Model Resolution
 

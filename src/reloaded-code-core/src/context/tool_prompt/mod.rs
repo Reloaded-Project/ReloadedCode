@@ -61,12 +61,6 @@ pub enum ToolPrompt {
     /// Writes guidance for `webfetch`.
     WebFetch,
 
-    /// Writes guidance for `todoread`.
-    TodoRead,
-
-    /// Writes guidance for `todowrite`.
-    TodoWrite,
-
     /// Writes guidance for `task`.
     Task,
 }
@@ -159,10 +153,7 @@ impl ToolPromptFacts {
                 self.has_grep = true;
                 self.note_path_mode(path_mode);
             }
-            ToolPrompt::WebFetch
-            | ToolPrompt::TodoRead
-            | ToolPrompt::TodoWrite
-            | ToolPrompt::Task => {}
+            ToolPrompt::WebFetch | ToolPrompt::Task => {}
         }
     }
 

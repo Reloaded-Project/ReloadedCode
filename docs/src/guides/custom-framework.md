@@ -1,9 +1,9 @@
 # Custom Framework Integration
 
-Use reloaded-code with a Rust LLM framework other than [SerdesAI].
+Use reloaded-code with your own Rust LLM framework.
 Wrap tool functions, generate system prompts, and restrict file access.
 
-If you're using SerdesAI, see [Getting Started]
+For the built-in runtime, see [Getting Started]
 instead.
 
 ## The integration pattern
@@ -116,24 +116,18 @@ trait. Your adapter only needs a thin wrapper that:
 3. Converts the returned `ToolOutput` into your framework's tool return type
 
 That means the same custom tool implementation can be registered once through
-`ToolFactory` and reused by SerdesAI or any other Rust LLM framework adapter.
+`ToolFactory` and reused by the runtime or your own framework adapter.
 
-!!! tip "Adapter example"
-
-    See SerdesAI's
-    [`CustomToolAdapter`]
-    for a concrete adapter implementation, plus
-    [`serdesai-custom-tool`] for a runnable
-    portable custom tool example using the agent runtime, or
-    [`serdesai-custom-tool-standalone`] for a direct `AgentBuilder` example without the runtime.
+See [the custom tool examples] for both
+inline and file-based agent definitions.
 
 ## Step 3: Choose a path resolver
 
-| Resolver               | Use when                                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------------------- |
-| `AbsolutePathResolver` | Paths are unrestricted; use when you trust the LLM or restrict access via the system prompt |
-| `AllowedPathResolver`  | You want to restrict file access to specific directories                                    |
-| `AllowedGlobResolver`  | You want fine-grained glob-based allow/deny rules                                           |
+| Resolver               | Use when                                                      |
+| ---------------------- | ------------------------------------------------------------- |
+| `AbsolutePathResolver` | The tool may access any absolute path your process can access |
+| `AllowedPathResolver`  | You want to restrict file access to specific directories      |
+| `AllowedGlobResolver`  | You want fine-grained glob-based allow/deny rules             |
 
 ```rust
 use reloaded_code_core::{
@@ -172,7 +166,6 @@ let glob = AllowedGlobResolver::new(["/workspace/project"])?
 | `glob_files`, `grep_search`                    | Search operations                                        |
 | `execute_command`, `execute_command_with_mode` | Shell execution                                          |
 | `fetch_url`                                    | URL fetching                                             |
-| `read_todos`, `write_todos`                    | Shared todo state                                        |
 | `SystemPromptBuilder`                          | Context-aware system prompt generation                   |
 | `ToolContext` trait                            | Tool metadata interface for prompt building              |
 | `CustomTool`                                   | Portable custom tool definition and execution            |
@@ -188,11 +181,8 @@ let glob = AllowedGlobResolver::new(["/workspace/project"])?
 
 For the full API reference, see [docs.rs/reloaded-code-core].
 
-[SerdesAI]: https://crates.io/crates/serdes-ai
 [Getting Started]: ../getting-started.md
-[`CustomToolAdapter`]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-serdesai/src/tools/custom.rs
-[`serdesai-custom-tool`]: ../examples.md#serdesai-integration
-[`serdesai-custom-tool-standalone`]: ../examples.md#serdesai-integration
 [system_prompt_preview]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-core/examples/system_prompt_preview.rs
 [Examples]: ../examples.md
 [docs.rs/reloaded-code-core]: https://docs.rs/reloaded-code-core
+[the custom tool examples]: ../examples.md#native-runtime

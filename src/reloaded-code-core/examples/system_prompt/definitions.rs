@@ -7,7 +7,7 @@ use serde_json::{json, Map, Value};
 
 /// Builds the tool definitions that match one example case.
 pub(super) fn tool_definitions_for_case(case: PromptCase) -> Vec<Value> {
-    let mut definitions = Vec::with_capacity(10);
+    let mut definitions = Vec::with_capacity(8);
     push_read_definition(&mut definitions, case);
     push_write_definition(&mut definitions, case);
     push_edit_definition(&mut definitions, case);
@@ -15,8 +15,6 @@ pub(super) fn tool_definitions_for_case(case: PromptCase) -> Vec<Value> {
     push_glob_definition(&mut definitions, case);
     push_grep_definition(&mut definitions, case);
     push_webfetch_definition(&mut definitions, case);
-    push_todo_write_definition(&mut definitions, case);
-    push_todo_read_definition(&mut definitions, case);
     push_task_definition(&mut definitions, case);
     definitions
 }
@@ -272,54 +270,6 @@ fn push_webfetch_definition(definitions: &mut Vec<Value>, case: PromptCase) {
     ));
 }
 
-fn push_todo_write_definition(definitions: &mut Vec<Value>, case: PromptCase) {
-    if !case.todo_write {
-        return;
-    }
-
-    definitions.push(tool_definition(
-        tool_metadata::todo_write::NAME,
-        tool_metadata::todo_write::DESCRIPTION,
-        object_schema(
-            vec![(
-                tool_metadata::todo_write::param::TODOS.name,
-                json!({
-                    "type": "array",
-                    "description": tool_metadata::todo_write::param::TODOS.description,
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            tool_metadata::todo_write::param::ID.name: string_schema(tool_metadata::todo_write::param::ID.description),
-                            tool_metadata::todo_write::param::CONTENT.name: string_schema(tool_metadata::todo_write::param::CONTENT.description),
-                            tool_metadata::todo_write::param::STATUS.name: enum_schema(tool_metadata::todo_write::param::STATUS.description, &["pending", "in_progress", "completed", "cancelled"]),
-                            tool_metadata::todo_write::param::PRIORITY.name: enum_schema(tool_metadata::todo_write::param::PRIORITY.description, &["high", "medium", "low"]),
-                        },
-                        "required": [
-                            tool_metadata::todo_write::param::ID.name,
-                            tool_metadata::todo_write::param::CONTENT.name,
-                            tool_metadata::todo_write::param::STATUS.name,
-                            tool_metadata::todo_write::param::PRIORITY.name,
-                        ],
-                    },
-                }),
-            )],
-            &[tool_metadata::todo_write::param::TODOS.name],
-        ),
-    ));
-}
-
-fn push_todo_read_definition(definitions: &mut Vec<Value>, case: PromptCase) {
-    if !case.todo_read {
-        return;
-    }
-
-    definitions.push(tool_definition(
-        tool_metadata::todo_read::NAME,
-        tool_metadata::todo_read::DESCRIPTION,
-        object_schema(Vec::new(), &[]),
-    ));
-}
-
 fn push_task_definition(definitions: &mut Vec<Value>, case: PromptCase) {
     if case.task_targets.is_empty() {
         return;
@@ -408,14 +358,6 @@ fn boolean_schema(description: &str) -> Value {
     json!({
         "type": "boolean",
         "description": description,
-    })
-}
-
-fn enum_schema(description: &str, values: &[&str]) -> Value {
-    json!({
-        "type": "string",
-        "description": description,
-        "enum": values,
     })
 }
 

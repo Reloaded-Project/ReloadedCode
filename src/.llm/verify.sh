@@ -4,7 +4,7 @@
 #
 # Paths are relative to the Git root. Find it if needed.
 #
-# Note: reloaded-code-serdesai is async-only.
+# Note: reloaded-code-runtime is async-only.
 # Blocking mode is validated for core and models-dev.
 # reloaded-code-bubblewrap is Linux-only; all bubblewrap steps
 # are skipped on non-Linux platforms.
@@ -55,19 +55,19 @@ fi
 echo "Building (async features)..."
 run_cmd cargo build -p reloaded-code-core --quiet
 run_cmd cargo build -p reloaded-code-agents --quiet
-run_cmd cargo build -p reloaded-code-serdesai --quiet
+run_cmd cargo build -p reloaded-code-runtime --quiet
 run_cmd cargo build -p reloaded-code-models-dev --quiet
 
 echo "Testing (async features)..."
 run_cmd cargo test -p reloaded-code-core --quiet
 run_cmd cargo test -p reloaded-code-agents --quiet
-run_cmd cargo test -p reloaded-code-serdesai --quiet
+run_cmd cargo test -p reloaded-code-runtime --quiet
 run_cmd cargo test -p reloaded-code-models-dev --quiet
 
 echo "Clippy (async features)..."
 run_cmd cargo clippy -p reloaded-code-core --quiet -- -D warnings
 run_cmd cargo clippy -p reloaded-code-agents --quiet -- -D warnings
-run_cmd cargo clippy -p reloaded-code-serdesai --quiet -- -D warnings
+run_cmd cargo clippy -p reloaded-code-runtime --quiet -- -D warnings
 run_cmd cargo clippy -p reloaded-code-models-dev --quiet -- -D warnings
 
 echo "Building (blocking feature)..."
@@ -94,17 +94,17 @@ if [ "$IS_LINUX" = true ]; then
   echo "Building (linux async features)..."
   run_cmd cargo build -p reloaded-code-bubblewrap --quiet
   run_cmd cargo build -p reloaded-code-core --features linux-bubblewrap --quiet
-  run_cmd cargo build -p reloaded-code-serdesai --features linux-bubblewrap --quiet
+  run_cmd cargo build -p reloaded-code-runtime --features linux-bubblewrap --quiet
 
   echo "Testing (linux async features)..."
   run_cmd cargo test -p reloaded-code-bubblewrap --quiet
   run_cmd cargo test -p reloaded-code-core --features linux-bubblewrap --quiet
-  run_cmd cargo test -p reloaded-code-serdesai --features linux-bubblewrap --quiet
+  run_cmd cargo test -p reloaded-code-runtime --features linux-bubblewrap --quiet
 
   echo "Clippy (linux async features)..."
   run_cmd cargo clippy -p reloaded-code-bubblewrap --quiet -- -D warnings
   run_cmd cargo clippy -p reloaded-code-core --features linux-bubblewrap --quiet -- -D warnings
-  run_cmd cargo clippy -p reloaded-code-serdesai --features linux-bubblewrap --quiet -- -D warnings
+  run_cmd cargo clippy -p reloaded-code-runtime --features linux-bubblewrap --quiet -- -D warnings
 
   echo "Building (linux blocking features)..."
   run_cmd cargo build -p reloaded-code-bubblewrap --no-default-features --features blocking --quiet

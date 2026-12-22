@@ -1,6 +1,6 @@
 //! Common output types for tool responses.
 
-#[cfg(any(feature = "tokio", feature = "blocking"))]
+#[cfg(feature = "webfetch")]
 use crate::tools::WebFetchOutput;
 use serde::Serialize;
 
@@ -55,7 +55,7 @@ impl From<&str> for ToolOutput {
     }
 }
 
-#[cfg(any(feature = "tokio", feature = "blocking"))]
+#[cfg(feature = "webfetch")]
 impl From<WebFetchOutput> for ToolOutput {
     fn from(output: WebFetchOutput) -> Self {
         Self::new(format!(
@@ -103,7 +103,7 @@ mod tests {
         assert_eq!(json.contains("truncated"), truncated);
     }
 
-    #[cfg(any(feature = "tokio", feature = "blocking"))]
+    #[cfg(feature = "webfetch")]
     #[test]
     fn tool_output_from_webfetch_output() {
         let webfetch = WebFetchOutput {

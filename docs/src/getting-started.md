@@ -1,8 +1,12 @@
 # Getting Started
 
-Build a sandboxed coding agent in Rust.
+Build a read-only coding agent in Rust.
 You'll need a Rust project and an API key for your LLM provider, such as
 `OPENAI_API_KEY`.
+
+The default build includes OpenAI Chat Completions, OpenAI Responses,
+Anthropic and the web tool.
+Use [feature flags] to select just one API or run a local model.
 
 ## Build your first agent
 
@@ -17,15 +21,11 @@ You'll need a Rust project and an API key for your LLM provider, such as
     ---
     name: coder
     mode: all
-    description: A coding agent that can read, search, and edit files.
+    description: A read-only coding agent.
     permission:
       read: allow
-      write: allow
-      edit: allow
       glob: allow
       grep: allow
-      bash: allow
-      webfetch: allow
       task: deny
     ---
 
@@ -35,27 +35,29 @@ You'll need a Rust project and an API key for your LLM provider, such as
     **2.** Add the dependencies:
     ```toml
     [dependencies]
-    reloaded-code-serdesai = "0.2"
+    reloaded-code-runtime = "0.3"
     reloaded-code-agents = "0.1"
-    reloaded-code-core = "0.2"
+    reloaded-code-core = "0.3"
     reloaded-code-models-dev = "0.1"
-    tokio = { version = "1", features = ["full"] }
+    tokio = { version = "1", features = ["rt", "macros"] }
     ```
 
-    **3.** Run the agent:
+    **3.** Set `OPENAI_API_KEY` in your environment, then run the agent:
 
     ```rust
     use reloaded_code_agents::{AgentCatalog, AgentLoader, AgentRuntimeBuilder};
     use reloaded_code_core::CredentialResolver;
     use reloaded_code_models_dev::ModelsDevCatalog;
-    use reloaded_code_serdesai::{AgentBuildContext, AgentDefaults};
-    use std::{path::PathBuf, sync::Arc};
+    use reloaded_code_runtime::{AgentBuildContext, AgentDefaults};
+    use std::sync::Arc;
 
-    #[tokio::main]
+    const MODEL_ID: &str = "openai/gpt-4o";
+
+    #[tokio::main(flavor = "current_thread")]
     async fn main() -> Result<(), Box<dyn std::error::Error>> {
-        // Load agent definitions from markdown files
+        // Load agents from the "agents" directory.
         let mut catalog = AgentCatalog::new();
-        AgentLoader::new().add_directory(&mut catalog, "./agents")?;
+        AgentLoader::new().add_directory(&mut catalog, ".")?;
 
         // Sync the models.dev catalog (with ETag caching and offline fallback)
         let load_result = ModelsDevCatalog::load().await?;
@@ -63,126 +65,48 @@ You'll need a Rust project and an API key for your LLM provider, such as
         // Build runtime with a default model and the loaded agents
         let runtime = AgentRuntimeBuilder::new()
             .catalog(catalog)
-            .defaults(AgentDefaults::with_model("synthetic/hf:MiniMaxAI/MiniMax-M2.5"))
+            .defaults(AgentDefaults::with_model(MODEL_ID))
             .build()?;
 
-        // Create a shared build context (catalog + credentials)
+        // Create a shared build context (catalog, credentials and workspace).
         // API keys and endpoints are resolved automatically by matching the
         // model string against the models.dev catalog (e.g. OPENAI_API_KEY).
         let build_context = AgentBuildContext::new(
             Arc::new(runtime),
             Arc::new(load_result.catalog),
             Arc::new(CredentialResolver::new()),
+            Arc::from(reloaded_code_core::resolve_workspace_root()?),
         );
 
         // Build a named agent and run it
         let agent = build_context.build("coder")?;
-        let response = agent.run("Find all TODO comments in src/", ()).await?;
-        println!("{}", response.output());
+        let response = agent.run("Find the Rust files in src/").await?;
+        println!("{}", response.content);
         Ok(())
     }
     ```
 
 === "Without Agent Files"
 
-    For simpler use cases, attach tools directly to a [SerdesAI] agent
-    builder (the LLM agent framework):
-
-    ```toml
-    [dependencies]
-    reloaded-code-serdesai = "0.2"
-    reloaded-code-core = "0.2"
-    tokio = { version = "1", features = ["full"] }
-    ```
+    Use `AgentLoader::add_from_str` instead of `add_directory`:
 
     ```rust
-    use reloaded_code_core::CredentialResolver;
-    use reloaded_code_serdesai::{
-        ReadTool, GlobTool, GrepTool, EditTool, AbsolutePathResolver,
-        BashTool, SystemPromptBuilder, WebFetchTool, create_todo_tools,
-        agent_ext::AgentBuilderExt,
-    };
-    use serdes_ai::prelude::*;
-    use serdes_ai_models::OpenAIChatModel;
-
-    #[tokio::main]
-    async fn main() -> Result<(), Box<dyn std::error::Error>> {
-        let (todo_read, todo_write, _) = create_todo_tools();
-        let mut pb = SystemPromptBuilder::new()
-            .working_directory("/path/to/project".to_string());
-
-        let credentials = CredentialResolver::new();
-        let api_key = credentials.resolve("OPENAI_API_KEY")
-            .expect("OPENAI_API_KEY not set");
-
-        let model = OpenAIChatModel::new("hf:zai-org/GLM-4.7-Flash", api_key)
-            .with_base_url("https://api.synthetic.new/openai/v1");
-
-        let agent = AgentBuilder::<(), String>::new(model)
-            .tool(pb.track(ReadTool::new(AbsolutePathResolver)))
-            .tool(pb.track(GlobTool::new(AbsolutePathResolver)))
-            .tool(pb.track(GrepTool::new(AbsolutePathResolver)))
-            .tool(pb.track(EditTool::new(AbsolutePathResolver)))
-            .tool(pb.track(BashTool::host()))
-            .system_prompt(pb.build())
-            .build();
-
-        let response = agent.run("Find all TODO comments", ()).await?;
-        println!("{}", response.output());
-        Ok(())
-    }
+    let mut catalog = AgentCatalog::new();
+    let markdown = "---\nmode: primary\ndescription: Reader\npermission:\n  read: allow\n  glob: allow\n  task: deny\n---\nInspect Rust files.";
+    AgentLoader::new().add_from_str(&mut catalog, markdown, "coder")?;
     ```
 
-!!! note "What just happened?"
-
-    - **Agent markdown** (with agent files) defines the agent's name, permissions
-      (default-deny), and system prompt in one file
-    - **SystemPromptBuilder** (without agent files) generates the system prompt
-      with guidance for every attached tool
-    - **CredentialResolver** resolves API keys from environment variables or
-      explicit overrides (see below)
-    - **AgentBuildContext** (with agent files) wires the model catalog,
-      credentials, and agent definitions together
-    - **`build("coder")`** resolves the agent by name, attaches its permitted
-      tools, and generates the system prompt
-
-!!! tip "Runnable examples"
-    The repository includes complete examples for both paths:
-    [serdesai-basic]
-    (without agent files) and
-    [serdesai-agents]
-    (with agent files). See [Examples] for the full list.
+    The rest of the setup is the same as in **With Agent Files**.
+    See [runtime-basic] for a complete example that supplies its own model
+    catalog and prints text as the model generates it.
 
 ## Custom tools
 
-Implement a portable [`CustomTool`] plus [`ToolContext`] and [`ToolFactory`],
-then register with the builder:
+Implement [`CustomTool`] and use [`ToolContext`] to tell the model when to
+call it.
+Register a [`ToolFactory`] on the same builder that holds your agents.
 
-```rust
-struct MyFactory;
-struct MyTool;
-impl ToolContext for MyFactory {
-    fn name(&self) -> &'static str { "my_tool" }
-    fn context(&self) -> ToolPrompt {
-        ToolPrompt::Static("Guidance for using my_tool.")
-    }
-}
-impl ToolFactory for MyFactory {
-    fn create(&self, _ctx: &ToolBuildContext) -> ToolResult<Arc<dyn CustomTool>> {
-        Ok(Arc::new(MyTool))
-    }
-}
-
-// MyTool implements CustomTool once; SerdesAI and other adapters wrap it.
-let runtime = AgentRuntimeBuilder::new()
-    .custom_tool(MyFactory)
-    .tools(vec![
-        ToolCatalogEntry::new("my_tool", ToolCatalogKind::Custom),
-    ])
-    .build()?;
-```
-
-See [Tools > Custom tools] for annotated details and error handling.
+See [Tools > Custom tools] to give `coder` a `web_search` tool.
 
 ## Credential management
 
@@ -201,23 +125,26 @@ should be ignored, use `CredentialResolver::without_env()`.
 
 ## Run the examples
 
-The repository ships with complete, runnable examples:
+Live examples use Synthetic by default.
+Set `SYNTHETIC_API_KEY` or change the provider constants above `main`.
+
+The OpenAI walkthrough uses `OPENAI_API_KEY` instead.
 
 ```bash
 # Basic agent setup
-cargo run --example serdesai-basic -p reloaded-code-serdesai
+cargo run --example runtime-basic -p reloaded-code-runtime
 
 # Sandboxed file access (restricted to allowed directories)
-cargo run --example serdesai-sandboxed -p reloaded-code-serdesai
+cargo run --example runtime-sandboxed -p reloaded-code-runtime
 
 # Sandboxed bash execution (Linux, requires bubblewrap)
-cargo run --example serdesai-sandboxed-bash --features linux-bubblewrap -p reloaded-code-serdesai
+cargo run --example runtime-sandboxed-bash --features linux-bubblewrap -p reloaded-code-runtime
 
 # Agent catalog loading from markdown files
-cargo run --example serdesai-agents -p reloaded-code-serdesai
+cargo run --example runtime-agents -p reloaded-code-runtime --features models-dev
 
 # Multi-agent task delegation (orchestrator delegates to sub-agents)
-cargo run --example serdesai-task -p reloaded-code-serdesai
+cargo run --example runtime-task -p reloaded-code-runtime --features models-dev
 ```
 
 See [Examples] for the full list with descriptions and
@@ -229,11 +156,13 @@ For production deployments handling untrusted input, enable sandboxing:
 
 ```toml
 [dependencies]
-reloaded-code-serdesai = { version = "0.2", features = ["linux-bubblewrap"] }
+reloaded-code-runtime = { version = "0.3", features = ["linux-bubblewrap"] }
 ```
 
-Use `AllowedPathResolver` to restrict file access and the [bubblewrap] sandbox
-to isolate shell execution. See [Sandboxing](sandboxing.md) for the full guide.
+Set file permissions and call `with_temp_sandbox` on the build context to
+isolate shell commands with [bubblewrap].
+The feature flag alone leaves the shell on the host. See
+[Sandboxing](sandboxing.md) for the full guide.
 
 ### Common deployment profiles
 
@@ -245,26 +174,26 @@ to isolate shell execution. See [Sandboxing](sandboxing.md) for the full guide.
   where you control the inputs. Explicitly mount the cache directories so that
   build artifacts persist between runs.
 
-If you use a framework other than SerdesAI, see [Custom Framework].
+To integrate another framework, see [Custom Framework].
 
 ## Blocking mode
 
-All crates default to async via the `tokio` feature.
-
-To use blocking mode, disable default features and enable `blocking`:
+The agent runtime requires Tokio.
+For a separate program that calls core tools directly, you can use `blocking`:
 
 ```toml
 [dependencies]
-reloaded-code-core = { version = "0.2", default-features = false, features = ["blocking"] }
+reloaded-code-core = { version = "0.3", default-features = false, features = ["blocking"] }
 ```
+
+Don't combine `blocking` with `tokio`, `tokio-local` or the agent runtime.
 
 ## Next steps
 
 - [Tools] - every tool's behaviour, inputs, and outputs
 - [Agents] - define agents with markdown files and YAML frontmatter
-- [Crate Structure] - understand how the 5 crates fit together
+- [Crate Structure] - understand how the six crates fit together
 
-[SerdesAI]: https://crates.io/crates/serdes-ai
 [OpenCode]: https://opencode.ai/
 [bubblewrap]: https://github.com/containers/bubblewrap
 [`ToolContext`]: https://docs.rs/reloaded-code-core/latest/reloaded_code_core/trait.ToolContext.html
@@ -273,10 +202,11 @@ reloaded-code-core = { version = "0.2", default-features = false, features = ["b
 [Examples]: examples.md
 [Sandboxing]: sandboxing.md#the-two-profiles
 [not identical]: migration.md
-[serdesai-basic]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-serdesai/examples/serdesai-basic.rs
-[serdesai-agents]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-serdesai/examples/serdesai-agents.rs
+[runtime-basic]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/runtime-basic.rs
+[runtime-agents]: https://github.com/Reloaded-Project/ReloadedCode/blob/main/src/reloaded-code-runtime/examples/runtime-agents.rs
 [Tools > Custom tools]: tools.md#custom-tools
 [Custom Framework]: guides/custom-framework.md
 [Tools]: tools.md
 [Agents]: agents.md
 [Crate Structure]: architecture.md
+[feature flags]: feature-flags.md

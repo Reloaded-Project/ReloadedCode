@@ -22,18 +22,17 @@ pub use tool_catalog::{default_tools, ToolCatalogEntry, ToolCatalogKind};
 pub use workspace::resolve_workspace_root;
 // Re-export tools (always available, sync or async based on runtime feature)
 pub use tools::{
-    edit_file, execute_command, execute_command_with_mode, glob_files, grep_search, read_file,
-    read_todos, write_file, write_todos, BashExecutionMode, BashOutput, BashRequest, BashSettings,
+    edit_file, execute_command, execute_command_with_mode, glob_files, grep_for_display,
+    grep_search, read_file, write_file, BashExecutionMode, BashOutput, BashRequest, BashSettings,
     EditError, EditRequest, EditSettings, GlobOutput, GlobRequest, GlobSettings, GrepFileMatches,
     GrepFormattingSettings, GrepLineMatch, GrepOutput, GrepRequest, GrepSettings, ReadRequest,
-    ReadSettings, TaskInput, TaskOutput, TaskSettings, Todo, TodoPriority, TodoReadRequest,
-    TodoState, TodoStatus, TodoWriteRequest, WriteRequest, WriteSettings,
+    ReadSettings, TaskInput, TaskOutput, TaskSettings, WriteRequest, WriteSettings,
 };
 // Re-export Linux sandbox types (Linux-only, requires linux-bubblewrap feature)
 #[cfg(all(feature = "linux-bubblewrap", target_os = "linux"))]
 pub use tools::linux_bwrap_profile;
-// Re-export webfetch tools (requires tokio or blocking feature)
-#[cfg(any(feature = "tokio", feature = "blocking"))]
+// Re-export webfetch tools (requires the webfetch feature)
+#[cfg(feature = "webfetch")]
 pub use tools::{
     fetch_url, format_json, html_to_markdown, WebFetchOutput, WebFetchRequest, WebFetchSettings,
 };

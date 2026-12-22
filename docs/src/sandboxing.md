@@ -38,169 +38,59 @@ or unusable, you get an explicit error.
 
 ### Enabling sandboxing
 
-Sandboxing requires the `linux-bubblewrap` feature flag and explicit code to
-apply a profile to each tool.
+!!! warning "Shell commands can change files in the workspace"
+
+    Even the Public Bot profile gives the shell write access to the workspace.
+    File tool permissions don't restrict shell commands.
+    Use an empty temporary directory for this example.
+
+Add these dependencies to the program in [Getting Started].
+Replace the existing `reloaded-code-runtime` entry.
 
 ```toml
 [dependencies]
-reloaded-code-serdesai = { version = "0.2", features = ["linux-bubblewrap"] }
+reloaded-code-runtime = { version = "0.3", features = ["linux-bubblewrap"] }
+reloaded-code-bubblewrap = "0.1"
+tempfile = "3"
 ```
 
-*(Also shown in [Getting Started] and
-[Feature Flags].)*
+Add `bash: allow` under `permission` in `agents/coder.md`.
+Replace the lines from `let build_context` through `println!` with:
 
-When you enable sandboxing, start with the **Public Bot** profile.
+```rust
+use reloaded_code_bubblewrap::Preset;
 
-=== "With Agent Files"
+// Keep the temporary workspace until the run finishes.
+let workspace = tempfile::tempdir()?;
 
-    When using agent files, create the build context with
-    [`new_with_temp_sandbox`][new_with_temp_sandbox] and a [`Preset`][Preset].
-    All agents built from the same context share the sandbox. The `bash`
-    permission in agent frontmatter still controls *whether* the bash tool is
-    included, but the sandbox isolates bash automatically.
+// Create a sandboxed build context using the Public Bot preset.
+// All agents built from this context run bash inside the sandbox.
+let context = AgentBuildContext::new(
+    Arc::new(runtime),
+    Arc::new(load_result.catalog),
+    Arc::new(CredentialResolver::new()),
+    Arc::from(workspace.path()),
+)
+.with_temp_sandbox(Preset::PublicBot)?;
 
-    **1.** Create an agent file at `agents/coder.md`
-    (see [Agent file format] for all frontmatter fields):
+// Build a named agent - bash runs sandboxed automatically
+let agent = context.build("coder")?;
+let response = agent.run("Run pwd and report the working directory.").await?;
+println!("{}", response.content);
+```
 
-    ```markdown
-    ---
-    name: coder
-    mode: all
-    description: A coding agent that can read, search, edit, and run commands.
-    permission:
-      read: allow
-      write: allow
-      edit: allow
-      glob: allow
-      grep: allow
-      bash: allow
-      webfetch: deny
-      task: deny
-    ---
+The context keeps the sandbox's home and cache directories alive.
+Your program owns the workspace.
 
-    You are a coding assistant. Use the available tools to complete the user's task.
-    ```
+Use `with_sandbox(profile, dirs)` for a custom profile.
+Permissions still control which agents can call `bash`.
+Shell isolation does not restrict file tools or `webfetch`.
 
-    !!! tip "`webfetch: deny` matches the sandbox's network isolation"
-        The Public Bot profile disables network access inside the sandbox.
-        Setting `webfetch: deny` keeps the agent's permissions consistent
-        with what the sandbox actually allows. If you use the Trusted
-        Maintenance profile (network enabled), you can set `webfetch: allow`
-        instead.
+To run the separate [sandbox example] on Linux, set `SYNTHETIC_API_KEY` first:
 
-    **2.** Add the dependencies:
-
-    ```toml
-    [dependencies]
-    reloaded-code-serdesai = { version = "0.2", features = ["linux-bubblewrap"] }
-    reloaded-code-agents = "0.1"
-    reloaded-code-core = "0.2"
-    reloaded-code-models-dev = "0.1"
-    tokio = { version = "1", features = ["full"] }
-    ```
-
-    **3.** Run the agent with sandboxing:
-
-    The key call is `new_with_temp_sandbox(…, Preset::PublicBot)` - the
-    rest is agent loading and model setup.
-
-    ```rust
-    use reloaded_code_agents::{AgentCatalog, AgentLoader, AgentRuntimeBuilder};
-    use reloaded_code_core::CredentialResolver;
-    use reloaded_code_models_dev::ModelsDevCatalog;
-    use reloaded_code_serdesai::{AgentBuildContext, AgentDefaults, profile::Preset};
-    use std::{path::PathBuf, sync::Arc};
-
-    #[tokio::main]
-    async fn main() -> Result<(), Box<dyn std::error::Error>> {
-        let workspace = std::env::current_dir()?;
-
-        // Load agent definitions from markdown files
-        let mut catalog = AgentCatalog::new();
-        AgentLoader::new().add_directory(&mut catalog, "./agents")?;
-
-        // Sync the models.dev catalog (with ETag caching and offline fallback)
-        let load_result = ModelsDevCatalog::load().await?;
-
-        // Build runtime with a default model and the loaded agents
-        let runtime = AgentRuntimeBuilder::new()
-            .catalog(catalog)
-            .defaults(AgentDefaults::with_model(
-                "synthetic/hf:MiniMaxAI/MiniMax-M2.5",
-            ))
-            .build()?;
-
-        // Create a sandboxed build context using the Public Bot preset.
-        // All agents built from this context run bash inside the sandbox.
-        let build_context = AgentBuildContext::new_with_temp_sandbox(
-            Arc::new(runtime),
-            Arc::new(load_result.catalog),
-            Arc::new(CredentialResolver::new()),
-            Arc::from(workspace.into_boxed_path()),
-            Preset::PublicBot,
-        )?;
-
-        // Build a named agent - bash runs sandboxed automatically
-        let agent = build_context.build("coder")?;
-        let response = agent
-            .run("List all Rust files in src/", ())
-            .await?;
-        println!("{}", response.output());
-        Ok(())
-    }
-    ```
-
-=== "Without Agent Files"
-
-    When building tools by hand (without agent files), create a
-    profile and pass it to [`.with_linux_bwrap()`][with_linux_bwrap]:
-
-    The key line is `.with_linux_bwrap(profile)` - the rest is profile setup.
-
-    ```rust
-    use reloaded_code_serdesai::{BashTool};
-    use reloaded_code_serdesai::profile::{Builder, TmpBacking};
-    use std::fs;
-
-    fn main() -> Result<(), Box<dyn std::error::Error>> {
-        let workspace = std::env::current_dir()?;
-        let sandbox_root = tempfile::Builder::new()
-            .prefix("my-sandbox-")
-            .tempdir()?;
-        let synthetic_home = sandbox_root.path().join("home");
-        let cache_root = sandbox_root.path().join("cache");
-        fs::create_dir_all(&synthetic_home)?;
-        fs::create_dir_all(&cache_root)?;
-
-        let profile = Builder::public_bot(
-            &*workspace,
-            &*synthetic_home,
-            &*cache_root,
-            Some(TmpBacking::Tmpfs),
-        )
-        .build()?;
-
-        let bash = BashTool::host()
-            .with_linux_bwrap(profile) // opt in to sandboxing
-            .with_timeouts(Some(20_000), None);
-
-        Ok(())
-    }
-    ```
-
-!!! note "How sandboxing interacts with agent permissions"
-
-    - **With agent files**, the `bash: allow` permission in frontmatter
-      controls whether the bash tool is included at all; the sandbox profile
-      on `AgentBuildContext` controls *how* it runs. You cannot opt out of
-      the sandbox per-agent - all agents share the same context.
-
-    - **Without agent files**, sandboxing is per-tool: call
-      `.with_linux_bwrap(profile)` on each `BashTool` you create.
-
-    - **Preset choice** is independent of the tab: both paths can use
-      `Preset::PublicBot` or `Preset::TrustedMaintenance`. See
-      [The two profiles] for guidance.
+```sh
+cargo run -p reloaded-code-runtime --features linux-bubblewrap --example runtime-sandboxed-bash
+```
 
 ### The two profiles
 
@@ -323,8 +213,6 @@ and design rationale, see [Profile Reference](extra-sandboxing-notes.md).
 - [ ] Cache and build output directories work correctly
 - [ ] No unintended host paths are writable from inside the sandbox
 
-[with_linux_bwrap]: https://docs.rs/reloaded-code-serdesai/latest/reloaded_code_serdesai/struct.BashTool.html#method.with_linux_bwrap
-[new_with_temp_sandbox]: https://docs.rs/reloaded-code-serdesai/latest/reloaded_code_serdesai/struct.AgentBuildContext.html#method.new_with_temp_sandbox
 [Preset]: https://docs.rs/reloaded-code-bubblewrap/latest/reloaded_code_bubblewrap/profile/enum.Preset.html
 [Feature Flags]: feature-flags.md
 [Enabling sandboxing]: #enabling-sandboxing
@@ -334,3 +222,4 @@ and design rationale, see [Profile Reference](extra-sandboxing-notes.md).
 [Agent file format]: agents.md
 [The two profiles]: #the-two-profiles
 [Profile Reference]: extra-sandboxing-notes.md#public-bot
+[sandbox example]: examples.md#native-runtime

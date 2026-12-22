@@ -1,24 +1,24 @@
 //! Filesystem abstraction layer.
 //!
 //! Provides unified APIs that work with both sync and async runtimes.
-//! Exactly one of the `tokio` or `blocking` features must be enabled:
-//! - `tokio`: Async operations using the tokio runtime
+//! Choose one runtime:
+//! - `tokio` or `tokio-local`: Async operations using the Tokio runtime
 //! - `blocking`: Synchronous operations
 
-#[cfg(all(feature = "tokio", feature = "blocking"))]
+#[cfg(all(feature = "tokio-local", feature = "blocking"))]
 compile_error!("Features tokio and blocking are mutually exclusive");
 
-#[cfg(not(any(feature = "tokio", feature = "blocking")))]
+#[cfg(not(any(feature = "tokio-local", feature = "blocking")))]
 compile_error!("Either tokio or blocking feature must be enabled for the fs module");
 
 #[cfg(feature = "blocking")]
 pub use blocking_impl::*;
-#[cfg(feature = "tokio")]
+#[cfg(feature = "tokio-local")]
 pub use tokio_impl::*;
 
 #[cfg(feature = "blocking")]
 mod blocking_impl;
-#[cfg(feature = "tokio")]
+#[cfg(feature = "tokio-local")]
 mod tokio_impl;
 #[cfg(test)]
 mod tests {
@@ -26,7 +26,7 @@ mod tests {
     use std::io::Write as _;
     use tempfile::NamedTempFile;
 
-    #[maybe_async::test(feature = "blocking", async(feature = "tokio", tokio::test))]
+    #[maybe_async::test(feature = "blocking", async(feature = "tokio-local", tokio::test))]
     async fn read_to_string_works() {
         let mut file = NamedTempFile::new().unwrap();
         file.write_all(b"hello world").unwrap();
@@ -35,7 +35,7 @@ mod tests {
         assert_eq!(content, "hello world");
     }
 
-    #[maybe_async::test(feature = "blocking", async(feature = "tokio", tokio::test))]
+    #[maybe_async::test(feature = "blocking", async(feature = "tokio-local", tokio::test))]
     async fn write_works() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("test.txt");

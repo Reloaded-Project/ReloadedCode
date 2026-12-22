@@ -4,11 +4,6 @@ exclude:
       - src/reloaded-code-bubblewrap/src/profile/types.rs
     rules:
       - MOD001 # Keep builder setters and profile accessors with their types.
-  - paths:
-      - src/reloaded-code-serdesai/src/agent_runtime/provider_bridge/mod.rs
-      - src/reloaded-code-serdesai/src/agent_runtime/provider_bridge/tests.rs
-    rules:
-      - MOD001 # Keep provider builders together and their tests in one file.
   - paths: [Cargo.toml, src/*/Cargo.toml]
     rules:
       - TEXT002 # Keep Cargo manifest comments on one line.
@@ -20,5 +15,5 @@ exclude_files:
   - src/*/src/test_helpers.rs # Shared test fixtures.
   - src/*/src/*/test_stubs.rs # Stand-ins for tools and runtimes.
   - src/reloaded-code-models-dev/src/catalog/test_utils.rs # Mock catalog server.
-  - src/reloaded-code-serdesai/examples/agents/**/*.md # Agent definitions loaded by examples.
-  - src/reloaded-code-serdesai/examples/hooks/shared.rs # Hook example fixtures.
+  - src/reloaded-code-runtime/examples/agents/**/*.md # Agent definitions loaded by examples.
+  - src/reloaded-code-runtime/examples/hooks/shared.rs # Hook example fixtures.

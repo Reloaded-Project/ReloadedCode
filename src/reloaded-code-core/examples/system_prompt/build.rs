@@ -74,14 +74,6 @@ fn build_system_prompt(case: PromptCase) -> String {
         builder.track_entry(tools::webfetch::NAME, ToolPrompt::WebFetch);
     }
 
-    if case.todo_write {
-        builder.track_entry(tools::todo_write::NAME, ToolPrompt::TodoWrite);
-    }
-
-    if case.todo_read {
-        builder.track_entry(tools::todo_read::NAME, ToolPrompt::TodoRead);
-    }
-
     if !case.task_targets.is_empty() {
         builder.track_entry(tools::task::NAME, ToolPrompt::Task);
     }

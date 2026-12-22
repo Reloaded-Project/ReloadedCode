@@ -3,7 +3,7 @@
 # Keep in sync with verify.sh
 # Script is relative to git repo root; search if not found
 #
-# Note: reloaded-code-serdesai is async-only.
+# Note: reloaded-code-runtime is async-only.
 # Blocking mode is validated for core and models-dev.
 # reloaded-code-bubblewrap is Linux-only; all bubblewrap steps
 # are skipped on non-Linux platforms.
@@ -78,19 +78,19 @@ try {
     Write-Host "Building (async features)..."
     Invoke-LoggedCommand "cargo" @("build", "-p", "reloaded-code-core", "--quiet")
     Invoke-LoggedCommand "cargo" @("build", "-p", "reloaded-code-agents", "--quiet")
-    Invoke-LoggedCommand "cargo" @("build", "-p", "reloaded-code-serdesai", "--quiet")
+    Invoke-LoggedCommand "cargo" @("build", "-p", "reloaded-code-runtime", "--quiet")
     Invoke-LoggedCommand "cargo" @("build", "-p", "reloaded-code-models-dev", "--quiet")
 
     Write-Host "Testing (async features)..."
     Invoke-LoggedCommand "cargo" @("test", "-p", "reloaded-code-core", "--quiet")
     Invoke-LoggedCommand "cargo" @("test", "-p", "reloaded-code-agents", "--quiet")
-    Invoke-LoggedCommand "cargo" @("test", "-p", "reloaded-code-serdesai", "--quiet")
+    Invoke-LoggedCommand "cargo" @("test", "-p", "reloaded-code-runtime", "--quiet")
     Invoke-LoggedCommand "cargo" @("test", "-p", "reloaded-code-models-dev", "--quiet")
 
     Write-Host "Clippy (async features)..."
     Invoke-LoggedCommand "cargo" @("clippy", "-p", "reloaded-code-core", "--quiet", "--", "-D", "warnings")
     Invoke-LoggedCommand "cargo" @("clippy", "-p", "reloaded-code-agents", "--quiet", "--", "-D", "warnings")
-    Invoke-LoggedCommand "cargo" @("clippy", "-p", "reloaded-code-serdesai", "--quiet", "--", "-D", "warnings")
+    Invoke-LoggedCommand "cargo" @("clippy", "-p", "reloaded-code-runtime", "--quiet", "--", "-D", "warnings")
     Invoke-LoggedCommand "cargo" @("clippy", "-p", "reloaded-code-models-dev", "--quiet", "--", "-D", "warnings")
 
     Write-Host "Building (blocking feature)..."
@@ -122,17 +122,17 @@ try {
         Write-Host "Building (linux async features)..."
         Invoke-LoggedCommand "cargo" @("build", "-p", "reloaded-code-bubblewrap", "--quiet")
         Invoke-LoggedCommand "cargo" @("build", "-p", "reloaded-code-core", "--features", "linux-bubblewrap", "--quiet")
-        Invoke-LoggedCommand "cargo" @("build", "-p", "reloaded-code-serdesai", "--features", "linux-bubblewrap", "--quiet")
+        Invoke-LoggedCommand "cargo" @("build", "-p", "reloaded-code-runtime", "--features", "linux-bubblewrap", "--quiet")
 
         Write-Host "Testing (linux async features)..."
         Invoke-LoggedCommand "cargo" @("test", "-p", "reloaded-code-bubblewrap", "--quiet")
         Invoke-LoggedCommand "cargo" @("test", "-p", "reloaded-code-core", "--features", "linux-bubblewrap", "--quiet")
-        Invoke-LoggedCommand "cargo" @("test", "-p", "reloaded-code-serdesai", "--features", "linux-bubblewrap", "--quiet")
+        Invoke-LoggedCommand "cargo" @("test", "-p", "reloaded-code-runtime", "--features", "linux-bubblewrap", "--quiet")
 
         Write-Host "Clippy (linux async features)..."
         Invoke-LoggedCommand "cargo" @("clippy", "-p", "reloaded-code-bubblewrap", "--quiet", "--", "-D", "warnings")
         Invoke-LoggedCommand "cargo" @("clippy", "-p", "reloaded-code-core", "--features", "linux-bubblewrap", "--quiet", "--", "-D", "warnings")
-        Invoke-LoggedCommand "cargo" @("clippy", "-p", "reloaded-code-serdesai", "--features", "linux-bubblewrap", "--quiet", "--", "-D", "warnings")
+        Invoke-LoggedCommand "cargo" @("clippy", "-p", "reloaded-code-runtime", "--features", "linux-bubblewrap", "--quiet", "--", "-D", "warnings")
 
         Write-Host "Building (linux blocking features)..."
         Invoke-LoggedCommand "cargo" @("build", "-p", "reloaded-code-bubblewrap", "--no-default-features", "--features", "blocking", "--quiet")

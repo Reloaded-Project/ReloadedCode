@@ -44,8 +44,6 @@ fn readonly_case() -> PromptCase {
             line_numbers: false,
         }),
         webfetch: false,
-        todo_write: false,
-        todo_read: false,
         task_targets: &[],
     }
 }

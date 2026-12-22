@@ -52,7 +52,7 @@ directory.
 | `name`          | filename        | Agent identifier. If omitted, derived from the file path (e.g. `basic/file-reader.md` becomes `basic/file-reader`). |
 | `mode`          | `all`           | Agent behaviour: `all`, `primary`, or `subagent`.                                                                   |
 | `model`         | runtime default | LLM to use. Format: `provider/model-id` or `synthetic/hf:huggingface-model-id`.                                     |
-| `permission`    | all denied      | Map of tool names to `allow`/`deny`.                                                                                |
+| `permission`    | see below       | Map of tool names to `allow`/`deny`.                                                                                |
 | `tool_settings` | defaults        | Per-tool configuration (line numbers, limits, timeouts).                                                            |
 | `temperature`   | model default   | Sampling temperature.                                                                                               |
 | `top_p`         | model default   | Nucleus sampling parameter.                                                                                         |
@@ -67,15 +67,19 @@ directory.
 
 ### Permissions
 
-Permissions are **default-deny**: every tool is blocked unless you explicitly
-allow it.
+File, shell, web and custom tools require explicit permission.
+
+**Delegation is an exception:** omitting `permission.task` allows calls to
+agents with mode `subagent` or `all`. Each uses its own permissions.
+
+Set `task: deny` to prevent delegation.
 
 ```yaml
 permission:
   read: allow
   write: deny
   bash: allow
-  task: allow  # Required to delegate to subagents
+  task: deny   # Disable delegation
 ```
 
 #### Pattern-based rules
@@ -83,12 +87,11 @@ permission:
 Several tools support wildcard patterns instead of a simple `allow`/`deny`.
 Evaluation uses **last-match-wins**: the final matching rule takes effect.
 
-| Pattern | Meaning                       |
-| ------- | ----------------------------- |
-| `**`    | Any depth, workspace-relative |
-| `*`     | Workspace root only           |
-| `/**`   | Any file on the system        |
-| `?`     | Exactly one character         |
+| Pattern | Meaning                                             |
+| ------- | --------------------------------------------------- |
+| `**`    | Any depth, workspace-relative                       |
+| `*`     | Any number of bytes, including directory separators |
+| `?`     | One byte                                            |
 
 For the full rule table and examples, see
 [Tools > Permission rules].
@@ -118,8 +121,8 @@ Examples:
 - `ollama-cloud/minimax-m2.7`
 - `synthetic/hf:moonshotai/Kimi-K2.5`
 
-Model names are validated against the [models.dev] catalog at runtime; an
-unrecognized name will produce a load error.
+`AgentBuildContext::build` checks the model name against the catalog you
+supply. You can build your own catalog or use [models.dev].
 
 Load the catalog before resolving agents. See
 [Models Catalog] for setup instructions and the
@@ -130,7 +133,6 @@ Load the catalog before resolving agents. See
 Per-tool configuration that overrides defaults. For the full reference with
 types, ranges, and validation rules, see [Tools > Tool Settings].
 
-[SerdesAI]: https://crates.io/crates/serdes-ai
 [OpenCode]: https://opencode.ai/
 [models.dev]: https://models.dev
 [not identical]: migration.md

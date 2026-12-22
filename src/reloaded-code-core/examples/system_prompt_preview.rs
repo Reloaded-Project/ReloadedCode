@@ -60,9 +60,7 @@ fn full_case() -> PromptCase {
             path_mode: PathMode::Allowed,
             line_numbers: true,
         }),
-        webfetch: true,
-        todo_write: true,
-        todo_read: true,
+        webfetch: cfg!(feature = "webfetch"),
         task_targets: TASK_TARGETS,
     }
 }

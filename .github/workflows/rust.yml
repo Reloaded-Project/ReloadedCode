@@ -50,7 +50,7 @@ jobs:
           packages: |
             reloaded-code-core
             reloaded-code-agents
-            reloaded-code-serdesai
+            reloaded-code-runtime
             reloaded-code-models-dev
 
       - name: Run tests (Blocking) and upload coverage
@@ -75,7 +75,10 @@ jobs:
         run: |
           cargo test -p reloaded-code-bubblewrap
           cargo test -p reloaded-code-core --features linux-bubblewrap
-          cargo test -p reloaded-code-serdesai --features linux-bubblewrap
+          cargo test -p reloaded-code-runtime --features full,linux-bubblewrap
+          for api in openai-completions openai-responses anthropic mock; do
+            cargo test -p reloaded-code-runtime --no-default-features --features "$api"
+          done
 
       - name: Run Linux-only blocking feature coverage
         if: matrix.mode == 'blocking' && matrix.linux_bwrap
@@ -94,13 +97,13 @@ jobs:
               cargo doc -p reloaded-code-bubblewrap --document-private-items --no-deps --target ${{ matrix.target }}
               cargo doc -p reloaded-code-core --features linux-bubblewrap --document-private-items --no-deps --target ${{ matrix.target }}
               cargo doc -p reloaded-code-agents --document-private-items --no-deps --target ${{ matrix.target }}
-              cargo doc -p reloaded-code-serdesai --features linux-bubblewrap --document-private-items --no-deps --target ${{ matrix.target }}
+              cargo doc -p reloaded-code-runtime --features linux-bubblewrap --document-private-items --no-deps --target ${{ matrix.target }}
               cargo doc -p reloaded-code-models-dev --document-private-items --no-deps --target ${{ matrix.target }}
               ;;
             async:false)
               cargo doc -p reloaded-code-core --document-private-items --no-deps --target ${{ matrix.target }}
               cargo doc -p reloaded-code-agents --document-private-items --no-deps --target ${{ matrix.target }}
-              cargo doc -p reloaded-code-serdesai --document-private-items --no-deps --target ${{ matrix.target }}
+              cargo doc -p reloaded-code-runtime --document-private-items --no-deps --target ${{ matrix.target }}
               cargo doc -p reloaded-code-models-dev --document-private-items --no-deps --target ${{ matrix.target }}
               ;;
             blocking:true)
@@ -122,13 +125,13 @@ jobs:
               cargo clippy -p reloaded-code-bubblewrap --target ${{ matrix.target }} -- -D warnings
               cargo clippy -p reloaded-code-core --features linux-bubblewrap --target ${{ matrix.target }} -- -D warnings
               cargo clippy -p reloaded-code-agents --target ${{ matrix.target }} -- -D warnings
-              cargo clippy -p reloaded-code-serdesai --features linux-bubblewrap --target ${{ matrix.target }} -- -D warnings
+              cargo clippy -p reloaded-code-runtime --features linux-bubblewrap --target ${{ matrix.target }} -- -D warnings
               cargo clippy -p reloaded-code-models-dev --target ${{ matrix.target }} -- -D warnings
               ;;
             async:false)
               cargo clippy -p reloaded-code-core --target ${{ matrix.target }} -- -D warnings
               cargo clippy -p reloaded-code-agents --target ${{ matrix.target }} -- -D warnings
-              cargo clippy -p reloaded-code-serdesai --target ${{ matrix.target }} -- -D warnings
+              cargo clippy -p reloaded-code-runtime --target ${{ matrix.target }} -- -D warnings
               cargo clippy -p reloaded-code-models-dev --target ${{ matrix.target }} -- -D warnings
               ;;
             blocking:true)
@@ -176,8 +179,8 @@ jobs:
         include:
           - { label: "Core Async", package: reloaded-code-core, feature_group: only-explicit-features, features: tokio, prefix_key: core-async-tokio }
           - { label: "Core Async+Linux", package: reloaded-code-core, feature_group: only-explicit-features, features: "tokio,linux-bubblewrap", prefix_key: core-async-tokio-linux-bwrap }
-          - { label: "Serdesai Full", package: reloaded-code-serdesai, feature_group: only-explicit-features, features: full, prefix_key: serdesai-async-full }
-          - { label: "Serdesai Full+Linux", package: reloaded-code-serdesai, feature_group: only-explicit-features, features: "full,linux-bubblewrap", prefix_key: serdesai-async-full-linux-bwrap }
+          - { label: "Runtime Full", package: reloaded-code-runtime, feature_group: only-explicit-features, features: full, prefix_key: runtime-async-full }
+          - { label: "Runtime Full+Linux", package: reloaded-code-runtime, feature_group: only-explicit-features, features: "full,linux-bubblewrap", prefix_key: runtime-async-full-linux-bwrap }
           - { label: "Agents+Models", package: "reloaded-code-agents,reloaded-code-models-dev", feature_group: default-features, features: "", prefix_key: agents-models-dev-default }
           - { label: "Bubblewrap Base", package: reloaded-code-bubblewrap, feature_group: only-explicit-features, features: "", prefix_key: bubblewrap-base }
           - { label: "Bubblewrap Async", package: reloaded-code-bubblewrap, feature_group: only-explicit-features, features: tokio, prefix_key: bubblewrap-tokio }
@@ -215,8 +218,8 @@ jobs:
             src/reloaded-code-bubblewrap
             src/reloaded-code-core
             src/reloaded-code-agents
-            src/reloaded-code-serdesai
             src/reloaded-code-models-dev
+            src/reloaded-code-runtime
           compression-tool: 7z
           artifact-groups-file: .github/artifact-groups.yml
           changelog-enabled: "true"
