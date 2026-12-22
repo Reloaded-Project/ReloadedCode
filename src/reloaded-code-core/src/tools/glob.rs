@@ -5,10 +5,12 @@ use crate::path::allowed_glob::normalize::normalize_path;
 use crate::path::PathResolver;
 use crate::tool_metadata::glob as glob_meta;
 use crate::util::MIN_LIMIT;
+use core::cmp::Reverse;
 use globset::Glob;
 use ignore::WalkBuilder;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BinaryHeap;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
@@ -159,7 +161,10 @@ pub fn glob_files<R: PathResolver>(
     // Compile the glob pattern once for repeated matching.
     let matcher = Glob::new(&request.pattern)?.compile_matcher();
 
-    let mut entries = Vec::new();
+    // Keep the oldest match on top so we can replace it when a newer one turns up.
+    // If the times match, replace the path that sorts last.
+    let mut entries: BinaryHeap<(Reverse<SystemTime>, PathBuf)> = BinaryHeap::new();
+    let mut truncated = false;
     let mut errors = Vec::new();
 
     // Walk the directory tree, honouring .gitignore at every level.
@@ -228,28 +233,25 @@ pub fn glob_files<R: PathResolver>(
             .and_then(|m| m.modified().ok())
             .unwrap_or(SystemTime::UNIX_EPOCH);
 
-        entries.push((rel_path.to_path_buf(), mtime));
+        if entries.len() < limit {
+            entries.push((Reverse(mtime), rel_path.to_path_buf()));
+            continue;
+        }
+
+        truncated = true;
+        let mut worst = entries.peek_mut().expect("limit is positive");
+        if (Reverse(mtime), rel_path) < (worst.0, worst.1.as_path()) {
+            worst.0 = Reverse(mtime);
+            rel_path.clone_into(&mut worst.1);
+        }
     }
 
-    let truncated = entries.len() > limit;
-
-    // Sort newest-first; break ties by path. Partial-sort when over limit
-    // to avoid ordering entries that will be discarded.
-    let newest_first = |a: &(PathBuf, SystemTime), b: &(PathBuf, SystemTime)| {
-        b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0))
-    };
-
-    if truncated {
-        entries.select_nth_unstable_by(limit - 1, newest_first);
-        entries.truncate(limit);
-    }
-
-    entries.sort_unstable_by(newest_first);
-
+    // Sort newest-first; break ties by path.
     // Build the final list of normalised relative paths.
     let files: Vec<String> = entries
-        .iter()
-        .map(|(p, _)| normalize_path(p).into_owned())
+        .into_sorted_vec()
+        .into_iter()
+        .map(|(_, path)| normalize_path(&path).into_owned())
         .collect();
 
     Ok(GlobOutput {

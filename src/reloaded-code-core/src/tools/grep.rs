@@ -1,30 +1,27 @@
 //! Grep content search operation.
 
+use self::collect::{collect_file_matches, retain_newest};
 use crate::error::{ToolError, ToolResult};
 use crate::path::PathResolver;
 use crate::tool_metadata::grep as grep_meta;
 use crate::util::{
     push_padded_usize, truncate_line_with_ellipsis, MIN_LIMIT, MIN_LINE_LENGTH, TRUNCATION_ELLIPSIS,
 };
+use core::fmt::Write;
 use globset::Glob;
 use grep_regex::RegexMatcher;
-use grep_searcher::{sinks::UTF8, BinaryDetection, Searcher, SearcherBuilder};
+use grep_searcher::{BinaryDetection, SearcherBuilder};
 use ignore::WalkBuilder;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::path::Path;
 use std::time::SystemTime;
+
+mod collect;
 
 /// Default maximum line length (in characters) for formatted grep output.
 pub const DEFAULT_MAX_LINE_LENGTH: usize = 2000;
 /// Estimated characters per grep match for buffer pre-allocation.
 const ESTIMATED_CHARS_PER_MATCH: usize = 128;
-
-struct FileSearchResult {
-    matches: Vec<GrepLineMatch>,
-    truncated: bool,
-    error: Option<String>,
-}
 
 /// Line length and numbering options for [`GrepOutput::format`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -183,13 +180,7 @@ impl GrepOutput {
         let estimated_capacity = self.match_count * ESTIMATED_CHARS_PER_MATCH;
         let mut output = String::with_capacity(estimated_capacity);
 
-        output.push_str("Found ");
-        push_padded_usize(
-            &mut output,
-            self.match_count,
-            self.match_count.checked_ilog10().unwrap_or(0) as usize + 1,
-        );
-        output.push_str(" matches\n");
+        let _ = writeln!(output, "Found {} matches", self.match_count);
 
         for file in &self.files {
             output.push('\n');
@@ -216,24 +207,16 @@ impl GrepOutput {
         }
 
         if self.truncated {
-            output.push_str("\n(Results truncated at ");
-            push_padded_usize(
-                &mut output,
-                self.effective_limit,
-                self.effective_limit.checked_ilog10().unwrap_or(0) as usize + 1,
-            );
-            output.push_str(" matches)");
+            let limit = self.effective_limit;
+            let _ = write!(output, "\n(Results truncated at {limit} matches)");
         }
 
         if self.partial {
-            output.push_str("\n(Partial results: ");
-            let error_count = self.errors.len();
-            push_padded_usize(
-                &mut output,
-                error_count,
-                error_count.checked_ilog10().unwrap_or(0) as usize + 1,
+            let count = self.errors.len();
+            let _ = write!(
+                output,
+                "\n(Partial results: {count} file error(s) encountered)"
             );
-            output.push_str(" file error(s) encountered)");
         }
 
         output
@@ -309,6 +292,32 @@ impl Default for GrepSettings {
     }
 }
 
+/// Searches for matches and shortens long lines to the requested display length.
+///
+/// # Arguments
+///
+/// - `resolver`: resolves the search path and filters disallowed files.
+/// - `request`: pattern, search path, optional filename glob and match limit.
+/// - `settings`: default and maximum number of matching lines.
+/// - `formatting`: character limit to apply before copying each match.
+///
+/// # Returns
+///
+/// Matches ready for [`GrepOutput::format`] with the same `formatting`.
+/// Use [`grep_search`] instead if you need the full lines.
+///
+/// # Errors
+///
+/// The same path, pattern and limit errors as [`grep_search`].
+pub fn grep_for_display<R: PathResolver>(
+    resolver: &R,
+    request: GrepRequest,
+    settings: &GrepSettings,
+    formatting: GrepFormattingSettings,
+) -> ToolResult<GrepOutput> {
+    search(resolver, request, settings, formatting.max_line_length())
+}
+
 /// Searches text files for lines matching a regular expression.
 ///
 /// # Arguments
@@ -327,6 +336,15 @@ pub fn grep_search<R: PathResolver>(
     resolver: &R,
     request: GrepRequest,
     settings: &GrepSettings,
+) -> ToolResult<GrepOutput> {
+    search(resolver, request, settings, usize::MAX)
+}
+
+fn search<R: PathResolver>(
+    resolver: &R,
+    request: GrepRequest,
+    settings: &GrepSettings,
+    max_chars: usize,
 ) -> ToolResult<GrepOutput> {
     let pattern = request.pattern.trim();
     if pattern.is_empty() {
@@ -360,20 +378,40 @@ pub fn grep_search<R: PathResolver>(
         .map(|pattern| Glob::new(pattern).map(|glob| glob.compile_matcher()))
         .transpose()?;
 
-    let mut searcher = SearcherBuilder::new()
-        .binary_detection(BinaryDetection::quit(0))
-        .build();
-
-    let mut files: Vec<GrepFileMatches> = Vec::with_capacity(64);
-    let mut errors = Vec::new();
-    let mut truncated = false;
-
     let walker = WalkBuilder::new(&path)
         .hidden(false)
         .git_ignore(true)
         .git_global(true)
         .git_exclude(true)
         .build();
+
+    Ok(collect_matches(
+        resolver,
+        walker,
+        &matcher,
+        glob_matcher.as_ref(),
+        limit,
+        max_chars,
+    ))
+}
+
+fn collect_matches<R: PathResolver>(
+    resolver: &R,
+    walker: impl IntoIterator<Item = Result<ignore::DirEntry, ignore::Error>>,
+    matcher: &RegexMatcher,
+    glob_matcher: Option<&globset::GlobMatcher>,
+    limit: usize,
+    max_chars: usize,
+) -> GrepOutput {
+    let mut searcher = SearcherBuilder::new()
+        .binary_detection(BinaryDetection::quit(0))
+        .build();
+
+    let mut files = Vec::new();
+    let mut match_count = 0;
+    let mut cutoff = None;
+    let mut errors = Vec::new();
+    let mut truncated = false;
 
     for entry_result in walker {
         let entry = match entry_result {
@@ -385,9 +423,8 @@ pub fn grep_search<R: PathResolver>(
         };
 
         // Skip directories and non-regular files.
-        match entry.file_type() {
-            Some(ft) if ft.is_file() => {}
-            _ => continue,
+        if !entry.file_type().is_some_and(|ft| ft.is_file()) {
+            continue;
         }
 
         let entry_path = entry.path();
@@ -398,18 +435,30 @@ pub fn grep_search<R: PathResolver>(
         }
 
         // Apply include glob to basename when requested.
-        if let Some(ref matcher) = glob_matcher {
-            let file_name = match entry_path.file_name().and_then(|n| n.to_str()) {
-                Some(name) => name,
-                None => continue,
-            };
-
-            if !matcher.is_match(file_name) {
+        if let Some(matcher) = glob_matcher {
+            let name = entry_path.file_name().and_then(|n| n.to_str());
+            if !name.is_some_and(|name| matcher.is_match(name)) {
                 continue;
             }
         }
 
-        let search_result = collect_file_matches(&matcher, &mut searcher, entry_path, limit);
+        // Once we have enough newer matches, skip copying lines from older files.
+        // Still read those files so we can report any errors.
+        let search_result = collect_file_matches(
+            matcher,
+            &mut searcher,
+            entry_path,
+            limit,
+            cutoff,
+            max_chars,
+            || {
+                entry
+                    .metadata()
+                    .ok()
+                    .and_then(|meta| meta.modified().ok())
+                    .unwrap_or(SystemTime::UNIX_EPOCH)
+            },
+        );
         truncated |= search_result.truncated;
 
         if let Some(error) = search_result.error {
@@ -420,83 +469,30 @@ pub fn grep_search<R: PathResolver>(
             continue;
         }
 
-        let mtime = entry
-            .metadata()
-            .ok()
-            .and_then(|m| m.modified().ok())
-            .unwrap_or(SystemTime::UNIX_EPOCH);
-
+        match_count += search_result.matches.len();
         files.push(GrepFileMatches {
             path: entry_path.to_string_lossy().into_owned(),
             matches: search_result.matches,
-            mtime,
+            mtime: search_result.mtime,
         });
-    }
 
-    // Sort newest files first.
-    files.sort_by_key(|file| core::cmp::Reverse(file.mtime));
-
-    let mut match_count = 0;
-    let file_count = files.len();
-
-    // Enforce overall match limit across files.
-    for (index, file) in files.iter_mut().enumerate() {
-        let remaining = limit - match_count;
-        if file.matches.len() >= remaining {
-            truncated |= file.matches.len() > remaining || index + 1 < file_count;
-            file.matches.truncate(remaining);
-            files.truncate(index + 1);
+        // Wait until we have twice the limit so we don't sort after every small file.
+        if match_count >= limit.saturating_mul(2) {
+            retain_newest(&mut files, limit);
+            cutoff = files.last().map(|file| file.mtime);
             match_count = limit;
-            break;
+            truncated = true;
         }
-
-        match_count += file.matches.len();
     }
 
-    Ok(GrepOutput {
+    retain_newest(&mut files, limit);
+    GrepOutput {
         files,
-        match_count,
-        truncated,
+        match_count: match_count.min(limit),
+        truncated: truncated || match_count > limit,
         partial: !errors.is_empty(),
         errors,
         effective_limit: limit,
-    })
-}
-
-#[inline]
-fn collect_file_matches(
-    matcher: &RegexMatcher,
-    searcher: &mut Searcher,
-    path: &Path,
-    limit: usize,
-) -> FileSearchResult {
-    let mut matches = Vec::new();
-    let mut truncated = false;
-
-    let error = searcher
-        .search_path(
-            matcher,
-            path,
-            UTF8(|line_num, line| {
-                if matches.len() == limit {
-                    truncated = true;
-                    return Ok(true); // Continue to the next match.
-                }
-
-                matches.push(GrepLineMatch {
-                    line_num,
-                    line_text: line.trim_end().to_string(),
-                });
-                Ok(true)
-            }),
-        )
-        .err()
-        .map(|err| format!("failed to search '{}': {err}", path.display()));
-
-    FileSearchResult {
-        matches,
-        truncated,
-        error,
     }
 }
 
@@ -684,7 +680,15 @@ mod tests {
             .binary_detection(BinaryDetection::quit(0))
             .build();
 
-        let result = collect_file_matches(&matcher, &mut searcher, &target_path, 1);
+        let result = collect_file_matches(
+            &matcher,
+            &mut searcher,
+            &target_path,
+            1,
+            None,
+            usize::MAX,
+            || SystemTime::UNIX_EPOCH,
+        );
 
         assert_eq!(result.matches.len(), expected_match_count);
         assert_eq!(result.error.is_some(), expect_error);
@@ -844,58 +848,133 @@ mod tests {
         );
     }
 
-    #[test]
-    fn grep_request_ignores_blank_include_and_respects_limit() {
+    // ── Request limits ─────────────────────────────────────────────────────────
+
+    #[rstest]
+    #[case::lower_request(1, 2, 1)]
+    #[case::capped_by_settings(100, 2, 2)]
+    fn search_should_limit_matches_with_blank_include(
+        #[case] requested: usize,
+        #[case] maximum: usize,
+        #[case] expected: usize,
+    ) {
+        // Arrange
         let temp = tempdir().unwrap();
-        std::fs::write(temp.path().join("a.rs"), "hello\nworld\n").unwrap();
-        std::fs::write(temp.path().join("b.txt"), "hello\nhello\n").unwrap();
-        let resolver = AbsolutePathResolver;
+        fs::write(temp.path().join("a.rs"), "hello\nhello\nhello\n").unwrap();
+        let request = GrepRequest {
+            pattern: " hello ".into(),
+            path: temp.path().to_string_lossy().into_owned(),
+            include: Some("   ".into()),
+            limit: Some(requested),
+        };
+        let settings = GrepSettings::new().with_max_limit(maximum).unwrap();
 
-        let result = grep_search(
-            &resolver,
-            GrepRequest {
-                pattern: " hello ".into(),
-                path: temp.path().to_string_lossy().into_owned(),
-                include: Some("   ".into()),
-                limit: Some(1),
-            },
-            &GrepSettings::new().with_max_limit(1).unwrap(),
-        )
-        .unwrap();
+        // Act
+        let result = grep_search(&AbsolutePathResolver, request, &settings).unwrap();
 
-        assert_eq!(result.match_count, 1);
+        // Assert
+        assert_eq!(result.match_count, expected);
+        assert_eq!(result.effective_limit, expected);
         assert!(result.truncated);
-        assert_eq!(result.effective_limit, 1);
     }
 
     #[test]
-    fn grep_request_caps_limit_when_request_limit_exceeds_max() {
+    fn search_should_replace_old_matches_and_report_discarded_errors() {
+        // Arrange
+        // Files a and b fill the batch. We still need the error from c and
+        // the newer match from d.
         let temp = tempdir().unwrap();
+        let paths = ["a", "b", "c", "d"].map(|name| temp.path().join(name));
+        for (path, seconds) in paths.iter().zip([3, 3, 1, 5]) {
+            let text: &[u8] = if *path == paths[2] {
+                b"hit\nhit\xff\n"
+            } else {
+                b"hit\n"
+            };
 
-        // Create file with 5 matching lines
-        std::fs::write(
-            temp.path().join("test.txt"),
-            "hello\nhello\nhello\nhello\nhello\n",
-        )
-        .unwrap();
-        let resolver = AbsolutePathResolver;
+            fs::write(path, text).unwrap();
+            let file = fs::OpenOptions::new().write(true).open(path).unwrap();
+            file.set_modified(SystemTime::UNIX_EPOCH + core::time::Duration::from_secs(seconds))
+                .unwrap();
+        }
 
-        let result = grep_search(
-            &resolver,
-            GrepRequest {
-                pattern: "hello".into(),
-                path: temp.path().to_string_lossy().into_owned(),
-                include: None,
-                limit: Some(100), // Request asks for 100 matches
-            },
-            &GrepSettings::new().with_max_limit(2).unwrap(), // But max_limit is only 2
-        )
-        .unwrap();
+        let walker = WalkBuilder::new(temp.path())
+            .sort_by_file_name(Ord::cmp)
+            .build();
+        let matcher = RegexMatcher::new("hit").unwrap();
 
-        // Verify that the limit is capped to max_limit
-        assert_eq!(result.effective_limit, 2);
-        assert_eq!(result.match_count, 2);
-        assert!(result.truncated);
+        // Act
+        let result = collect_matches(&AbsolutePathResolver, walker, &matcher, None, 1, usize::MAX);
+
+        // Assert
+        assert!(result.partial && result.truncated);
+        assert_eq!(result.files[0].path, paths[3].display().to_string());
+        assert_eq!(result.errors.len(), 1);
+        assert!(result.errors[0].contains(&paths[2].display().to_string()));
+        assert_eq!(result.format(GrepFormattingSettings::new()), format!(
+            "Found 1 matches\n\n{}:\n  1: hit\n\n(Results truncated at 1 matches)\n(Partial results: 1 file error(s) encountered)",paths[3].display()));
+    }
+
+    #[rstest]
+    #[case::ascii("abcdefg", true)]
+    #[case::multibyte("言語💡", false)]
+    fn display_should_match_raw_format_with_bounded_storage(
+        #[case] fragment: &str,
+        #[case] numbers: bool,
+    ) {
+        // Arrange
+        let temp = tempdir().unwrap();
+        let text = fragment.repeat(4096);
+        fs::write(temp.path().join("source"), &text).unwrap();
+        let request = || GrepRequest {
+            pattern: fragment.into(),
+            path: temp.path().display().to_string(),
+            include: None,
+            limit: None,
+        };
+        let settings = GrepSettings::new();
+        let format = GrepFormattingSettings::new()
+            .with_max_line_length(32)
+            .unwrap()
+            .with_line_numbers(numbers);
+
+        // Act
+        let raw = grep_search(&AbsolutePathResolver, request(), &settings).unwrap();
+        let display =
+            grep_for_display(&AbsolutePathResolver, request(), &settings, format).unwrap();
+
+        // Assert
+        assert_eq!(raw.files[0].matches[0].line_text, text);
+        assert!(display.files[0].matches[0].line_text.capacity() <= 4 * format.max_line_length());
+        assert_eq!(raw.format(format), display.format(format));
+    }
+
+    #[test]
+    fn batches_should_keep_earlier_ties_and_trim_the_last_file() {
+        // Arrange
+        let file = |name: &str, seconds| GrepFileMatches {
+            path: name.to_owned(),
+            mtime: SystemTime::UNIX_EPOCH + core::time::Duration::from_secs(seconds),
+            matches: (1..=2)
+                .map(|line_num| GrepLineMatch {
+                    line_num,
+                    line_text: String::new(),
+                })
+                .collect(),
+        };
+        let mut files = vec![file("z", 2), file("old", 1), file("a", 2)];
+
+        // Act
+        retain_newest(&mut files, 3);
+        files.push(file("new", 3));
+        retain_newest(&mut files, 3);
+
+        // Assert
+        assert_eq!(files.len(), 2);
+        assert_eq!(files[0].path, "new");
+        assert_eq!(files[1].path, "z");
+        assert_eq!(files[1].matches.len(), 1);
+        assert_eq!(files[1].matches[0].line_num, 1);
     }
 
     /// Verifies that grep_search filters results via `is_path_allowed` using both
