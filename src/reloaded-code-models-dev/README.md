@@ -3,7 +3,7 @@
 [![Crates.io]][crates-io] [![Docs.rs]][docs-rs]
 
 Sync the online [models.dev] catalog into a compact `ModelCatalog` with
-ETag caching, zstd compression, and offline fallback. ~3000 models in ~24 KiB.
+ETag caching, zstd compression, and offline fallback.
 
 [Documentation] · [API Reference]
 
@@ -132,15 +132,11 @@ Set `RELOADED_CODE_MODELS_DEV_CACHE_PATH` to override this path.
 
 ## Cache size and performance
 
-Approximate sizes and timings for one [models.dev/api.json] snapshot:
+The cache uses [zstd] level 3 to keep background refreshes inexpensive.
+Older level 17 caches remain readable.
 
-- Size: `1.31 MiB` JSON -> `109 KiB` bitcode -> `23.7 KiB` compressed
-- Compression: about `10.1 ms` with current [zstd] level `17`
-- Decompression: about `0.057 ms` (`57 us`) in `--release`
-- `ModelCatalog` load: `0.31 ms` to read, decompress, decode and build
-
-These measurements used one core of a Ryzen `9950X3D`.
-Results vary as the catalog changes.
+An example [models.dev/api.json] snapshot with 10,743 models across 330
+providers took 7.07 MiB as JSON, 358 KiB as bitcode and about 93 KiB on disk.
 
 ## Feature flags
 

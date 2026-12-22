@@ -38,7 +38,11 @@
 //! early and keep parse memory bounded.
 
 use crate::error::CatalogResult;
-use serde::Deserialize;
+use core::fmt;
+use reloaded_code_core::models::Modality;
+use serde::de::{SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer};
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 /// A provider entry from the models.dev API: `npm` package, API base URL, env
@@ -81,14 +85,29 @@ pub(crate) struct ApiModelLimit {
     pub(crate) output: u32,
 }
 
-/// Directional modality lists: supported `input` and `output` modalities.
+/// Formats the model can read and produce.
+///
+/// Missing `input` or `output` lists are empty.
+/// Only a missing `modalities` object defaults to text for both.
 #[derive(Debug, Deserialize)]
 pub(crate) struct ApiModelModalities {
-    #[serde(default)]
-    pub(crate) input: Vec<String>,
+    #[serde(default = "Modality::empty", deserialize_with = "parse_modalities")]
+    input: Modality,
 
-    #[serde(default)]
-    pub(crate) output: Vec<String>,
+    #[serde(default = "Modality::empty", deserialize_with = "parse_modalities")]
+    output: Modality,
+}
+
+impl ApiModelModalities {
+    /// Keeps input and output support separate.
+    /// A model that reads images can't necessarily produce them.
+    pub(super) fn flags(&self) -> Modality {
+        let inputs = Modality::TEXT_INPUT
+            | Modality::IMAGE_INPUT
+            | Modality::AUDIO_INPUT
+            | Modality::VIDEO_INPUT;
+        (self.input & inputs) | (self.output & !inputs)
+    }
 }
 
 /// Parses upstream `api.json` bytes into a provider map.
@@ -108,9 +127,40 @@ pub(crate) fn parse_api_json(
     Ok(serde_json::from_slice(json_bytes)?)
 }
 
+// Set the flags as we read each label so we don't store two lists per model.
+// Only labels with JSON escapes need a separate string.
+fn parse_modalities<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Modality, D::Error> {
+    #[derive(Deserialize)]
+    struct Label<'a>(#[serde(borrow)] Cow<'a, str>);
+
+    struct Labels;
+
+    impl<'de> Visitor<'de> for Labels {
+        type Value = Modality;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("an array of modality names")
+        }
+
+        fn visit_seq<A: SeqAccess<'de>>(self, mut labels: A) -> Result<Modality, A::Error> {
+            let mut flags = Modality::empty();
+            while let Some(Label(label)) = labels.next_element()? {
+                if let Some(flag) = Modality::from_label(&label) {
+                    flags |= flag;
+                }
+            }
+
+            Ok(flags)
+        }
+    }
+
+    deserializer.deserialize_seq(Labels)
+}
+
 #[cfg(test)]
 mod tests {
     use super::parse_api_json;
+    use reloaded_code_core::models::Modality;
 
     #[test]
     fn parse_api_json_supports_flat_provider_map() {
@@ -124,8 +174,7 @@ mod tests {
         let model = provider.models.get("m1").expect("model should exist");
         let modalities = model.modalities.as_ref().expect("modalities should exist");
         let limit = model.limit.as_ref().expect("limit should exist");
-        assert_eq!(modalities.input.as_slice(), ["text", "image"]);
-        assert_eq!(modalities.output.as_slice(), ["text"]);
+        assert_eq!(modalities.flags(), Modality::TEXT | Modality::IMAGE_INPUT);
         assert_eq!(limit.context, 4096);
         assert_eq!(limit.output, 512);
     }

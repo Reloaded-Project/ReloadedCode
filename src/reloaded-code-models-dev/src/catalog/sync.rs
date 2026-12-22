@@ -80,11 +80,14 @@ pub(crate) async fn load_catalog_from_url(
     };
 
     let timeout = Duration::from_secs(REQUEST_TIMEOUT_SECS);
-    let client = Client::builder()
+    let client = match Client::builder()
         .connect_timeout(timeout)
         .timeout(timeout)
         .build()
-        .expect("client builder should not fail with valid config");
+    {
+        Ok(client) => client,
+        Err(error) => return fallback(cache, || CatalogError::Reqwest(error)),
+    };
 
     let mut request = client.get(url);
     if let Ok(Some(file)) = &cache {
@@ -107,6 +110,8 @@ pub(crate) async fn load_catalog_from_url(
             };
 
             let payload = cache_payload_from_api_json_bytes(body.as_ref())?;
+            drop(body);
+            drop(cache);
             let payload_encoded = encode_cache_payload(&payload);
             let catalog = catalog_from_cache_payload(payload)?;
             save_cache_in_background(path, response_etag, payload_encoded);
@@ -175,7 +180,8 @@ fn save_cache_in_background(
 
     // Prepare task to run on different thread.
     let save = move || {
-        if let Ok(compressed) = zstd::bulk::compress(&encoded, 17) {
+        // Level 3 uses less CPU and memory than level 17 for a slightly larger file.
+        if let Ok(compressed) = zstd::bulk::compress(&encoded, 3) {
             let _ = write_cache_file(
                 &path,
                 &CacheWriteInput {

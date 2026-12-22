@@ -70,7 +70,11 @@ pub(crate) fn cache_payload_from_api_json_bytes(
             models.push(CachedModelRow {
                 provider_idx,
                 model_key,
-                modalities_bits: model_modalities(model_entry.modalities.as_ref()).bits(),
+                modalities_bits: model_entry
+                    .modalities
+                    .as_ref()
+                    .map_or(Modality::TEXT, ApiModelModalities::flags)
+                    .bits(),
                 max_input,
                 max_output,
                 temperature: None,
@@ -111,46 +115,6 @@ fn model_max_input(limit: &ApiModelLimit) -> u32 {
         limit.context
     } else {
         limit.input
-    }
-}
-
-#[inline]
-fn model_modalities(raw: Option<&ApiModelModalities>) -> Modality {
-    let Some(raw) = raw else {
-        return Modality::TEXT;
-    };
-
-    let mut modalities = Modality::empty();
-    for label in &raw.input {
-        modalities |= input_modality_flag(label.as_str());
-    }
-
-    for label in &raw.output {
-        modalities |= output_modality_flag(label.as_str());
-    }
-
-    modalities
-}
-
-#[inline]
-fn input_modality_flag(label: &str) -> Modality {
-    match label {
-        "text" => Modality::TEXT_INPUT,
-        "image" => Modality::IMAGE_INPUT,
-        "audio" => Modality::AUDIO_INPUT,
-        "video" => Modality::VIDEO_INPUT,
-        _ => Modality::empty(), // pdf not supported
-    }
-}
-
-#[inline]
-fn output_modality_flag(label: &str) -> Modality {
-    match label {
-        "text" => Modality::TEXT_OUTPUT,
-        "image" => Modality::IMAGE_OUTPUT,
-        "audio" => Modality::AUDIO_OUTPUT,
-        "video" => Modality::VIDEO_OUTPUT,
-        _ => Modality::empty(),
     }
 }
 
@@ -349,6 +313,19 @@ mod tests {
                 | Modality::IMAGE_INPUT
                 | Modality::AUDIO_OUTPUT
         );
+    }
+
+    #[test]
+    fn modalities_should_decode_escapes_and_leave_missing_output_empty() {
+        // Arrange
+        // The escaped label spells "image".
+        let json = br#"{"a":{"models":{"m":{"modalities":{"input":["im\u0061ge"]}}}}}"#;
+
+        // Act
+        let model = catalog(json).lookup_provider_model("a", "m").unwrap();
+
+        // Assert
+        assert_eq!(model.modalities, Modality::IMAGE_INPUT);
     }
 
     #[test]
