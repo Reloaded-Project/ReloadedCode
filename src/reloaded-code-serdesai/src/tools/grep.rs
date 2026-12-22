@@ -77,11 +77,7 @@ impl<R: PathResolver + Clone> GrepTool<R> {
         }
     }
 
-    /// Checks which paths the grep tool expects.
-    ///
-    /// # Returns
-    ///
-    /// The resolver's [`PathMode`] when the tool was created.
+    /// Returns the resolver's [`PathMode`] at tool creation.
     #[must_use]
     pub fn path_mode(&self) -> PathMode {
         self.path_mode

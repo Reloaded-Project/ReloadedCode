@@ -79,11 +79,7 @@ impl<R: PathResolver + Clone> ReadTool<R> {
         }
     }
 
-    /// Checks which paths the reader expects.
-    ///
-    /// # Returns
-    ///
-    /// The resolver's [`PathMode`] when the tool was created.
+    /// Returns the resolver's [`PathMode`] at tool creation.
     #[must_use]
     pub fn path_mode(&self) -> PathMode {
         self.path_mode

@@ -340,31 +340,19 @@ impl Rule {
         })
     }
 
-    /// Reads the permission key.
-    ///
-    /// # Returns
-    ///
-    /// The tool name or wildcard pattern as supplied to [`Self::new`].
+    /// Returns the permission key pattern.
     #[inline]
     pub fn permission(&self) -> &str {
         &self.permission
     }
 
-    /// Reads the subject pattern.
-    ///
-    /// # Returns
-    ///
-    /// The pattern after shell expansion.
+    /// Returns the pattern after shell expansion.
     #[inline]
     pub fn pattern(&self) -> &str {
         &self.pattern
     }
 
-    /// Reads the rule's decision.
-    ///
-    /// # Returns
-    ///
-    /// The action to apply if this is the last matching rule.
+    /// Returns the action to apply if this is the last matching rule.
     #[inline]
     pub fn action(&self) -> PermissionAction {
         self.action

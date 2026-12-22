@@ -146,11 +146,7 @@ impl AllowedGlobResolver {
         self
     }
 
-    /// Identifies the base for relative paths.
-    ///
-    /// # Returns
-    ///
-    /// The canonical workspace root.
+    /// Returns the canonicalized workspace root directory.
     pub fn workspace_root(&self) -> &Path {
         &self.workspace_root
     }

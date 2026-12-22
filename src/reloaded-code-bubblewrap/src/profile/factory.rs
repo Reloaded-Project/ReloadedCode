@@ -94,29 +94,17 @@ impl<'a> SandboxDirs<'a> {
         }
     }
 
-    /// Locates the synthetic home.
-    ///
-    /// # Returns
-    ///
-    /// The host directory to mount as the sandbox home.
+    /// Returns the host path to the synthetic home directory.
     pub fn home(&self) -> &'a Path {
         self.home
     }
 
-    /// Locates the cache root.
-    ///
-    /// # Returns
-    ///
-    /// The host directory for sandbox cache and state files.
+    /// Returns the host path to the cache root directory.
     pub fn cache(&self) -> &'a Path {
         self.cache
     }
 
-    /// Locates the host storage for sandbox `/tmp`.
-    ///
-    /// # Returns
-    ///
-    /// The directory for profiles that use a host mount instead of `tmpfs`.
+    /// Returns the host path to the host-tmp directory.
     pub fn host_tmp(&self) -> &'a Path {
         self.host_tmp
     }
@@ -164,38 +152,22 @@ impl TempSandboxDirs {
         SandboxDirs::new(self.home(), self.cache(), self.host_tmp())
     }
 
-    /// Locates the temporary synthetic home.
-    ///
-    /// # Returns
-    ///
-    /// The host path to the `home` subdirectory.
+    /// Returns the host path to the synthetic home directory.
     pub fn home(&self) -> &Path {
         &self.home
     }
 
-    /// Locates the temporary cache root.
-    ///
-    /// # Returns
-    ///
-    /// The host path to the `cache` subdirectory.
+    /// Returns the host path to the cache root directory.
     pub fn cache(&self) -> &Path {
         &self.cache
     }
 
-    /// Locates the temporary host storage for sandbox `/tmp`.
-    ///
-    /// # Returns
-    ///
-    /// The host path to the `host-tmp` subdirectory.
+    /// Returns the host path to the host-tmp directory.
     pub fn host_tmp(&self) -> &Path {
         &self.host_tmp
     }
 
-    /// Provides access to the root of the temporary tree.
-    ///
-    /// # Returns
-    ///
-    /// The [`tempfile::TempDir`] that owns all three subdirectories.
+    /// Returns a reference to the underlying temp directory.
     pub fn temp_dir(&self) -> &tempfile::TempDir {
         &self.tmpdir
     }

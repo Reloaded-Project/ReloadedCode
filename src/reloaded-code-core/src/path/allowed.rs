@@ -127,11 +127,7 @@ impl AllowedPathResolver {
         }
     }
 
-    /// Lists the directories this resolver allows.
-    ///
-    /// # Returns
-    ///
-    /// Base paths in search order for relative paths.
+    /// Returns the base directories in search order for relative paths.
     pub fn allowed_paths(&self) -> &[PathBuf] {
         &self.allowed_paths
     }

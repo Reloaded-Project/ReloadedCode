@@ -142,10 +142,7 @@ impl GrepFormattingSettings {
         self
     }
 
-    /// Reads the display limit for matching lines.
-    ///
-    /// # Returns
-    /// Maximum characters per line, excluding the line number.
+    /// Returns the character limit per matching line, excluding the line number.
     #[must_use]
     pub const fn max_line_length(self) -> usize {
         self.max_line_length

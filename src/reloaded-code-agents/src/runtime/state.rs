@@ -62,62 +62,38 @@ impl AgentRuntime {
         })
     }
 
-    /// Provides access to the loaded agents.
-    ///
-    /// # Returns
-    ///
-    /// The catalog used for agent lookup by name.
+    /// Returns the loaded agent definitions.
     #[inline]
     pub fn catalog(&self) -> &AgentCatalog {
         &self.catalog
     }
 
-    /// Provides defaults for settings an agent omits.
-    ///
-    /// # Returns
-    ///
-    /// The runtime's fallback model, temperature and top-p settings.
+    /// Returns the fallback model, temperature and top-p settings.
     #[inline]
     pub fn defaults(&self) -> &AgentDefaults {
         &self.defaults
     }
 
-    /// Provides the delegation limits shared by all agents.
-    ///
-    /// # Returns
-    ///
-    /// A copy of the runtime's [`TaskSettings`].
+    /// Returns the shared Task delegation settings.
     #[inline]
     pub fn task_settings(&self) -> TaskSettings {
         self.task_settings
     }
 
-    /// Lists tools before applying agent permissions.
-    ///
-    /// # Returns
-    ///
-    /// All tool entries in catalog order.
+    /// Returns all tools in catalog order before agent permissions apply.
     /// Use [`Self::allowed_tools`] for a specific agent.
     #[inline]
     pub fn tools(&self) -> &[ToolCatalogEntry] {
         &self.tools
     }
 
-    /// Provides access to custom tool factories.
-    ///
-    /// # Returns
-    ///
-    /// The registry shared by agents in this runtime.
+    /// Returns the custom tool registry.
     #[inline]
     pub fn custom_tool_registry(&self) -> &SharedToolRegistry {
         &self.custom_tool_registry
     }
 
-    /// Provides access to the registered hooks.
-    ///
-    /// # Returns
-    ///
-    /// Handlers for tool calls and run events.
+    /// Returns the registered hooks.
     #[inline]
     pub fn hooks(&self) -> &HookSet {
         &self.hooks

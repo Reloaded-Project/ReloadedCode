@@ -63,11 +63,7 @@ impl<R: PathResolver + Clone> EditTool<R> {
         }
     }
 
-    /// Checks which paths the edit tool expects.
-    ///
-    /// # Returns
-    ///
-    /// The resolver's [`PathMode`] when the tool was created.
+    /// Returns the resolver's [`PathMode`] at tool creation.
     #[must_use]
     pub fn path_mode(&self) -> PathMode {
         self.path_mode

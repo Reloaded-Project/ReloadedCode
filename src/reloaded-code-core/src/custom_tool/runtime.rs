@@ -56,31 +56,19 @@ impl<'a> ToolRunContext<'a> {
         self
     }
 
-    /// Identifies the calling model.
-    ///
-    /// # Returns
-    ///
-    /// The model name, or [`None`] if the framework omitted it.
+    /// Returns the model name supplied by the framework, if any.
     #[must_use]
     pub const fn model_name(&self) -> Option<&'a str> {
         self.model_name
     }
 
-    /// Identifies the run containing this call.
-    ///
-    /// # Returns
-    ///
-    /// The run ID, or [`None`] if the framework omitted it.
+    /// Returns the framework run identifier, if any.
     #[must_use]
     pub const fn run_id(&self) -> Option<&'a str> {
         self.run_id
     }
 
-    /// Identifies this tool call.
-    ///
-    /// # Returns
-    ///
-    /// The call ID, or [`None`] if the framework omitted it.
+    /// Returns the framework tool-call identifier, if any.
     #[must_use]
     pub const fn tool_call_id(&self) -> Option<&'a str> {
         self.tool_call_id

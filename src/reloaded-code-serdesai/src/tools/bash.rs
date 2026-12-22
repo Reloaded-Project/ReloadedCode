@@ -90,11 +90,7 @@ impl BashTool {
         }
     }
 
-    /// Checks where commands run.
-    ///
-    /// # Returns
-    ///
-    /// The configured [`BashExecutionMode`] for host or sandbox execution.
+    /// Returns the configured execution mode.
     pub fn mode(&self) -> &BashExecutionMode {
         &self.mode
     }

@@ -290,31 +290,19 @@ impl WebFetchSettings {
         Ok(self)
     }
 
-    /// Reads the default timeout.
-    ///
-    /// # Returns
-    ///
-    /// Duration in milliseconds for requests that omit `timeout_ms`.
+    /// Returns the timeout in milliseconds for requests that omit `timeout_ms`.
     #[must_use]
     pub const fn default_timeout_ms(self) -> u32 {
         self.default_timeout_ms
     }
 
-    /// Reads the timeout limit.
-    ///
-    /// # Returns
-    ///
-    /// Longest timeout a request can specify, in milliseconds.
+    /// Returns the maximum request timeout in milliseconds.
     #[must_use]
     pub const fn max_timeout_ms(self) -> u32 {
         self.max_timeout_ms
     }
 
-    /// Reads the response size limit.
-    ///
-    /// # Returns
-    ///
-    /// Maximum body size in bytes before formatting.
+    /// Returns the maximum response size in bytes before formatting.
     #[must_use]
     pub const fn max_response_size(self) -> usize {
         self.max_response_size

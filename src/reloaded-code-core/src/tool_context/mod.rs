@@ -53,11 +53,7 @@ impl<'a> ToolBuildContext<'a> {
         })
     }
 
-    /// Identifies the base directory shared by tools.
-    ///
-    /// # Returns
-    ///
-    /// The canonical workspace path stored at construction time.
+    /// Returns the canonicalized workspace root.
     #[must_use]
     pub fn workspace_root(&self) -> &Path {
         &self.workspace_root

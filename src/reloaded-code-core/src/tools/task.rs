@@ -97,11 +97,7 @@ impl TaskSettings {
         Self { max_depth }
     }
 
-    /// Reads the delegation limit.
-    ///
-    /// # Returns
-    ///
-    /// Maximum hops from the root agent.
+    /// Returns the maximum number of delegation hops from the root agent.
     #[inline]
     pub const fn max_depth(self) -> u8 {
         self.max_depth

@@ -25,11 +25,7 @@ pub struct LinuxBwrapWrappedCommand<'a> {
 }
 
 impl<'a> LinuxBwrapWrappedCommand<'a> {
-    /// Identifies the program to launch.
-    ///
-    /// # Returns
-    ///
-    /// The host path to the `bwrap` executable.
+    /// Returns the `bwrap` executable path.
     #[inline]
     pub fn program(&self) -> &Path {
         self.program

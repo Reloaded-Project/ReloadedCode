@@ -60,33 +60,21 @@ impl HookSet {
         self.run_event_hooks.is_empty()
     }
 
-    /// Borrows the tool call chain.
-    ///
-    /// # Returns
-    ///
-    /// Tool hooks in dispatch order, outermost first.
+    /// Returns tool hooks in dispatch order, outermost first.
     #[inline]
     #[must_use]
     pub fn tool_hooks(&self) -> &[Arc<dyn ToolHook>] {
         &self.tool_hooks
     }
 
-    /// Borrows the run configuration chain.
-    ///
-    /// # Returns
-    ///
-    /// Hooks in the order they update the configuration.
+    /// Returns registered run-config hooks in dispatch order.
     #[inline]
     #[must_use]
     pub fn run_config_hooks(&self) -> &[Arc<dyn RunConfigHook>] {
         &self.run_config_hooks
     }
 
-    /// Borrows the run hook chain.
-    ///
-    /// # Returns
-    ///
-    /// Run hooks in dispatch order, outermost first.
+    /// Returns run hooks in dispatch order, outermost first.
     #[inline]
     #[must_use]
     pub fn run_hooks(&self) -> &[Arc<dyn RunHook>] {

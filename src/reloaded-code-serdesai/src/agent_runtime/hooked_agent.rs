@@ -269,10 +269,6 @@ impl HookedAgent {
 
 impl HookedAgentRunResult {
     /// Borrows the answer without consuming the result.
-    ///
-    /// # Returns
-    ///
-    /// A view of the final text.
     pub fn output(&self) -> &str {
         &self.content
     }

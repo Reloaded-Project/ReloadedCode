@@ -86,21 +86,13 @@ pub struct ResolvedModel {
 }
 
 impl ResolvedModel {
-    /// Identifies the model provider.
-    ///
-    /// # Returns
-    ///
-    /// The provider name before the first `/`, such as `openai`.
+    /// Returns the provider name before the first `/`, such as `openai`.
     #[inline]
     pub fn provider(&self) -> &str {
         &self.provider
     }
 
-    /// Identifies the model within its provider.
-    ///
-    /// # Returns
-    ///
-    /// The model name after the first `/`, including any further slashes.
+    /// Returns the model name after the first `/`, including any further slashes.
     #[inline]
     pub fn model(&self) -> &str {
         &self.model

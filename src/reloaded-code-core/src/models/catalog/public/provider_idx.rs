@@ -23,11 +23,7 @@ impl ProviderIdx {
         Self(value)
     }
 
-    /// Reads the packed index.
-    ///
-    /// # Returns
-    ///
-    /// The original 16-bit row number.
+    /// Returns the underlying u16 value.
     #[inline]
     pub const fn as_u16(self) -> u16 {
         self.0

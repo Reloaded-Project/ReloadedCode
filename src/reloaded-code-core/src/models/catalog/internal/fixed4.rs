@@ -54,11 +54,7 @@ impl Fixed4 {
         }
     }
 
-    /// Reads the packed representation.
-    ///
-    /// # Returns
-    ///
-    /// The value in ten-thousandths or [`Self::NONE_SENTINEL`].
+    /// Returns the value in ten-thousandths or [`Self::NONE_SENTINEL`].
     #[cfg(test)]
     #[inline]
     pub const fn encoded(self) -> u16 {
